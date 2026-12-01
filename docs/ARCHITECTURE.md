@@ -1,0 +1,140 @@
+# ArchVerse — System Architecture
+
+## 1. Architectural Philosophy
+
+ArchVerse is governed by two core mandates:
+
+1. **REUSE > ADAPT > REFERENCE > BUILD:** Leverage proven open-source foundations for rendering, routing, state, schema validation, and testing; adapt proven procedural blueprint and exploded-view patterns; build custom code only for deterministic system simulation and domain-specific infrastructure primitives.
+2. **Strict Separation of Simulation and Rendering:** The simulation engine is pure TypeScript with **zero dependency on Three.js, WebGL, or the DOM**. It computes deterministic system state for any timestamp `t` and scenario configuration; the 3D Visual Engine is a pure consumer of that state.
+
+---
+
+## 2. Subsystem Boundaries
+
+ArchVerse is organized into seven decoupled subsystems:
+
+```mermaid
+flowchart TD
+    UI["Drafting Sheet UI & Controls (Next.js + Tailwind + Zustand)"]
+    Curriculum["Curriculum Engine"]
+    Content["Lesson Content Engine"]
+    Interaction["Interaction Engine"]
+    Simulation["Simulation Engine (Pure TypeScript, Zero Three.js)"]
+    Visual["3D Visual Engine (Plain Three.js, Single WebGLRenderer)"]
+    Primitives["Infrastructure Primitive Library"]
+    QA["Automated QA Engine (Vitest + Playwright)"]
+
+    UI --> Curriculum
+    UI --> Interaction
+    Curriculum --> Content
+    Content --> Simulation
+    Content --> Visual
+    Interaction --> Simulation
+    Interaction --> Visual
+    Simulation -->|"Immutable SimulationFrameState(t)"| Visual
+    Visual --> Primitives
+    QA --> Simulation
+    QA --> Content
+    QA --> Visual
+```
+
+### 2.1 Curriculum Engine
+- **Owns:** The 8 learning domains, learning tracks, lesson metadata, prerequisite DAG, difficulty tiers, mastery checkpoints, and bidirectional **HLD ↔ LLD cross-references**.
+- **Does Not Own:** 3D coordinates, packet animations, or simulation math.
+- **Interface:** Resolves a route or lesson ID into a curriculum node with linked HLD/LLD siblings and next-lesson recommendations.
+
+### 2.2 Simulation Engine (`src/engine/simulation/`)
+- **Canonical Directory Decision:** `src/engine/` is the canonical engine root (`core/`, `camera/`, `materials/`, `geometry/`, `scenes/`, `viewport/`, `simulation/`), while legacy Phase 1.1 contract files remain at `src/engines/` for backward compatibility.
+- **Owns:** Deterministic modeling of distributed & local systems—request generation, routing decisions, cache hit/miss evaluation, queue arrival/service rates, latency accumulation, backpressure, overflow drops, and failure/recovery scenario injection.
+- **Strict Constraint:** **Zero imports from `three`, React, Zustand, or browser DOM APIs.** Runs identically in Node.js (Vitest) and the browser.
+- **Output Contract:** Produces an immutable `SimulationFrameState` snapshot for any time `t ∈ [0, durationMs]` via `evaluateAt(timeMs, scenarioOrPreset)`:
+  - Per-node state & metrics (`health`, `requestCount`, `completedCount`, `activeCount`, `queueDepth`, `maxQueueCapacity`, `processingLatencyMs`, `errorCount`, `utilization`)
+  - Packet trajectories (`id`, `requestId`, `connectionId`, `sourceNodeId`, `targetNodeId`, `startTimeMs`, `endTimeMs`, `progress ∈ [0, 1]`, `direction`, `status`)
+  - Ordered event log (`SimulationEvent` discriminated union across 15 event types)
+  - Network metrics (`endToEndLatencyMs`, `p95LatencyMs`, `throughputRps` over 3s window, `requestCount`, `successfulCount`, `failedCount`, `activePackets`, `latencyBreakdown`)
+- **Renderer Adapter (`src/engine/viewport/simulationAdapter.ts`):** Translates `SimulationFrameState` into renderer-neutral `VisualPacketDatum[]` and `VisualNodeHealthDatum[]`, rendered by `SimulationVisualOverlay` via pooled `InstancedMesh`es inside the existing persistent `WebGLRenderer`.
+
+### 2.3 3D Visual Engine
+- **Owns:** The **single persistent `WebGLRenderer`** instance, canvas lifecycle, scene graph reconciliation, lighting, white drafting-sheet backdrop & reference grid, orthographic/isometric-biased camera rig, `OrbitControls`, ink-edge outline generation, exploded-view and X-ray material interpolation, instanced/pooled packet rendering, and 3D-to-2D screen projection for leader-line balloons.
+- **Resource Disposal Contract:**
+  - Because `WebGLRenderer` persists across Next.js route and lesson transitions, every lesson unload must deterministically dispose transient `BufferGeometry`, `Material`, `Texture`, and event listeners via a central `DisposalRegistry`.
+  - Reusable primitive geometries/materials are reference-counted or pooled rather than leaked per frame.
+
+### 2.4 Infrastructure Primitive Library
+- **Owns:** Parameterized, ink-outlined procedural 3D infrastructure blocks under [`src/engine/primitives/`](file:///f:/G_ANTI_GRAVITY_WORKSPACE/ArchVerse/src/engine/primitives/primitiveRegistry.ts) covering all 15 `PrimitiveType` variants:
+  - Entry & Edge: `ClientCluster`, `DNSResolver`, `CDNEdge`, `APIGateway`
+  - Traffic & Compute: `LoadBalancer`, `ServiceDiscovery`, `ServiceNode`, `WorkerPool`
+  - Cache, Messaging & Storage: `CacheNode`, `CacheCluster`, `MessageBroker`, `QueueNode`, `DatabaseNode`, `ShardRing`, `ReplicaSet`
+  - Standardized Ports & Links: `ports.ts` (`PORT_COMPATIBILITY_MATRIX`, `resolvePortWorldEndpoints`) and `connectivity.ts` (`ConnectionManager`, `computeConduitRoute` for `straight`, `elbow`, and `routed` conduits with directional flow chevrons and raycast `hitMesh` targets)
+- **Primitive Instance Contract (`PrimitiveInstance`):** Each assembled primitive exposes:
+  - `rootGroup`: top-level `THREE.Group` seated on a `PRIMITIVE_PAD_HEIGHT` (`0.04`) drafting pad
+  - `ports`: world/local `PrimitivePort` anchors (`http`, `network`, `database`, `messaging`, `cache`, `replication`, `generic`) with capacity and directional compatibility rules
+  - `internalParts` + `explodedOffsets`: named internal sub-assemblies animated smoothly by `ExplodeController` (`0..1` global or per-primitive progress)
+  - `xrayTargets`: per-primitive cloned outer shell materials managed by `XrayController` (global or scoped single-primitive X-ray with renderOrder `1`/`2`/`3` layering)
+  - `anchorPoint`: world/local label anchor for `2D` blueprint balloon callouts
+  - `applySimulationState(binding)`: non-rebuilding visual hook updating health ring tint, warning beacon, queue fill gauge, load bar, and outline color from deterministic Phase 3 snapshots
+
+### 2.5 Interaction Engine
+- **Owns:** Translating user gestures and React/Zustand controls into deterministic simulation, inspection, and camera updates:
+  - `CameraManager` (`OrbitControls` configuration with constrained polar angles, smooth damping, and zoom bounds) and blueprint camera presets (`isometric`, `top-blueprint`, `focus-node`, `exploded`)
+  - `InteractionPicker` (`THREE.Raycaster` click vs `<= 5px` drag discrimination, throttling hover cursors, ignoring invisible/X-ray transparent outer shells and silhouette outlines so internal parts and connection `hitMesh` conduits remain clickable)
+  - Timeline transport bindings (`play`, `pause`, `stepForward`, `stepBackward`, `scrubTo(t)`, `setSpeed`) and deterministic scenario injection (`nominal`, `slow-database`, `node-crash`, `traffic-spike`, `cache-failure`)
+  - Explode slider controls (assembly-wide and per-primitive `explodeProgress`), global/scoped X-Ray inspection toggles, and bidirectional selection sync between the 3D viewport, `TelemetryRail`, and `InspectionPanel`
+
+### 2.6 Lesson Content Engine
+- **Owns:** Declarative, pure-TypeScript `LessonDefinition` modules under [`src/engine/lessons/`](file:///F:/G_ANTI_GRAVITY_WORKSPACE/ArchVerse/src/engine/lessons/index.ts) validated by `lessonSchema.ts` (`validateLessonDefinition`):
+  - Multi-chapter structured walkthroughs (`LessonChapter`, `LessonStep`) binding contiguous simulation time windows `[startMs, endMs]` to target `componentIds`, `connectionIds`, `SimulationEventType` matchers, progressive disclosures (`summary`, `deepDive`, `keyTakeaways`), and `LessonCameraCue` transitions.
+  - Pure-TS `lessonController.ts` derivation helpers (`resolveActiveChapterAndStep`, `getAdjacentSteps`, `deriveLessonState`, `extractMetricsBreakdown`, `compareExperimentFrames`) synchronizing simulation frames cleanly with `LessonPlayer.tsx`, `TimelineTransport.tsx`, and `TelemetryRail.tsx`.
+  - Guided exploration mode vs manual OrbitControls free exploration (`lessonMode: "guided" | "exploration"`) with non-destructive "Return to Guided Mode" and lightweight comprehension `knowledgeCheck` assessments.
+- **Future Readiness (Phase 6–8):** Strictly decoupled from Three.js, React, DOM, and Zustand so future Phase 6 HLD↔LLD links and Phase 8 automated content factories can generate/validate lessons independently of the renderer.
+
+### 2.7 Automated QA Engine
+- **Owns:** Automated verification across three tiers:
+  1. **Simulation Invariants (Vitest):** Forward/backward scrubbing equivalence, packet conservation, deterministic seeding, and bounded latency/queue responses under injected failures.
+  2. **Content & Schema Validation (Vitest):** Zero dangling link references, valid port names, non-overlapping grid placements, and timeline coverage.
+  3. **Browser & WebGL QA (Playwright):** Canvas renders non-blank frames, zero console/page errors, WebGL resource count returns to baseline after lesson switches, UI overlays do not occlude key annotations, and frame pacing meets performance budgets.
+
+---
+
+## 3. Deterministic Timeline & Scrubbing Architecture
+
+A core differentiator of ArchVerse is **true bidirectional scrubbing**. Independent `setInterval` timers or frame-delta-only physics loops drift when paused, tabbed away, or scrubbed backward.
+
+ArchVerse solves this with a **Deterministic Simulation Timeline**:
+
+1. **Master Clock Ownership:** The UI/Interaction layer holds a single logical playhead `currentTimeMs ∈ [0, durationMs]`. During playback, `currentTimeMs` advances by clamped `dt * playbackSpeed`. During scrubbing or stepping, `currentTimeMs` is set directly.
+2. **Discrete-Tick Precomputation + Keyframe Snapshot Cache:**
+   - When a lesson or scenario configuration loads (or changes), the Simulation Engine executes a fast, seeded deterministic run at fixed step `Δt` (e.g., `50ms` ticks over a `15s–30s` scenario window = `300–600` ticks, taking single-digit milliseconds in pure TS).
+   - Every `K` ticks (or every tick for lightweight topologies), it stores an immutable `SimulationSnapshot`.
+   - When the Visual Engine requests `evaluateAt(currentTimeMs)`, the engine interpolates packet progress and continuous visual indicators deterministically between adjacent ticks `[tick_i, tick_{i+1}]`.
+3. **Result:**
+   - Scrubbing from `12.0s → 3.5s` produces the **exact same bit-for-bit state** as playing from `0.0s → 3.5s`.
+   - Stepping forward/backward by 1 phase or 100ms is instantaneous and lag-free.
+   - Failure injection at `t_inject` deterministically re-simulates from the scenario config so users can rewind before the failure and scrub across the exact moment of cascade or recovery.
+
+---
+
+## 4. HLD-to-LLD Continuity Model
+
+Many platforms isolate High-Level Design from Low-Level Design. ArchVerse links them directly inside the spatial workflow:
+
+```mermaid
+flowchart LR
+    HLD["HLD Blueprint: How a Request Travels"] -->|"Inspect Rate Limiter"| LLD1["LLD Blueprint: Token Bucket & Sliding Window"]
+    HLD -->|"Inspect Load Balancer"| LLD2["LLD Blueprint: Consistent Hashing & Health Probes"]
+    HLD -->|"Inspect Cache Cluster"| LLD3["LLD Blueprint: LRU Cache (HashMap + Doubly Linked List)"]
+    HLD -->|"Inspect Primary DB"| LLD4["LLD Blueprint: B-Tree Page & WAL Commit Path"]
+```
+
+- **Contextual Breadcrumb:** Navigating from HLD → LLD preserves a breadcrumb stack (`HLD: Request Path > Load Balancer (LLD)`) so learners never lose the big picture.
+- **Shared Primitive & Visual Vocabulary:** The same ink-outlined drafting aesthetic and timeline controls govern both HLD and LLD lessons.
+
+---
+
+## 5. Persistent WebGL Renderer & Disposal Lifecycle
+
+Creating a new `WebGLRenderer` per lesson or route causes browser context exhaustion (`WARNING: Too many active WebGL contexts`) and visual flicker.
+
+- **Single Persistent Canvas Host:** A top-level client viewport component mounts once in the App Router layout for interactive lessons and retains one `THREE.WebGLRenderer` (`antialias: true`, bounded `devicePixelRatio <= 2`, clean tone mapping).
+- **Scene Swapping with Deterministic Cleanup:** Switching lessons clears the active scene group, invokes `DisposalRegistry.disposeAll()` on lesson-specific geometries/materials/textures, resets camera preset cleanly, and hydrates the new blueprint without recreating the WebGL context.
+- **No React Re-Renders per Frame:** The `requestAnimationFrame` loop lives inside the Visual Engine, reading `currentTimeMs` and writing directly to Three.js transforms; React/Zustand only receive throttled telemetry snapshots (e.g., 10–15 Hz or on phase/selection changes) to update HUD numbers smoothly.

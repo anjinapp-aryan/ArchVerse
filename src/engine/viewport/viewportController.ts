@@ -1,0 +1,1307 @@
+import * as THREE from "three";
+import { CameraManager } from "@/engine/camera/cameraManager";
+import { computeFitDistance } from "@/engine/camera/cameraPresets";
+import type {
+  BlueprintSceneDefinition,
+  BlueprintSceneInstance,
+  CameraPresetId,
+  CameraVantage,
+  EngineQualityTier,
+  EngineRenderStats,
+  ProjectedAnnotation,
+  ResourceCounts,
+  ViewportStatus,
+} from "@/engine/core/engineTypes";
+import {
+  PersistentRenderer,
+  WebGLInitializationError,
+  isWebGLAvailable,
+} from "@/engine/core/renderer";
+import { ResourceManager } from "@/engine/core/resourceManager";
+import { SceneManager } from "@/engine/core/sceneManager";
+import {
+  type DraftingLightingRig,
+  createDraftingLighting,
+} from "@/engine/materials/lighting";
+import { updateOutlinePixelScale } from "@/engine/materials/outlineMaterials";
+import type { ExplodeController } from "@/engine/primitives/explodeController";
+import type { XrayController } from "@/engine/primitives/xrayController";
+import {
+  REQUEST_JOURNEY_LESSON,
+  resolveActiveChapterAndStep,
+} from "@/engine/lessons";
+import { DEMONSTRATION_SCENE } from "@/engine/scenes/demonstrationScene";
+import { DISTRIBUTED_WEB_PLATFORM_SCENE } from "@/engine/scenes/distributedWebPlatformScene";
+import { REQUEST_JOURNEY_SCENE } from "@/engine/scenes/requestJourneyScene";
+import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
+import type { ScenarioPresetId } from "@/engines/content/shellSchema";
+import type {
+  PersistentViewportHandle,
+  ViewportDimensions,
+} from "@/engines/visual/viewportContract";
+import {
+  type InspectedConnectionMeta,
+  type InspectedPrimitiveMeta,
+  type LessonCameraFocusRequest,
+  type SceneId,
+  type SceneInspectionCatalog,
+  type SelectionTarget,
+  useWorkspaceStore,
+} from "@/state/useWorkspaceStore";
+import { projectAnnotations } from "./annotationProjector";
+import { InteractionPicker } from "./interactionPicker";
+import {
+  DEMO_CONDUIT_ROUTES,
+  SimulationVisualOverlay,
+} from "./simulationAdapter";
+
+const STATS_THROTTLE_MS = 250;
+const SIM_STORE_SYNC_MS = 60;
+const MAX_FRAME_DT_SEC = 0.1;
+
+export interface ViewportControllerOptions {
+  readonly initialQualityTier?: EngineQualityTier;
+  readonly resolveQualityTier?: (viewportWidth: number) => EngineQualityTier;
+}
+
+export interface ArchVerseEngineDiagnostics {
+  readonly getRenderStats: () => EngineRenderStats;
+  readonly getTrackedCounts: () => ResourceCounts;
+  readonly getStatus: () => ViewportStatus;
+  readonly getActiveSceneId: () => string | null;
+  readonly getDrawCalls: () => number;
+  readonly selectTarget: (target: SelectionTarget) => void;
+  readonly focusComponent: (componentId: string, immediate?: boolean) => void;
+  readonly focusConnection: (connectionId: string, immediate?: boolean) => void;
+  readonly fitOverview: (immediate?: boolean) => void;
+  readonly getCameraVantage: () => CameraVantage;
+}
+
+type StatusListener = (status: ViewportStatus) => void;
+type StatsListener = (stats: EngineRenderStats) => void;
+type AnnotationsListener = (annotations: readonly ProjectedAnnotation[]) => void;
+
+function fallbackResolveQualityTier(viewportWidth: number): EngineQualityTier {
+  if (Number.isFinite(viewportWidth) && viewportWidth > 0 && viewportWidth < 768) {
+    return "mobile";
+  }
+  if (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches
+  ) {
+    return "mobile";
+  }
+  return "desktop";
+}
+
+function resolveSceneDefinition(
+  sceneId: SceneId | "lesson-request-journey"
+): BlueprintSceneDefinition {
+  switch (sceneId) {
+    case "demo-distributed-web-platform":
+      return DISTRIBUTED_WEB_PLATFORM_SCENE;
+    case "lesson-request-journey":
+      return REQUEST_JOURNEY_SCENE;
+    case "demo-server-rack":
+    default:
+      return DEMONSTRATION_SCENE;
+  }
+}
+
+function buildInspectionCatalog(
+  instance: BlueprintSceneInstance
+): SceneInspectionCatalog {
+  const primitives: InspectedPrimitiveMeta[] = (instance.primitives ?? []).map(
+    (primitive) => ({
+      id: primitive.id,
+      type: primitive.type,
+      category: primitive.category,
+      displayName: primitive.displayName,
+      simulationNodeId: primitive.simulationNodeId,
+      architecturalPurpose: primitive.metadata.architecturalPurpose,
+      domainTags: [...primitive.metadata.domainTags],
+      scalingNotes: primitive.metadata.scalingNotes,
+      internalSummary: primitive.metadata.internalSummary,
+      hasInternalAssembly: primitive.hasInternalAssembly,
+      ports: primitive.ports.map((port) => ({
+        id: port.id,
+        label: port.label,
+        portType: port.portType,
+        direction: port.direction,
+        capacity: port.capacity,
+      })),
+      internalParts: primitive.internalParts.map((part) => ({
+        partId: part.partId,
+        label: part.label,
+        role: part.role,
+      })),
+    })
+  );
+
+  const connections: InspectedConnectionMeta[] = (
+    instance.connections ?? []
+  ).map((connection) => ({
+    id: connection.id,
+    label: connection.definition.label,
+    sourcePrimitiveId: connection.definition.sourcePrimitiveId,
+    sourcePortId: connection.definition.sourcePortId,
+    targetPrimitiveId: connection.definition.targetPrimitiveId,
+    targetPortId: connection.definition.targetPortId,
+    portType: connection.sourcePort.portType,
+    routingStyle: connection.definition.routingStyle ?? "elbow",
+    simulationConnectionId: connection.definition.simulationConnectionId,
+  }));
+
+  return {
+    sceneId: instance.id,
+    title: instance.title,
+    primitives,
+    connections,
+  };
+}
+
+function emptyStats(): EngineRenderStats {
+  return {
+    calls: 0,
+    triangles: 0,
+    geometries: 0,
+    textures: 0,
+    programs: 0,
+    frameTimeMs: 0,
+    fps: 0,
+  };
+}
+
+/**
+ * Coordinates the single persistent `PersistentRenderer`, `SceneManager`,
+ * `CameraManager`, `ResourceManager`, and engine-scoped `DraftingLightingRig`.
+ *
+ * Operates outside React's render tree via a controlled `performance.now()`
+ * `requestAnimationFrame` loop with dirty-frame skipping and throttled HUD
+ * telemetry emissions.
+ */
+export class ViewportController {
+  private readonly resources: ResourceManager;
+  private readonly renderer: PersistentRenderer;
+  private readonly sceneManager: SceneManager;
+  private readonly cameraManager: CameraManager;
+  private readonly lightingRig: DraftingLightingRig;
+  private readonly picker: InteractionPicker;
+  private readonly resolveQualityTier: (viewportWidth: number) => EngineQualityTier;
+
+  private qualityTier: EngineQualityTier;
+  private status: ViewportStatus = "initializing";
+  private handle: PersistentViewportHandle | null = null;
+  private currentDims: ViewportDimensions = {
+    width: 0,
+    height: 0,
+    devicePixelRatio: 1,
+  };
+
+  private needsRender = true;
+  private rafId: number | null = null;
+  private lastFrameMs = 0;
+  private lastStatsEmitMs = 0;
+  private lastFrameTimeMs = 0;
+  private smoothedFps = 60;
+  private latestStats: EngineRenderStats = emptyStats();
+  private latestAnnotations: ProjectedAnnotation[] = [];
+
+  private unsubscribeStore: (() => void) | null = null;
+  private simulationOverlay: SimulationVisualOverlay | null = null;
+  private simPlaybackTimeMs = 0;
+  private simLastStoreSyncMs = 0;
+  private simSyncingStore = false;
+  private lessonHighlightedComponentIds = new Set<string>();
+  private lessonHighlightedConnectionIds = new Set<string>();
+  private controlsStartListenerAttached = false;
+  private disposed = false;
+
+  private readonly handleUserOrbitStart = (): void => {
+    const state = useWorkspaceStore.getState();
+    if (
+      state.activeSceneId === "lesson-request-journey" &&
+      state.lessonMode === "guided"
+    ) {
+      state.setLessonMode("exploration");
+    }
+  };
+
+  private readonly statusListeners = new Set<StatusListener>();
+  private readonly statsListeners = new Set<StatsListener>();
+  private readonly annotationListeners = new Set<AnnotationsListener>();
+  private readonly diagnosticsHandle: ArchVerseEngineDiagnostics;
+
+  private readonly handleRafTick = (): void => {
+    this.rafId = null;
+    if (this.disposed || this.status !== "ready") {
+      return;
+    }
+
+    this.stepFrame();
+    this.scheduleNextFrame();
+  };
+
+  constructor(options: ViewportControllerOptions = {}) {
+    this.resolveQualityTier =
+      options.resolveQualityTier ?? fallbackResolveQualityTier;
+    const initialWidth =
+      typeof window !== "undefined" ? window.innerWidth : 1024;
+    this.qualityTier =
+      options.initialQualityTier ?? this.resolveQualityTier(initialWidth);
+
+    this.resources = new ResourceManager();
+    this.renderer = new PersistentRenderer({
+      antialias: true,
+      alpha: true,
+      maxPixelRatio: 2,
+      enableShadows: this.qualityTier === "desktop",
+      qualityTier: this.qualityTier,
+    });
+    this.sceneManager = new SceneManager(this.resources);
+    this.cameraManager = new CameraManager({
+      initialPreset: useWorkspaceStore.getState().cameraPreset,
+    });
+
+    this.lightingRig = createDraftingLighting(
+      this.resources,
+      this.qualityTier,
+      "engine"
+    );
+    this.sceneManager.getLightingGroup().add(this.lightingRig.group);
+    this.picker = new InteractionPicker();
+
+    this.diagnosticsHandle = {
+      getRenderStats: () => this.getRenderStats(),
+      getTrackedCounts: () => this.getTrackedCounts(),
+      getStatus: () => this.getStatus(),
+      getActiveSceneId: () => this.getActiveSceneId(),
+      getDrawCalls: () => this.getRenderStats().calls,
+      selectTarget: (target: SelectionTarget) => {
+        useWorkspaceStore.getState().setSelectedTarget(target);
+      },
+      focusComponent: (componentId: string, immediate = false) =>
+        this.focusComponent(componentId, immediate),
+      focusConnection: (connectionId: string, immediate = false) =>
+        this.focusConnection(connectionId, immediate),
+      fitOverview: (immediate = false) => this.fitOverview(immediate),
+      getCameraVantage: () => this.cameraManager.getCurrentVantage(),
+    };
+
+    this.publishDiagnostics();
+  }
+
+  /**
+   * Attaches the persistent renderer and OrbitControls to the host DOM handle,
+   * loads the default demonstration scene if needed, and starts the rAF loop.
+   */
+  public attach(handle: PersistentViewportHandle): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.handle = handle;
+    const dims = handle.getDimensions();
+    this.currentDims = dims;
+
+    const tierWidth =
+      dims.width > 0
+        ? dims.width
+        : typeof window !== "undefined"
+          ? window.innerWidth
+          : 1024;
+    this.qualityTier = this.resolveQualityTier(tierWidth);
+    this.lightingRig.setQualityTier(this.qualityTier);
+
+    this.publishDiagnostics();
+
+    if (!isWebGLAvailable()) {
+      this.setStatus("fallback");
+      return;
+    }
+
+    this.renderer.setContextListeners(
+      () => this.handleContextLost(),
+      () => this.handleContextRestored()
+    );
+
+    try {
+      this.renderer.attachToContainer(handle.container);
+    } catch (error) {
+      if (error instanceof WebGLInitializationError) {
+        this.setStatus("fallback");
+        return;
+      }
+      this.setStatus("fallback");
+      return;
+    }
+
+    const canvas = this.renderer.getDomElement();
+    if (canvas) {
+      canvas.style.position = "absolute";
+      canvas.style.inset = "0";
+      canvas.style.display = "block";
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      canvas.style.zIndex = "1";
+      canvas.style.touchAction = "none";
+      this.cameraManager.connect(canvas);
+      if (!this.controlsStartListenerAttached) {
+        this.cameraManager
+          .getControls()
+          .addEventListener("start", this.handleUserOrbitStart);
+        this.controlsStartListenerAttached = true;
+      }
+    }
+
+    const storeState = useWorkspaceStore.getState();
+    const existingScene = this.sceneManager.getActiveScene();
+    if (!existingScene || existingScene.id !== storeState.activeSceneId) {
+      this.loadScene(resolveSceneDefinition(storeState.activeSceneId));
+    } else {
+      this.applyGridVisibility(storeState.showGrid);
+      if (this.cameraManager.getActivePreset() !== storeState.cameraPreset) {
+        this.cameraManager.applyPreset(storeState.cameraPreset, true);
+      }
+      storeState.setInspectionCatalog(buildInspectionCatalog(existingScene));
+      this.applySimulationAt(storeState.currentTimeMs, storeState.activeScenario);
+      this.applyExplodeState(
+        storeState.explodeProgress,
+        storeState.primitiveExplodeOverrides
+      );
+      this.applyXrayState(storeState.xrayMode, storeState.scopedXrayPrimitiveId);
+      this.applySelectionState(storeState.selectedTarget);
+    }
+
+    if (canvas) {
+      this.picker.connect(
+        canvas,
+        this.cameraManager.getCamera(),
+        this.sceneManager.getActiveScene()?.root ?? null,
+        (target) => {
+          useWorkspaceStore.getState().setSelectedTarget(target);
+        }
+      );
+    }
+
+    this.resize(dims);
+    this.subscribeToWorkspaceStore();
+
+    if (this.renderer.isContextLost()) {
+      this.setStatus("context-lost");
+      return;
+    }
+
+    this.needsRender = true;
+    this.setStatus("ready");
+    this.lastFrameMs =
+      typeof performance !== "undefined" ? performance.now() : 0;
+    this.lastStatsEmitMs = 0;
+    this.startLoop();
+  }
+
+  /**
+   * Detaches DOM/input bindings and stops the render loop without disposing the
+   * underlying `WebGLRenderer` or active scene (safe for StrictMode remounts).
+   */
+  public detach(): void {
+    this.stopLoop();
+    this.unsubscribeStore?.();
+    this.unsubscribeStore = null;
+    this.picker.disconnect();
+    if (this.controlsStartListenerAttached) {
+      this.cameraManager
+        .getControls()
+        .removeEventListener("start", this.handleUserOrbitStart);
+      this.controlsStartListenerAttached = false;
+    }
+    this.cameraManager.disconnect();
+    this.renderer.detachFromContainer();
+    this.handle = null;
+  }
+
+  /**
+   * Re-attempts WebGL initialization after a fallback or context-loss state.
+   */
+  public retryInitialization(): void {
+    if (this.disposed || !this.handle) {
+      return;
+    }
+    this.setStatus("initializing");
+    this.attach(this.handle);
+  }
+
+  /**
+   * Forwards viewport dimension updates to renderer, camera, and active scene.
+   */
+  public resize(dims: ViewportDimensions): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.currentDims = dims;
+
+    if (dims.width > 0) {
+      this.qualityTier = this.resolveQualityTier(dims.width);
+      this.lightingRig.setQualityTier(this.qualityTier);
+      this.renderer.setShadowsEnabled(this.qualityTier === "desktop");
+      this.applyShadowPlaneVisibility(this.qualityTier === "desktop");
+    }
+
+    this.renderer.resize(dims);
+    this.cameraManager.resize(dims);
+
+    const activeScene = this.sceneManager.getActiveScene();
+    if (activeScene?.onResize && dims.width > 0 && dims.height > 0) {
+      activeScene.onResize(dims);
+    }
+    this.updateOutlineScaleForCamera();
+
+    this.needsRender = true;
+  }
+
+  /**
+   * Unloads any active scene and mounts a new `BlueprintSceneDefinition`.
+   */
+  public loadScene(def: BlueprintSceneDefinition): BlueprintSceneInstance {
+    if (this.disposed) {
+      throw new Error("Cannot load scene on a disposed ViewportController.");
+    }
+
+    this.simulationOverlay?.dispose();
+    this.simulationOverlay = null;
+    this.lessonHighlightedComponentIds.clear();
+    this.lessonHighlightedConnectionIds.clear();
+
+    const instance = this.sceneManager.loadScene(def, this.qualityTier);
+    this.cameraManager.setPresets(instance.cameraPresets);
+
+    const state = useWorkspaceStore.getState();
+    this.cameraManager.applyPreset(state.cameraPreset, true);
+    this.applyGridVisibility(state.showGrid);
+
+    const conduitRoutes = instance.root.userData.conduitRoutes as
+      | Readonly<Record<string, readonly (readonly [number, number, number])[]>>
+      | undefined;
+    const nodePositions = instance.root.userData.nodePositions as
+      | Readonly<Record<string, readonly [number, number, number]>>
+      | undefined;
+
+    if (def.id === "demo-server-rack" || conduitRoutes !== undefined) {
+      const hasPrimitives =
+        instance.primitives !== undefined && instance.primitives.length > 0;
+      const overlay = new SimulationVisualOverlay(
+        this.resources,
+        conduitRoutes ?? DEMO_CONDUIT_ROUTES,
+        {
+          nodePositions,
+          connections: instance.connections,
+          primitives: instance.primitives,
+          enableNodeBeacons: !hasPrimitives,
+        }
+      );
+      instance.root.add(overlay.group);
+      this.simulationOverlay = overlay;
+      this.simPlaybackTimeMs = state.currentTimeMs;
+      overlay.applySimulationFrame(
+        selectSceneSimulationFrame(
+          instance.id,
+          state.currentTimeMs,
+          state.activeScenario
+        )
+      );
+    }
+
+    this.picker.setTargetRoot(instance.root);
+    state.setInspectionCatalog(buildInspectionCatalog(instance));
+    this.applyExplodeState(
+      state.explodeProgress,
+      state.primitiveExplodeOverrides
+    );
+    this.applyXrayState(state.xrayMode, state.scopedXrayPrimitiveId);
+    this.applySelectionState(state.selectedTarget);
+    if (def.id === "lesson-request-journey") {
+      this.applyLessonHighlightsForTime(state.currentTimeMs);
+    } else {
+      this.setLessonHighlights([], []);
+    }
+
+    if (
+      instance.onResize &&
+      this.currentDims.width > 0 &&
+      this.currentDims.height > 0
+    ) {
+      instance.onResize(this.currentDims);
+    }
+    this.updateOutlineScaleForCamera();
+
+    this.needsRender = true;
+    this.updateProjectedAnnotations(state.showBalloons);
+
+    return instance;
+  }
+
+  /**
+   * Unloads the active scene and clears scene-scoped GPU resources.
+   */
+  public unloadScene(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.picker.setTargetRoot(null);
+    this.simulationOverlay?.dispose();
+    this.simulationOverlay = null;
+    this.lessonHighlightedComponentIds.clear();
+    this.lessonHighlightedConnectionIds.clear();
+    this.sceneManager.unloadScene();
+    useWorkspaceStore.getState().setInspectionCatalog(null);
+    this.latestAnnotations = [];
+    this.emitAnnotations();
+    this.needsRender = true;
+  }
+
+  public setCameraPreset(preset: CameraPresetId, immediate = false): void {
+    if (this.disposed) {
+      return;
+    }
+    this.cameraManager.applyPreset(preset, immediate);
+    this.needsRender = true;
+  }
+
+  public resetCamera(immediate = false): void {
+    if (this.disposed) {
+      return;
+    }
+    this.cameraManager.reset(immediate);
+    this.needsRender = true;
+  }
+
+  /**
+   * Computes the world bounding box of the target primitive and smoothly
+   * frames it at an isometric 3/4 offset via `CameraManager.flyToVantage`.
+   */
+  public focusComponent(componentId: string, immediate = false): void {
+    if (this.disposed) {
+      return;
+    }
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene?.primitives) {
+      return;
+    }
+
+    const primitive = activeScene.primitives.find(
+      (p) => p.id === componentId || p.simulationNodeId === componentId
+    );
+    if (!primitive) {
+      return;
+    }
+
+    primitive.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(primitive.root);
+    if (box.isEmpty()) {
+      const anchor = primitive.getWorldAnchor();
+      box.setFromCenterAndSize(anchor, new THREE.Vector3(2, 2, 2));
+    }
+
+    this.flyToFramedBounds(box, {
+      minRadius: 0.9,
+      paddingScale: 1.65,
+      minDistance: 4.8,
+      maxDistance: 28,
+      offsetDirection: new THREE.Vector3(0.58, 0.52, 0.63),
+      baseFov: activeScene.cameraPresets.isometric.fov ?? 42,
+      immediate,
+    });
+  }
+
+  /**
+   * Computes the midpoint and span of the target conduit's points and
+   * smoothly frames both endpoints via `CameraManager.flyToVantage`.
+   */
+  public focusConnection(connectionId: string, immediate = false): void {
+    if (this.disposed) {
+      return;
+    }
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene?.connections) {
+      return;
+    }
+
+    const connection = activeScene.connections.find(
+      (c) =>
+        c.id === connectionId ||
+        c.definition.simulationConnectionId === connectionId
+    );
+    if (!connection || connection.points.length === 0) {
+      return;
+    }
+
+    const box = new THREE.Box3();
+    const pointScratch = new THREE.Vector3();
+    for (const pt of connection.points) {
+      pointScratch.set(pt[0], pt[1], pt[2]);
+      box.expandByPoint(pointScratch);
+    }
+    // Expand bounds slightly so both connected endpoint primitives frame cleanly.
+    box.expandByScalar(1.35);
+
+    this.flyToFramedBounds(box, {
+      minRadius: 1.8,
+      paddingScale: 1.35,
+      minDistance: 5.2,
+      maxDistance: 29,
+      offsetDirection: new THREE.Vector3(0.52, 0.56, 0.64),
+      baseFov: activeScene.cameraPresets.isometric.fov ?? 42,
+      immediate,
+    });
+  }
+
+  /**
+   * Smoothly frames the full active scene isometric overview.
+   */
+  public fitOverview(immediate = false): void {
+    if (this.disposed) {
+      return;
+    }
+    this.cameraManager.applyPreset("isometric", immediate);
+    this.needsRender = true;
+  }
+
+  /**
+   * Applies guided lesson component/connection highlights without overwriting
+   * explicit user `selectedTarget` state. Passing empty arrays clears lesson
+   * highlights and restores the default look for non-selected items.
+   */
+  public setLessonHighlights(
+    componentIds: readonly string[],
+    connectionIds: readonly string[]
+  ): void {
+    if (this.disposed) {
+      return;
+    }
+    this.lessonHighlightedComponentIds = new Set(componentIds);
+    this.lessonHighlightedConnectionIds = new Set(connectionIds);
+    this.applySelectionState(useWorkspaceStore.getState().selectedTarget);
+  }
+
+  public getRenderStats(): EngineRenderStats {
+    return { ...this.latestStats };
+  }
+
+  public getStatus(): ViewportStatus {
+    return this.status;
+  }
+
+  public getQualityTier(): EngineQualityTier {
+    return this.qualityTier;
+  }
+
+  public getActiveSceneId(): string | null {
+    return this.sceneManager.getActiveScene()?.id ?? null;
+  }
+
+  public getTrackedCounts(): ResourceCounts {
+    return this.resources.getTrackedCounts();
+  }
+
+  public getProjectedAnnotations(): readonly ProjectedAnnotation[] {
+    return this.latestAnnotations;
+  }
+
+  public isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  public subscribeStatus(listener: StatusListener): () => void {
+    this.statusListeners.add(listener);
+    listener(this.status);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  public subscribeStats(listener: StatsListener): () => void {
+    this.statsListeners.add(listener);
+    listener(this.getRenderStats());
+    return () => {
+      this.statsListeners.delete(listener);
+    };
+  }
+
+  public subscribeAnnotations(listener: AnnotationsListener): () => void {
+    this.annotationListeners.add(listener);
+    listener(this.latestAnnotations);
+    return () => {
+      this.annotationListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Fully tears down the rAF loop, OrbitControls, active scene, lighting,
+   * WebGLRenderer, and all tracked GPU resources.
+   */
+  public destroy(): void {
+    if (this.disposed) {
+      return;
+    }
+
+    this.disposed = true;
+    this.detach();
+    this.picker.dispose();
+    this.simulationOverlay?.dispose();
+    this.simulationOverlay = null;
+    this.sceneManager.dispose();
+    this.cameraManager.dispose();
+    this.renderer.dispose();
+    this.statusListeners.clear();
+    this.statsListeners.clear();
+    this.annotationListeners.clear();
+
+    if (typeof window !== "undefined") {
+      const win = window as unknown as Record<string, unknown>;
+      if (win.__archverseEngine === this.diagnosticsHandle) {
+        delete win.__archverseEngine;
+      }
+    }
+  }
+
+  private subscribeToWorkspaceStore(): void {
+    this.unsubscribeStore?.();
+
+    const initial = useWorkspaceStore.getState();
+    if (this.getActiveSceneId() !== initial.activeSceneId) {
+      this.loadScene(resolveSceneDefinition(initial.activeSceneId));
+    }
+    if (this.cameraManager.getActivePreset() !== initial.cameraPreset) {
+      this.cameraManager.applyPreset(initial.cameraPreset, true);
+      this.needsRender = true;
+    }
+    this.applyGridVisibility(initial.showGrid);
+    this.simPlaybackTimeMs = initial.currentTimeMs;
+    this.applySimulationAt(initial.currentTimeMs, initial.activeScenario);
+    this.applyExplodeState(
+      initial.explodeProgress,
+      initial.primitiveExplodeOverrides
+    );
+    this.applyXrayState(initial.xrayMode, initial.scopedXrayPrimitiveId);
+    this.applySelectionState(initial.selectedTarget);
+
+    this.unsubscribeStore = useWorkspaceStore.subscribe((state, prevState) => {
+      const cameraPresetChanged = state.cameraPreset !== prevState.cameraPreset;
+      const focusRequestChanged =
+        state.lessonCameraFocusRequest !== prevState.lessonCameraFocusRequest;
+
+      if (state.activeSceneId !== prevState.activeSceneId) {
+        if (this.getActiveSceneId() !== state.activeSceneId) {
+          this.loadScene(resolveSceneDefinition(state.activeSceneId));
+          if (focusRequestChanged) {
+            this.handleLessonCameraFocusRequest(
+              state.lessonCameraFocusRequest,
+              cameraPresetChanged
+            );
+          }
+          return;
+        }
+      }
+      if (cameraPresetChanged) {
+        this.setCameraPreset(state.cameraPreset);
+      }
+      if (focusRequestChanged) {
+        this.handleLessonCameraFocusRequest(
+          state.lessonCameraFocusRequest,
+          cameraPresetChanged
+        );
+      }
+      if (state.cameraResetNonce !== prevState.cameraResetNonce) {
+        this.resetCamera();
+      }
+      if (state.showGrid !== prevState.showGrid) {
+        this.applyGridVisibility(state.showGrid);
+      }
+      if (state.showBalloons !== prevState.showBalloons) {
+        this.needsRender = true;
+        this.updateProjectedAnnotations(state.showBalloons);
+      }
+
+      if (
+        state.explodeProgress !== prevState.explodeProgress ||
+        state.primitiveExplodeOverrides !== prevState.primitiveExplodeOverrides
+      ) {
+        this.applyExplodeState(
+          state.explodeProgress,
+          state.primitiveExplodeOverrides
+        );
+      }
+
+      if (
+        state.xrayMode !== prevState.xrayMode ||
+        state.scopedXrayPrimitiveId !== prevState.scopedXrayPrimitiveId
+      ) {
+        this.applyXrayState(state.xrayMode, state.scopedXrayPrimitiveId);
+      }
+
+      if (state.selectedTarget !== prevState.selectedTarget) {
+        this.applySelectionState(state.selectedTarget);
+      }
+
+      if (this.simSyncingStore) {
+        return;
+      }
+
+      const timeChanged = state.currentTimeMs !== prevState.currentTimeMs;
+      const scenarioChanged = state.activeScenario !== prevState.activeScenario;
+      const playingChanged = state.isPlaying !== prevState.isPlaying;
+
+      if (playingChanged) {
+        this.simPlaybackTimeMs = state.currentTimeMs;
+        this.simLastStoreSyncMs =
+          typeof performance !== "undefined" ? performance.now() : 0;
+        if (state.isPlaying) {
+          this.needsRender = true;
+        }
+      }
+
+      if (timeChanged) {
+        this.simPlaybackTimeMs = state.currentTimeMs;
+      }
+
+      if (
+        timeChanged ||
+        scenarioChanged ||
+        (playingChanged && !state.isPlaying)
+      ) {
+        const evalTimeMs = state.isPlaying
+          ? this.simPlaybackTimeMs
+          : state.currentTimeMs;
+        this.applySimulationAt(evalTimeMs, state.activeScenario);
+      }
+    });
+  }
+
+  private applySimulationAt(
+    timeMs: number,
+    scenario: ScenarioPresetId
+  ): void {
+    const activeSceneId = this.getActiveSceneId();
+    if (activeSceneId === "lesson-request-journey") {
+      this.applyLessonHighlightsForTime(timeMs);
+    } else if (
+      this.lessonHighlightedComponentIds.size > 0 ||
+      this.lessonHighlightedConnectionIds.size > 0
+    ) {
+      this.setLessonHighlights([], []);
+    }
+
+    if (!this.simulationOverlay) {
+      return;
+    }
+    const frame = selectSceneSimulationFrame(activeSceneId, timeMs, scenario);
+    if (this.simulationOverlay.applySimulationFrame(frame)) {
+      this.needsRender = true;
+    }
+  }
+
+  private applyLessonHighlightsForTime(timeMs: number): void {
+    const { step } = resolveActiveChapterAndStep(REQUEST_JOURNEY_LESSON, timeMs);
+    const nextComponents = step.highlightComponentIds;
+    const nextConnections = step.highlightConnectionIds;
+
+    const sameComponents =
+      nextComponents.length === this.lessonHighlightedComponentIds.size &&
+      nextComponents.every((id) => this.lessonHighlightedComponentIds.has(id));
+    const sameConnections =
+      nextConnections.length === this.lessonHighlightedConnectionIds.size &&
+      nextConnections.every((id) => this.lessonHighlightedConnectionIds.has(id));
+
+    if (!sameComponents || !sameConnections) {
+      this.setLessonHighlights(nextComponents, nextConnections);
+    }
+  }
+
+  private handleLessonCameraFocusRequest(
+    request: LessonCameraFocusRequest | null,
+    cameraPresetChanged: boolean
+  ): void {
+    if (!request) {
+      return;
+    }
+    const immediate = Boolean(request.immediate);
+    if (request.mode === "focus-component" && request.targetId) {
+      this.focusComponent(request.targetId, immediate);
+      return;
+    }
+    if (request.mode === "focus-connection" && request.targetId) {
+      this.focusConnection(request.targetId, immediate);
+      return;
+    }
+    if (!cameraPresetChanged) {
+      this.fitOverview(immediate);
+    }
+  }
+
+  private applyExplodeState(
+    explodeProgress: number,
+    overrides: Readonly<Record<string, number>>
+  ): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene) {
+      return;
+    }
+
+    const explodeCtrl = activeScene.root.userData.explodeController as
+      | ExplodeController
+      | undefined;
+    if (explodeCtrl) {
+      explodeCtrl.setExplodeProgress(explodeProgress);
+      for (const [primitiveId, progress] of Object.entries(overrides)) {
+        explodeCtrl.setPrimitiveExplodeProgress(primitiveId, progress);
+      }
+    } else {
+      activeScene.setExplodeProgress?.(explodeProgress);
+    }
+
+    this.needsRender = true;
+  }
+
+  private applyXrayState(
+    xrayMode: boolean,
+    scopedPrimitiveId: string | null
+  ): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene) {
+      return;
+    }
+
+    const enabled = xrayMode || scopedPrimitiveId !== null;
+    const xrayCtrl = activeScene.root.userData.xrayController as
+      | XrayController
+      | undefined;
+    if (xrayCtrl) {
+      xrayCtrl.setXrayEnabled(enabled, scopedPrimitiveId);
+    } else {
+      activeScene.setXrayEnabled?.(enabled, scopedPrimitiveId);
+    }
+
+    this.needsRender = true;
+  }
+
+  private getViewportAspect(): number {
+    if (this.currentDims.width > 0 && this.currentDims.height > 0) {
+      return this.currentDims.width / this.currentDims.height;
+    }
+    const camAspect = this.cameraManager.getCamera().aspect;
+    return Number.isFinite(camAspect) && camAspect > 0 ? camAspect : 1;
+  }
+
+  private flyToFramedBounds(
+    box: THREE.Box3,
+    options: {
+      readonly minRadius: number;
+      readonly paddingScale: number;
+      readonly minDistance: number;
+      readonly maxDistance: number;
+      readonly offsetDirection: THREE.Vector3;
+      readonly baseFov: number;
+      readonly immediate: boolean;
+    }
+  ): void {
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+
+    const sphere = new THREE.Sphere();
+    box.getBoundingSphere(sphere);
+
+    const radius = Math.max(sphere.radius, options.minRadius);
+    const fitDistance = computeFitDistance(
+      radius,
+      options.baseFov,
+      this.getViewportAspect()
+    );
+    const distance = THREE.MathUtils.clamp(
+      fitDistance * options.paddingScale,
+      options.minDistance,
+      options.maxDistance
+    );
+
+    const direction = options.offsetDirection.clone().normalize();
+    const position = center.clone().addScaledVector(direction, distance);
+
+    this.cameraManager.flyToVantage(
+      {
+        position: [position.x, position.y, position.z],
+        target: [center.x, center.y, center.z],
+        fov: options.baseFov,
+      },
+      options.immediate
+    );
+    this.needsRender = true;
+  }
+
+  private applySelectionState(target: SelectionTarget): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene) {
+      return;
+    }
+
+    if (activeScene.primitives) {
+      for (const primitive of activeScene.primitives) {
+        const isUserSelected =
+          target?.kind === "primitive" && target.id === primitive.id;
+        const isLessonHighlighted =
+          this.lessonHighlightedComponentIds.has(primitive.id) ||
+          (primitive.simulationNodeId !== undefined &&
+            this.lessonHighlightedComponentIds.has(primitive.simulationNodeId));
+        primitive.setSelected?.(isUserSelected || isLessonHighlighted);
+      }
+    }
+
+    if (activeScene.connections) {
+      for (const connection of activeScene.connections) {
+        const isUserSelected =
+          target?.kind === "connection" && target.id === connection.id;
+        const isLessonHighlighted =
+          this.lessonHighlightedConnectionIds.has(connection.id) ||
+          (connection.definition.simulationConnectionId !== undefined &&
+            this.lessonHighlightedConnectionIds.has(
+              connection.definition.simulationConnectionId
+            ));
+        connection.setSelected?.(isUserSelected || isLessonHighlighted);
+      }
+    }
+
+    this.needsRender = true;
+  }
+
+  private applyGridVisibility(visible: boolean): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene) {
+      return;
+    }
+
+    const gridObject =
+      activeScene.root.getObjectByName("drafting-grid-lines") ??
+      activeScene.root.getObjectByName("drafting-grid");
+
+    if (gridObject && gridObject.visible !== visible) {
+      gridObject.visible = visible;
+      this.needsRender = true;
+    }
+  }
+
+  private updateOutlineScaleForCamera(): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene || this.currentDims.height <= 0) {
+      return;
+    }
+
+    const outlineMat = activeScene.root.userData.outlineMaterial;
+    if (outlineMat instanceof THREE.ShaderMaterial) {
+      const strokePx =
+        typeof activeScene.root.userData.outlineStrokePx === "number"
+          ? activeScene.root.userData.outlineStrokePx
+          : 1.35;
+      updateOutlinePixelScale(
+        outlineMat,
+        this.cameraManager.getCamera().fov,
+        this.currentDims.height,
+        strokePx
+      );
+    }
+  }
+
+  private stepFrame(): void {
+    const now = typeof performance !== "undefined" ? performance.now() : 0;
+    const rawDtSec =
+      this.lastFrameMs > 0 ? (now - this.lastFrameMs) / 1000 : 1 / 60;
+    this.lastFrameMs = now;
+
+    const dtSec = Math.min(Math.max(rawDtSec, 0), MAX_FRAME_DT_SEC);
+    const storeState = useWorkspaceStore.getState();
+
+    if (storeState.isPlaying) {
+      const elapsedMs = dtSec * 1000;
+      const scaledDeltaMs = elapsedMs * storeState.playbackSpeed;
+      this.simPlaybackTimeMs = Math.min(
+        storeState.durationMs,
+        this.simPlaybackTimeMs + scaledDeltaMs
+      );
+
+      const reachedEnd = this.simPlaybackTimeMs >= storeState.durationMs;
+      const evalTimeMs = Math.round(this.simPlaybackTimeMs);
+
+      if (
+        reachedEnd ||
+        this.simLastStoreSyncMs === 0 ||
+        now - this.simLastStoreSyncMs >= SIM_STORE_SYNC_MS
+      ) {
+        this.simLastStoreSyncMs = now;
+        this.simSyncingStore = true;
+        try {
+          storeState.syncPlaybackTime(evalTimeMs);
+        } finally {
+          this.simSyncingStore = false;
+        }
+      }
+
+      this.applySimulationAt(evalTimeMs, storeState.activeScenario);
+    }
+
+    const cameraMoved = this.cameraManager.update(dtSec);
+    const shouldRender = this.needsRender || cameraMoved;
+
+    if (
+      shouldRender &&
+      this.currentDims.width > 0 &&
+      this.currentDims.height > 0
+    ) {
+      this.needsRender = false;
+      this.updateOutlineScaleForCamera();
+
+      const renderStart =
+        typeof performance !== "undefined" ? performance.now() : now;
+      this.renderer.render(
+        this.sceneManager.getThreeScene(),
+        this.cameraManager.getCamera()
+      );
+      const renderEnd =
+        typeof performance !== "undefined" ? performance.now() : now;
+
+      this.lastFrameTimeMs = Number(
+        Math.max(0.01, renderEnd - renderStart).toFixed(2)
+      );
+
+      if (rawDtSec > 0.001 && rawDtSec < 0.25) {
+        const instantFps = Math.min(144, 1 / rawDtSec);
+        this.smoothedFps =
+          this.smoothedFps > 0
+            ? this.smoothedFps * 0.8 + instantFps * 0.2
+            : instantFps;
+      }
+
+      this.latestStats = this.renderer.getStats(
+        this.lastFrameTimeMs,
+        Math.round(this.smoothedFps)
+      );
+
+      this.updateProjectedAnnotations(useWorkspaceStore.getState().showBalloons);
+
+      if (
+        this.lastStatsEmitMs === 0 ||
+        now - this.lastStatsEmitMs >= STATS_THROTTLE_MS
+      ) {
+        this.lastStatsEmitMs = now;
+        this.emitStats();
+      }
+    }
+  }
+
+  private applyShadowPlaneVisibility(enabled: boolean): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (!activeScene) {
+      return;
+    }
+    const shadowPlane = activeScene.root.getObjectByName(
+      "ground-shadow-catcher"
+    );
+    if (shadowPlane) {
+      shadowPlane.visible = enabled;
+      shadowPlane.receiveShadow = enabled;
+    }
+  }
+
+  private updateProjectedAnnotations(showBalloons: boolean): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    if (
+      !showBalloons ||
+      !activeScene ||
+      activeScene.annotations.length === 0 ||
+      this.currentDims.width <= 0 ||
+      this.currentDims.height <= 0
+    ) {
+      if (this.latestAnnotations.length > 0) {
+        this.latestAnnotations = [];
+        this.emitAnnotations();
+      }
+      return;
+    }
+
+    this.latestAnnotations = projectAnnotations(
+      activeScene.annotations,
+      this.cameraManager.getCamera(),
+      this.currentDims.width,
+      this.currentDims.height
+    );
+    this.emitAnnotations();
+  }
+
+  private startLoop(): void {
+    if (this.rafId !== null || typeof requestAnimationFrame !== "function") {
+      return;
+    }
+    this.scheduleNextFrame();
+  }
+
+  private scheduleNextFrame(): void {
+    if (
+      this.disposed ||
+      this.status !== "ready" ||
+      this.rafId !== null ||
+      typeof requestAnimationFrame !== "function"
+    ) {
+      return;
+    }
+    this.rafId = requestAnimationFrame(this.handleRafTick);
+  }
+
+  private stopLoop(): void {
+    if (this.rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = null;
+  }
+
+  private handleContextLost(): void {
+    this.stopLoop();
+    this.setStatus("context-lost");
+  }
+
+  private handleContextRestored(): void {
+    this.lightingRig.setQualityTier(this.qualityTier);
+    this.needsRender = true;
+    this.setStatus("ready");
+    this.lastFrameMs =
+      typeof performance !== "undefined" ? performance.now() : 0;
+    this.startLoop();
+  }
+
+  private setStatus(nextStatus: ViewportStatus): void {
+    if (this.status === nextStatus) {
+      return;
+    }
+    this.status = nextStatus;
+    for (const listener of this.statusListeners) {
+      listener(nextStatus);
+    }
+  }
+
+  private emitStats(): void {
+    const snapshot = this.getRenderStats();
+    for (const listener of this.statsListeners) {
+      listener(snapshot);
+    }
+  }
+
+  private emitAnnotations(): void {
+    for (const listener of this.annotationListeners) {
+      listener(this.latestAnnotations);
+    }
+  }
+
+  private publishDiagnostics(): void {
+    if (typeof window !== "undefined") {
+      (window as unknown as Record<string, unknown>).__archverseEngine =
+        this.diagnosticsHandle;
+    }
+  }
+}

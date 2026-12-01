@@ -1,0 +1,136 @@
+# ArchVerse — Phased Development Roadmap
+
+This roadmap sequences ArchVerse from initial architecture alignment through production rollout, ensuring each layer is verified before higher-level curriculum and automation are built on top.
+
+---
+
+## Phase Overview
+
+```mermaid
+flowchart LR
+    P0["Phase 0: Research & Reuse Audit"] --> P1["Phase 1: App Foundation"]
+    P1 --> P2["Phase 2: 3D Visual Engine"]
+    P1 --> P3["Phase 3: Simulation Engine"]
+    P2 --> P4["Phase 4: Primitive Library"]
+    P3 --> P5["Phase 5: First HLD Slice"]
+    P4 --> P5
+    P5 --> P6["Phase 6: LLD Visual Engine"]
+    P6 --> P7["Phase 7: Learning Platform & Curriculum"]
+    P7 --> P8["Phase 8: Automated Lesson Factory"]
+    P8 --> P9["Phase 9: Production Rollout"]
+```
+
+---
+
+## Phase 0: Research and Open-Source Reuse Audit *(Completed)*
+- **Objective:** Establish product identity, subsystem boundaries, open-source reuse decisions, technical architecture, and phased execution plan before writing application code.
+- **Deliverables:** `README.md`, `docs/PRODUCT_VISION.md`, `docs/ARCHITECTURE.md`, `docs/REUSE_AUDIT.md`, `docs/ROADMAP.md`, `docs/TECHNOLOGY_DECISIONS.md`.
+- **Exit Criteria:** Documentation reviewed and explicit user approval received to initiate Phase 1.
+
+---
+
+## Phase 1: Application Foundation *(Phase 1.1 Completed)*
+- **Objective:** Initialize the repository, toolchain, drafting-sheet UI shell, state store, and automated test harnesses.
+- **Key Deliverables:**
+  - Initialize Git repository and Next.js App Router + TypeScript + Tailwind CSS project.
+  - Configure ESLint/TypeScript strict mode (`strict: true`), Vitest, and Playwright.
+  - Set up Zustand store skeleton (`playback`, `selection`, `scenario`, `cameraPreset`).
+  - Build drafting-sheet shell layout (header, 3D viewport container, timeline transport bar, synchronized explanation & metrics side rail).
+  - Verify Vercel-compatible production build (`next build --webpack`).
+- **Exit Criteria:** Empty shell builds cleanly, Vitest & Playwright smoke tests pass, and zero runtime/hydration errors appear.
+
+---
+
+## Phase 2: Engineering Visual Engine *(Completed)*
+- **Objective:** Build the plain Three.js blueprint renderer with the persistent `WebGLRenderer` and drafting-sheet aesthetic.
+- **Key Deliverables:**
+  - Persistent `WebGLRenderer` host mounted outside React component churn.
+  - White engineering sheet background, technical drafting grid, subtle ambient/directional lighting for crisp depth.
+  - Isometric-biased camera rig + `OrbitControls` + smooth camera preset transitions (`ISO`, `TOP`, `FRONT`, `SIDE`, `RESET`).
+  - Ink-edge outline rendering utility (`EdgesGeometry` + sRGB-corrected `BackSide` silhouette shader).
+  - Extension points reserved for future exploded-view and X-ray inspection engines (full engines deferred to Phases 4 & 6).
+  - Screen-space projection bridge for numbered drafting balloons and leader lines.
+  - `ResourceManager` (`"engine"` / `"scene"` scopes) + automated WebGL resource-leak verification tests.
+- **Exit Criteria:** Representative server-rack demonstration scene renders at ~60 FPS (`< 80` draw calls) with ink outlines, orbit/zoom/presets, and verified zero-leak scene teardown.
+
+---
+
+## Phase 3: Deterministic Simulation Engine *(Completed)*
+- **Objective:** Build the framework-agnostic, pure TypeScript simulation core.
+- **Key Deliverables:**
+  - Core types & Zod schemas (`SimulationConfig`, `SimulationScenario`, `SimulationFrameState`, `SimulationPacket`, `NodeMetrics`, `NetworkMetrics`, discriminated `SimulationEvent` union).
+  - Seeded deterministic PRNG (`mulberry32`) and fixed-tick (`50ms`) simulation runner with bounded LRU `SnapshotCache` and prepared-plan memoization.
+  - Bounded FIFO queues, worker concurrency, per-hop transit latency, cache-aside hit/miss branching, and backpressure/overflow or offline drops.
+  - Five deterministic scenarios (`nominal`, `slow-database`, `node-crash`, `traffic-spike`, `cache-failure`).
+  - `evaluateAt(timeMs, scenario)` with continuous packet interpolation for smooth forward/backward scrubbing, plus `SimulationVisualOverlay` (`InstancedMesh` adapter) and live `TelemetryRail`/`TimelineTransport` integration.
+- **Exit Criteria:** Vitest suite proves bit-identical state for forward vs. backward scrubbing, cache equality, zero Three.js/DOM imports, and Playwright verifies browser scenarios + `WEBGL_lose_context` recovery.
+
+---
+
+## Phase 4: Infrastructure Primitive Library *(Completed)*
+- **Objective:** Create a reusable library of procedural, ink-outlined 3D infrastructure components with standardized ports, routed conduits, exploded sub-assemblies, X-Ray inspection, and live Phase 3 simulation bindings.
+- **Key Deliverables Implemented:**
+  - All 15 procedural primitive types across `entryPrimitives`, `trafficAndComputePrimitives`, and `cacheMessagingStoragePrimitives` (`ClientCluster`, `DNSResolver`, `CDNEdge`, `APIGateway`, `LoadBalancer`, `ServiceDiscovery`, `ServiceNode`, `WorkerPool`, `CacheNode`, `CacheCluster`, `MessageBroker`, `QueueNode`, `DatabaseNode`, `ShardRing`, `ReplicaSet`), registered in `primitiveRegistry.ts` and validated with Zod schemas (`primitiveSchema.ts`).
+  - Standardized port attachment system (`ports.ts` with `PORT_COMPATIBILITY_MATRIX`) and `ConnectionManager` (`connectivity.ts`) supporting `straight`, `elbow`, and `routed` conduits with directional flow chevrons and raycast hit meshes.
+  - Global and per-primitive `ExplodeController` and global/scoped `XrayController` (per-primitive shell cloning and explicit render-order layering to avoid transparency sorting artifacts).
+  - Full 16-primitive, 21-conduit `demo-distributed-web-platform` blueprint scene bound to deterministic Phase 3 simulation topologies (`DISTRIBUTED_WEB_PLATFORM_SIM_CONFIG`) and interactive `InteractionPicker` + `InspectionPanel`.
+  - Open-source skill reuse audit (`docs/research/PHASE_4_SKILL_REUSE_AUDIT.md`), MIT `geometryAudit` adaptation (`tests/helpers/geometryAudit.ts`), GPL-3.0/CC-BY quarantine, and consolidated `THIRD_PARTY_NOTICES.md`.
+- **Exit Criteria Verification:** Passed `npm run typecheck`, `vitest run` (`12` test files / `71` tests), `next build --webpack`, and Playwright E2E (`9/9`) including 5 visually inspected `demo-distributed-web-platform` screenshots at `64 FPS` (`465` draw calls, `17,670` triangles, `10.4 ms` frame time; future draw-call instancing opportunity for port nubs noted for Phase 5/9).
+
+---
+
+## Phase 5: First HLD Vertical Slice — *How a Request Travels Through a Distributed System* *(Completed)*
+- **Objective:** Deliver ArchVerse's flagship end-to-end interactive HLD learning experience uniting Visual Engine, Deterministic Simulation, Primitives, Interaction, Telemetry, and Lesson Content.
+- **Key Deliverables Implemented:**
+  - Pure TypeScript declarative lesson framework (`src/engine/lessons/`: `lessonTypes.ts`, `lessonSchema.ts`, `requestJourneyLesson.ts`, `lessonController.ts`) defining **11 contiguous chapters** (`22` steps `[0..24s]`), progressive deep-dive disclosures, **7 knowledge checks**, and **5 interactive experiments**.
+  - Reusable 14-node, 19-conduit distributed topology (`REQUEST_JOURNEY_SIM_CONFIG` in `lessonTopologies.ts` + `REQUEST_JOURNEY_SCENE` in `requestJourneyScene.ts`) spanning Browser/Client, DNS Resolver, CDN Edge, API Gateway, Load Balancer, User/Product/Order Services, Cache Cluster, decoupled Message Broker -> Queue -> Worker Pool, Primary Database, and Database Replicas.
+  - Multi-branch deterministic `SimulationEngine` mode (`isRequestJourney`) modeling periodic DNS lookups, CDN hits vs origin misses, Load Balancer failover across 3 microservices, synchronous service-to-service checks (`conn-order-product`), cache hits/misses, non-blocking async messaging & replication (`#7c3aed`), and reverse HTTP response return paths (`#059669`).
+  - Integrated `LessonPlayer`, `TimelineTransport` C01–C11 chapters, Guided/Free Exploration transitions (`CameraManager.flyToVantage` + `ViewportController.focusComponent/focusConnection/fitOverview`), assembly-gated `InspectionPanel`, categorized telemetry (`Instantaneous / Windowed 3s / Average / Cumulative`), live `vs Normal Operation Comparison`, and bookmarkable `/lesson` App Router route.
+- **Exit Criteria Verification:** Passed `npm run typecheck`, `vitest run` (`16` files / `91` tests), `next build --webpack` (`/` & `/lesson`), and Playwright E2E (`13/13`) including 8 visually inspected WebGL screenshots at `70 FPS` (`416` draw calls, `12.7 ms` frame time).
+
+---
+
+## Phase 6: LLD Visualization Engine
+- **Objective:** Extend the engine to visualize internal component mechanics and enable seamless HLD ↔ LLD navigation.
+- **Key Deliverables:**
+  - HLD-to-LLD drill-down transitions and breadcrumb navigation stack.
+  - LLD-specific procedural primitives (ring buffers, linked lists, hash buckets, B-Tree pages, token buckets, thread/connection pools).
+  - Initial LLD blueprints linked directly from Phase 5's HLD components:
+    - *Token Bucket Rate Limiter*
+    - *Consistent Hashing Ring*
+    - *LRU Cache (HashMap + Doubly Linked List)*
+    - *Database Write-Ahead Log & B-Tree Index*
+- **Exit Criteria:** Learners can click a component in *How a Request Travels*, jump into its LLD blueprint, inspect internal operations deterministically, and return to the exact HLD context.
+
+---
+
+## Phase 7: Learning Platform and Curriculum
+- **Objective:** Build the multi-domain curriculum experience across all 8 domains and flagship real-world system designs.
+- **Key Deliverables:**
+  - Curriculum Engine with domain tracks, prerequisite DAG, and local progress persistence.
+  - Curriculum browser styled as an architectural blueprint index.
+  - Core domain lessons across Distributed Systems, Database Internals, Networking, Cloud/Infra, and Scalability/Reliability.
+  - First wave of Real-World System Design case studies (URL Shortener, WhatsApp, Instagram News Feed; followed by YouTube, Netflix, Uber).
+- **Exit Criteria:** Multi-lesson navigation works with persistent WebGL context, zero memory growth across 20+ lesson switches, and complete domain coverage roadmap.
+
+---
+
+## Phase 8: Automated Lesson Content Factory
+- **Objective:** Scale lesson authoring reliably using schema validation, layout checks, and automated QA gates.
+- **Key Deliverables:**
+  - Strict Zod + TypeScript lesson authoring DSL/schema and CLI validator.
+  - Automated spatial collision / overlap & camera framing checks.
+  - Automated Playwright visual snapshot & 60 FPS performance regression suite per lesson.
+  - Authoring templates & optional auto-layout helper (`elkjs` evaluation if needed) for rapid addition of new HLD/LLD lessons.
+- **Exit Criteria:** New lessons can be authored declaratively and validated automatically before merge without manual Three.js boilerplate.
+
+---
+
+## Phase 9: Production Rollout and Optimization
+- **Objective:** Harden performance, accessibility, observability, and production deployment on Vercel.
+- **Key Deliverables:**
+  - Bundle splitting and lazy loading for lesson definitions and non-critical UI.
+  - GPU adaptive quality scaling (DPR clamping, instancing tuning for low-power devices).
+  - Keyboard shortcuts for transport/inspection controls and accessible text alternatives for synchronized explanations.
+  - Production Vercel deployment pipeline, error monitoring, and Lighthouse / Web Vitals optimization.
+- **Exit Criteria:** Production deployment meets target load times, 60 FPS interactive budgets, and passes full CI QA suite.
