@@ -30,6 +30,21 @@ import {
   REQUEST_JOURNEY_LESSON,
   resolveActiveChapterAndStep,
 } from "@/engine/lessons";
+import {
+  getLldBlueprint,
+  getLldConnectedComponentIds,
+  getLldConnectionsForComponent,
+  getLldDependenciesForComponent,
+} from "@/engine/lld/lldCatalog";
+import {
+  getLldNavigationCurrent,
+  isLldNavigationInLld,
+} from "@/engine/lld/lldNavigation";
+import { projectLldSimulation } from "@/engine/lld/simulation/lldSimulationProjection";
+import {
+  createLldSceneDefinition,
+  getLldSceneId,
+} from "@/engine/lld/visual";
 import { DEMONSTRATION_SCENE } from "@/engine/scenes/demonstrationScene";
 import { DISTRIBUTED_WEB_PLATFORM_SCENE } from "@/engine/scenes/distributedWebPlatformScene";
 import { REQUEST_JOURNEY_SCENE } from "@/engine/scenes/requestJourneyScene";
@@ -107,6 +122,64 @@ function resolveSceneDefinition(
     default:
       return DEMONSTRATION_SCENE;
   }
+}
+
+type WorkspaceStateSnapshot = ReturnType<typeof useWorkspaceStore.getState>;
+
+function isLldSceneId(sceneId: string): boolean {
+  return sceneId.startsWith("lld-scene-");
+}
+
+/** Active blueprint id derived from the explicit navigation stack, if any. */
+function getActiveLldBlueprintId(
+  state: WorkspaceStateSnapshot
+): string | null {
+  const navigation = state.lldNavigation;
+  if (!navigation || !isLldNavigationInLld(navigation)) {
+    return null;
+  }
+  return getLldNavigationCurrent(navigation).blueprintId ?? null;
+}
+
+/**
+ * Stable identity for the current stack entry. Time synchronisation mutates the
+ * navigation object every playback tick, but only a structural entry change
+ * should move the camera or reload a scene.
+ */
+function getNavigationEntryKey(state: WorkspaceStateSnapshot): string {
+  const navigation = state.lldNavigation;
+  if (!navigation) {
+    return "none";
+  }
+  const current = getLldNavigationCurrent(navigation);
+  return `${navigation.entries.length}:${current.level}:${
+    current.blueprintId ?? ""
+  }`;
+}
+
+/**
+ * Resolves the scene that the explicit navigation stack requires. LLD scenes are
+ * built lazily from validated declarative blueprints; the HLD scene id is used
+ * only when the stack is at the HLD root or navigation is inactive.
+ */
+function resolveNavigationSceneDefinition(
+  state: WorkspaceStateSnapshot,
+  lldSceneCache: Map<string, BlueprintSceneDefinition>
+): BlueprintSceneDefinition {
+  const activeLldBlueprintId = getActiveLldBlueprintId(state);
+  if (activeLldBlueprintId) {
+    const cached = lldSceneCache.get(activeLldBlueprintId);
+    if (cached) {
+      return cached;
+    }
+    const blueprint = getLldBlueprint(activeLldBlueprintId);
+    if (blueprint) {
+      const definition = createLldSceneDefinition(blueprint);
+      lldSceneCache.set(activeLldBlueprintId, definition);
+      return definition;
+    }
+  }
+  return resolveSceneDefinition(state.activeSceneId);
 }
 
 function buildInspectionCatalog(
@@ -210,12 +283,14 @@ export class ViewportController {
 
   private unsubscribeStore: (() => void) | null = null;
   private simulationOverlay: SimulationVisualOverlay | null = null;
+  private readonly lldSceneCache = new Map<string, BlueprintSceneDefinition>();
   private simPlaybackTimeMs = 0;
   private simLastStoreSyncMs = 0;
   private simSyncingStore = false;
   private lessonHighlightedComponentIds = new Set<string>();
   private lessonHighlightedConnectionIds = new Set<string>();
   private controlsStartListenerAttached = false;
+  private controlsEndListenerAttached = false;
   private disposed = false;
 
   private readonly handleUserOrbitStart = (): void => {
@@ -226,6 +301,14 @@ export class ViewportController {
     ) {
       state.setLessonMode("exploration");
     }
+  };
+
+  private readonly handleUserOrbitEnd = (): void => {
+    const state = useWorkspaceStore.getState();
+    if (!state.lldNavigation) {
+      return;
+    }
+    state.recordLldCameraVantage(this.cameraManager.getCurrentVantage());
   };
 
   private readonly statusListeners = new Set<StatusListener>();
@@ -353,15 +436,30 @@ export class ViewportController {
           .addEventListener("start", this.handleUserOrbitStart);
         this.controlsStartListenerAttached = true;
       }
+      if (!this.controlsEndListenerAttached) {
+        this.cameraManager
+          .getControls()
+          .addEventListener("end", this.handleUserOrbitEnd);
+        this.controlsEndListenerAttached = true;
+      }
     }
 
     const storeState = useWorkspaceStore.getState();
+    const desiredScene = resolveNavigationSceneDefinition(
+      storeState,
+      this.lldSceneCache
+    );
     const existingScene = this.sceneManager.getActiveScene();
-    if (!existingScene || existingScene.id !== storeState.activeSceneId) {
-      this.loadScene(resolveSceneDefinition(storeState.activeSceneId));
+    if (!existingScene || existingScene.id !== desiredScene.id) {
+      this.loadScene(desiredScene);
+      this.applyNavigationCamera(storeState, true);
     } else {
       this.applyGridVisibility(storeState.showGrid);
-      if (this.cameraManager.getActivePreset() !== storeState.cameraPreset) {
+      if (storeState.lldNavigation) {
+        this.applyNavigationCamera(storeState, true);
+      } else if (
+        this.cameraManager.getActivePreset() !== storeState.cameraPreset
+      ) {
         this.cameraManager.applyPreset(storeState.cameraPreset, true);
       }
       storeState.setInspectionCatalog(buildInspectionCatalog(existingScene));
@@ -415,6 +513,12 @@ export class ViewportController {
         .getControls()
         .removeEventListener("start", this.handleUserOrbitStart);
       this.controlsStartListenerAttached = false;
+    }
+    if (this.controlsEndListenerAttached) {
+      this.cameraManager
+        .getControls()
+        .removeEventListener("end", this.handleUserOrbitEnd);
+      this.controlsEndListenerAttached = false;
     }
     this.cameraManager.disconnect();
     this.renderer.detachFromContainer();
@@ -488,7 +592,11 @@ export class ViewportController {
       | Readonly<Record<string, readonly [number, number, number]>>
       | undefined;
 
-    if (def.id === "demo-server-rack" || conduitRoutes !== undefined) {
+    const isLldScene = isLldSceneId(def.id);
+    if (
+      !isLldScene &&
+      (def.id === "demo-server-rack" || conduitRoutes !== undefined)
+    ) {
       const hasPrimitives =
         instance.primitives !== undefined && instance.primitives.length > 0;
       const overlay = new SimulationVisualOverlay(
@@ -521,7 +629,9 @@ export class ViewportController {
     );
     this.applyXrayState(state.xrayMode, state.scopedXrayPrimitiveId);
     this.applySelectionState(state.selectedTarget);
-    if (def.id === "lesson-request-journey") {
+    if (isLldScene) {
+      this.applyLldHighlightsAt(state.currentTimeMs, state.activeScenario);
+    } else if (def.id === "lesson-request-journey") {
       this.applyLessonHighlightsForTime(state.currentTimeMs);
     } else {
       this.setLessonHighlights([], []);
@@ -752,6 +862,7 @@ export class ViewportController {
     this.simulationOverlay?.dispose();
     this.simulationOverlay = null;
     this.sceneManager.dispose();
+    this.lldSceneCache.clear();
     this.cameraManager.dispose();
     this.renderer.dispose();
     this.statusListeners.clear();
@@ -770,10 +881,16 @@ export class ViewportController {
     this.unsubscribeStore?.();
 
     const initial = useWorkspaceStore.getState();
-    if (this.getActiveSceneId() !== initial.activeSceneId) {
-      this.loadScene(resolveSceneDefinition(initial.activeSceneId));
-    }
-    if (this.cameraManager.getActivePreset() !== initial.cameraPreset) {
+    const initialScene = resolveNavigationSceneDefinition(
+      initial,
+      this.lldSceneCache
+    );
+    if (this.getActiveSceneId() !== initialScene.id) {
+      this.loadScene(initialScene);
+      this.applyNavigationCamera(initial, true);
+    } else if (initial.lldNavigation) {
+      this.applyNavigationCamera(initial, true);
+    } else if (this.cameraManager.getActivePreset() !== initial.cameraPreset) {
       this.cameraManager.applyPreset(initial.cameraPreset, true);
       this.needsRender = true;
     }
@@ -791,19 +908,32 @@ export class ViewportController {
       const cameraPresetChanged = state.cameraPreset !== prevState.cameraPreset;
       const focusRequestChanged =
         state.lessonCameraFocusRequest !== prevState.lessonCameraFocusRequest;
+      const navigationEntryChanged =
+        getNavigationEntryKey(state) !== getNavigationEntryKey(prevState);
 
-      if (state.activeSceneId !== prevState.activeSceneId) {
-        if (this.getActiveSceneId() !== state.activeSceneId) {
-          this.loadScene(resolveSceneDefinition(state.activeSceneId));
-          if (focusRequestChanged) {
-            this.handleLessonCameraFocusRequest(
-              state.lessonCameraFocusRequest,
-              cameraPresetChanged
-            );
-          }
-          return;
+      const desiredScene = resolveNavigationSceneDefinition(
+        state,
+        this.lldSceneCache
+      );
+      const sceneChanged = this.getActiveSceneId() !== desiredScene.id;
+      if (sceneChanged) {
+        this.loadScene(desiredScene);
+        this.applyNavigationCamera(state, true);
+        if (focusRequestChanged) {
+          this.handleLessonCameraFocusRequest(
+            state.lessonCameraFocusRequest,
+            cameraPresetChanged
+          );
         }
+        return;
       }
+
+      if (navigationEntryChanged) {
+        // Structural navigation change that reuses a loaded scene (for example
+        // a future same-blueprint bookmark) still restores its stored view.
+        this.applyNavigationCamera(state, true);
+      }
+
       if (cameraPresetChanged) {
         this.setCameraPreset(state.cameraPreset);
       }
@@ -841,7 +971,10 @@ export class ViewportController {
         this.applyXrayState(state.xrayMode, state.scopedXrayPrimitiveId);
       }
 
-      if (state.selectedTarget !== prevState.selectedTarget) {
+      if (
+        state.selectedTarget !== prevState.selectedTarget ||
+        state.lldHighlightDependencies !== prevState.lldHighlightDependencies
+      ) {
         this.applySelectionState(state.selectedTarget);
       }
 
@@ -879,11 +1012,85 @@ export class ViewportController {
     });
   }
 
+  /**
+   * Restores the exact camera recorded on the current navigation entry. When an
+   * entry has no recorded vantage (fresh descent) it opens on the blueprint's
+   * own isometric preset, never on the parent's framing.
+   */
+  private applyNavigationCamera(
+    state: WorkspaceStateSnapshot,
+    immediate: boolean
+  ): void {
+    const navigation = state.lldNavigation;
+    if (!navigation) {
+      return;
+    }
+    const current = getLldNavigationCurrent(navigation);
+    if (current.cameraVantage) {
+      this.cameraManager.flyToVantage(current.cameraVantage, immediate);
+    } else if (current.level === "lld") {
+      this.cameraManager.applyPreset("isometric", immediate);
+    }
+    this.needsRender = true;
+  }
+
+  /**
+   * Projects the real Phase 3 HLD simulation frame onto the active blueprint and
+   * applies the resulting stage component/connection activation as highlights.
+   */
+  private applyLldHighlightsAt(
+    timeMs: number,
+    scenario: ScenarioPresetId
+  ): void {
+    const state = useWorkspaceStore.getState();
+    const navigation = state.lldNavigation;
+    if (!navigation || !isLldNavigationInLld(navigation)) {
+      return;
+    }
+    const current = getLldNavigationCurrent(navigation);
+    const blueprint = current.blueprintId
+      ? getLldBlueprint(current.blueprintId)
+      : undefined;
+    if (!blueprint) {
+      return;
+    }
+    const hldNodeId =
+      current.hldComponentId ?? blueprint.simulationMapping.hldNodeIds[0];
+    if (!hldNodeId) {
+      this.setLessonHighlights([], []);
+      return;
+    }
+
+    const frame = selectSceneSimulationFrame(
+      current.sceneId ?? state.activeSceneId,
+      timeMs,
+      scenario
+    );
+    const projection = projectLldSimulation({ blueprint, frame, hldNodeId });
+    const nextComponents = projection.activeComponentIds;
+    const nextConnections = projection.activeConnectionIds;
+
+    const sameComponents =
+      nextComponents.length === this.lessonHighlightedComponentIds.size &&
+      nextComponents.every((id) => this.lessonHighlightedComponentIds.has(id));
+    const sameConnections =
+      nextConnections.length === this.lessonHighlightedConnectionIds.size &&
+      nextConnections.every((id) => this.lessonHighlightedConnectionIds.has(id));
+
+    if (!sameComponents || !sameConnections) {
+      this.setLessonHighlights(nextComponents, nextConnections);
+    }
+  }
+
   private applySimulationAt(
     timeMs: number,
     scenario: ScenarioPresetId
   ): void {
     const activeSceneId = this.getActiveSceneId();
+    if (activeSceneId !== null && isLldSceneId(activeSceneId)) {
+      this.applyLldHighlightsAt(timeMs, scenario);
+      return;
+    }
     if (activeSceneId === "lesson-request-journey") {
       this.applyLessonHighlightsForTime(timeMs);
     } else if (
@@ -1044,6 +1251,37 @@ export class ViewportController {
       return;
     }
 
+    const storeState = useWorkspaceStore.getState();
+    const activeLldBlueprintId = getActiveLldBlueprintId(storeState);
+    const depComponentIds = new Set<string>();
+    const depConnectionIds = new Set<string>();
+
+    if (
+      activeLldBlueprintId &&
+      storeState.lldHighlightDependencies &&
+      target?.kind === "primitive"
+    ) {
+      for (const connectedId of getLldConnectedComponentIds(
+        activeLldBlueprintId,
+        target.id
+      )) {
+        depComponentIds.add(connectedId);
+      }
+      for (const conn of getLldConnectionsForComponent(
+        activeLldBlueprintId,
+        target.id
+      )) {
+        depConnectionIds.add(conn.id);
+      }
+      for (const dep of getLldDependenciesForComponent(
+        activeLldBlueprintId,
+        target.id
+      )) {
+        depComponentIds.add(dep.fromComponentId);
+        depComponentIds.add(dep.toComponentId);
+      }
+    }
+
     if (activeScene.primitives) {
       for (const primitive of activeScene.primitives) {
         const isUserSelected =
@@ -1052,7 +1290,10 @@ export class ViewportController {
           this.lessonHighlightedComponentIds.has(primitive.id) ||
           (primitive.simulationNodeId !== undefined &&
             this.lessonHighlightedComponentIds.has(primitive.simulationNodeId));
-        primitive.setSelected?.(isUserSelected || isLessonHighlighted);
+        const isDependencyHighlighted = depComponentIds.has(primitive.id);
+        primitive.setSelected?.(
+          isUserSelected || isLessonHighlighted || isDependencyHighlighted
+        );
       }
     }
 
@@ -1066,7 +1307,10 @@ export class ViewportController {
             this.lessonHighlightedConnectionIds.has(
               connection.definition.simulationConnectionId
             ));
-        connection.setSelected?.(isUserSelected || isLessonHighlighted);
+        const isDependencyHighlighted = depConnectionIds.has(connection.id);
+        connection.setSelected?.(
+          isUserSelected || isLessonHighlighted || isDependencyHighlighted
+        );
       }
     }
 

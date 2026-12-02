@@ -7,6 +7,8 @@ import {
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { PersistentViewportHost } from "../viewport/PersistentViewportHost";
+import { LldNavigationBar } from "../lld/LldNavigationBar";
+import { LessonPersistenceSync } from "../learning/LessonPersistenceSync";
 import { DraftingHeader } from "./DraftingHeader";
 import { ExplanationPanel } from "./ExplanationPanel";
 import { InspectionPanel } from "./InspectionPanel";
@@ -69,10 +71,12 @@ export function ArchVerseShell({
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900 lg:h-screen lg:overflow-hidden">
       <DraftingHeader />
+      <LessonPersistenceSync initialSceneId={initialSceneId} />
 
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Primary Drafting Column: Persistent WebGL Viewport + Timeline Dock */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <LldNavigationBar />
           <PersistentViewportHost initialSceneId={initialSceneId} />
           <TimelineTransport />
         </div>

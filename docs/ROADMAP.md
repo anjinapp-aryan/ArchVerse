@@ -90,28 +90,24 @@ flowchart LR
 
 ---
 
-## Phase 6: LLD Visualization Engine
-- **Objective:** Extend the engine to visualize internal component mechanics and enable seamless HLD ↔ LLD navigation.
-- **Key Deliverables:**
-  - HLD-to-LLD drill-down transitions and breadcrumb navigation stack.
-  - LLD-specific procedural primitives (ring buffers, linked lists, hash buckets, B-Tree pages, token buckets, thread/connection pools).
-  - Initial LLD blueprints linked directly from Phase 5's HLD components:
-    - *Token Bucket Rate Limiter*
-    - *Consistent Hashing Ring*
-    - *LRU Cache (HashMap + Doubly Linked List)*
-    - *Database Write-Ahead Log & B-Tree Index*
-- **Exit Criteria:** Learners can click a component in *How a Request Travels*, jump into its LLD blueprint, inspect internal operations deterministically, and return to the exact HLD context.
+## Phase 6: LLD Visualization Engine *(Completed)*
+- **Objective:** Enable interactive HLD -> LLD -> nested LLD exploration inside ArchVerse's single persistent WebGL viewport while reusing Phase 2–5 foundations cleanly.
+- **Key Deliverables Implemented:**
+  - Pure TypeScript declarative LLD domain model, Zod validation, and cycle/depth (`MAX_LLD_HIERARCHY_DEPTH = 3`) hierarchy enforcement under `src/engine/lld/` (`lldTypes.ts`, `lldSchema.ts`, `lldCatalog.ts`, `lldNavigation.ts`, `lldSimulationTypes.ts`, `simulation/lldSimulationProjection.ts`, `blueprints/`).
+  - All 7 priority Level-1 HLD -> LLD blueprints (`lld-api-gateway`, `lld-load-balancer`, `lld-microservice`, `lld-cache-cluster`, `lld-message-broker`, `lld-database`, `lld-worker-pool`) plus Level-2 nested `lld-request-router-internals` and explicit `"LLD blueprint not available"` handling for unmapped HLD primitives.
+  - Procedural 3D LLD scene builder (`createLldSceneDefinition`), `portOverrides` semantic port binding (`100%` of declared internal connections built), `createInstancedPortMarkers` draw-call batching (lowering `lesson-request-journey` from `416` -> `310` draw calls; rendering LLD blueprints at `279–280` draw calls), dependency highlighting, and deterministic camera/selection/lesson-time restoration in `ViewportController`.
+  - Integrated UI (`LldNavigationBar.tsx`, `LldContextPanel.tsx`, `DraftingHeader.tsx`, `InspectionPanel.tsx`, `TelemetryRail.tsx`, `ExplanationPanel.tsx`, `PersistentViewportHost.tsx`) with knowledge checks and responsive desktop/tablet/mobile layouts.
+- **Exit Criteria Verification:** Passed `npm run typecheck`, `vitest run` (`19` files / `101` tests), `next build --webpack` (`4/4` static pages), and Playwright E2E (`15/15`) plus visual inspection of desktop and mobile Chromium WebGL screenshots (`phase6-api-gateway-lld-desktop.png`, `phase6-database-lld-desktop.png`, `phase6-database-lld-mobile.png`).
 
 ---
 
-## Phase 7: Learning Platform and Curriculum
-- **Objective:** Build the multi-domain curriculum experience across all 8 domains and flagship real-world system designs.
-- **Key Deliverables:**
-  - Curriculum Engine with domain tracks, prerequisite DAG, and local progress persistence.
-  - Curriculum browser styled as an architectural blueprint index.
-  - Core domain lessons across Distributed Systems, Database Internals, Networking, Cloud/Infra, and Scalability/Reliability.
-  - First wave of Real-World System Design case studies (URL Shortener, WhatsApp, Instagram News Feed; followed by YouTube, Netflix, Uber).
-- **Exit Criteria:** Multi-lesson navigation works with persistent WebGL context, zero memory growth across 20+ lesson switches, and complete domain coverage roadmap.
+## Phase 7: Learning Platform and Curriculum *(Completed)*
+- **Objective:** Build the multi-domain learning platform, curriculum hierarchy, server-side persistence, assessments, learner accounts, dashboard, and responsive discovery/resume workflows on top of Phases 1–6.
+- **Key Deliverables Implemented:**
+  - Pure TypeScript Learning Engine (`src/engine/learning/`) with 5 published learning paths across core domains (Path 1 flagship track uniting `lesson-ds-request-journey`, synthesis, and all 8 Phase 6 LLD blueprints across 3 LLD lessons; Path 5 gated on Path 1 completion), DFS prerequisite DAG validation, derived progress/recommendation rollup, and split `publicCurriculum.ts` / `standaloneAssessments.ts` answer-key isolation.
+  - Real SQLite persistence (`node:sqlite` + versioned `schema_migrations`, `WAL`, foreign keys), transactional `(learner_id, submission_key)` assessment idempotency, server-authoritative completion thresholds, and real anonymous + credentialed auth (`scrypt` + HMAC-SHA256 `HttpOnly` cookies + SQLite `sessions`) under `src/server/learning/` and 11 App Router API route handlers.
+  - Full drafting-sheet platform routes (`/learn`, `/learn/[pathId]`, `/learn/[pathId]/[courseId]`, `/learn/[pathId]/[courseId]/[lessonId]`, `/dashboard`, `/account`, `/login`, `/register`) and bidirectional 3D workspace hydration/sync (`LessonPersistenceSync.tsx`) with deep-linking (`?chapter=`, `?t=`, `?lld=`, `?scenario=`, `?resume=1`) and uninterrupted Free Exploration (`/`, `/lesson`).
+- **Exit Criteria Verification:** Passed `npm run typecheck` (`0` errors), `npm test` (`21` files / `128` tests passed), `npm run build` (`next build --webpack`, all `22` routes compiled cleanly, `0` answer keys in client JS chunks), and full `npm run test:e2e` (`18/18` Chromium specs passing across Phases 2–7 and viewports `1440/1280/768/390/360`).
 
 ---
 

@@ -29,6 +29,35 @@ import {
   selectSimulationFrame,
   sharedSimulationEngine,
 } from "@/engine/simulation/simulationRuntime";
+import {
+  type LldBreadcrumb,
+  type LldNavigationState,
+  getLldNavigationBreadcrumbs,
+  getLldNavigationCurrent,
+  isLldNavigationInLld,
+} from "@/engine/lld/lldNavigation";
+import type {
+  LLDNavigationCameraVantage,
+  LLDNavigationSelectedTarget,
+} from "@/engine/lld/lldTypes";
+import {
+  createLldNavigationState,
+  enterLldBlueprint,
+  enterNestedLldBlueprint,
+  focusLldTarget,
+  navigateBack,
+  navigateToBreadcrumb,
+  navigateToHld,
+  recordLldCameraVantage as recordLldCameraVantageState,
+  recordLldCameraVantageForEntry,
+  syncLldNavigationLessonTime,
+} from "@/engine/lld/lldNavigation";
+import {
+  LLD_BLUEPRINT_CATALOGUE,
+  getLldBlueprint,
+  getLldInternalComponent,
+  resolveLldBlueprintForHldComponent,
+} from "@/engine/lld/lldCatalog";
 
 export { selectSimulationFrame, sharedSimulationEngine };
 
@@ -50,6 +79,12 @@ export interface LessonCameraFocusRequest {
 export interface KnowledgeCheckAnswerRecord {
   readonly selectedOptionId: string;
   readonly isCorrect: boolean;
+}
+
+export interface LldUnavailableState {
+  readonly hldComponentId: string;
+  readonly primitiveType?: string;
+  readonly message: string;
 }
 
 export const SCENE_OPTIONS: ReadonlyArray<{
@@ -152,6 +187,18 @@ export interface WorkspaceShellState {
   showLessonDetails: boolean;
   lessonCameraFocusRequest: LessonCameraFocusRequest | null;
 
+  // Phase 6 LLD Navigation state
+  lldNavigation: LldNavigationState | null;
+  lldUnavailable: LldUnavailableState | null;
+  lldHighlightDependencies: boolean;
+  lldKnowledgeCheckAnswers: Record<
+    string,
+    { readonly selectedOptionId: string; readonly isCorrect: boolean }
+  >;
+
+  // Phase 7 Curriculum Sync state
+  activeCurriculumLessonId: string;
+
   setActiveSceneId: (id: SceneId) => void;
   setActiveDomain: (domain: LearningDomainId) => void;
   setViewMode: (mode: ViewMode) => void;
@@ -203,6 +250,45 @@ export interface WorkspaceShellState {
     immediate?: boolean
   ) => void;
   returnToGuidedMode: () => void;
+
+  // Phase 6 LLD Navigation actions
+  startLldNavigationForLesson: () => void;
+  enterLldForHldComponent: (
+    hldComponentId: string,
+    primitiveType?: string
+  ) => boolean;
+  enterLldForSelectedComponent: () => boolean;
+  enterNestedLld: (componentId: string) => boolean;
+  navigateLldBack: () => void;
+  returnToLldHld: () => void;
+  navigateLldBreadcrumb: (index: number) => void;
+  selectLldTarget: (target: LLDNavigationSelectedTarget) => void;
+  toggleLldHighlightDependencies: () => void;
+  recordLldCameraVantage: (
+    vantage: LLDNavigationCameraVantage,
+    entryIndex?: number
+  ) => void;
+  dismissLldUnavailable: () => void;
+  answerLldKnowledgeCheck: (
+    blueprintId: string,
+    quizId: string,
+    optionId: string
+  ) => void;
+
+  // Phase 7 Curriculum Sync actions
+  setActiveCurriculumLessonId: (lessonId: string) => void;
+  enterLldByBlueprintId: (blueprintId: string) => boolean;
+  hydrateLessonProgressSnapshot: (snapshot: {
+    readonly visitedStepIds?: readonly string[];
+    readonly completedChapterIds?: readonly string[];
+    readonly knowledgeCheckAnswers?: Readonly<
+      Record<string, KnowledgeCheckAnswerRecord>
+    >;
+    readonly lldKnowledgeCheckAnswers?: Readonly<
+      Record<string, KnowledgeCheckAnswerRecord>
+    >;
+    readonly resumeTimeMs?: number;
+  }) => void;
 }
 
 const DEFAULT_STEP_MS = 1_000;
@@ -225,6 +311,100 @@ function createCameraFocusRequest(
   };
 }
 
+const LLD_LESSON_SCENE_ID = "lesson-request-journey";
+const LLD_LESSON_HLD_TITLE = "How a Request Travels";
+
+function getHldSceneTitle(sceneId: SceneId): string {
+  if (sceneId === LLD_LESSON_SCENE_ID) {
+    return LLD_LESSON_HLD_TITLE;
+  }
+  if (sceneId === "demo-distributed-web-platform") {
+    return "Distributed Web Platform";
+  }
+  return "HLD System Overview";
+}
+
+/** Creates an authoritative HLD root for HLD -> LLD drill-down navigation. */
+function createHldLldNavigation(
+  sceneId: SceneId,
+  lessonTimeMs: number
+): LldNavigationState {
+  const normalizedTime = Number.isFinite(lessonTimeMs)
+    ? Math.max(0, Math.round(lessonTimeMs))
+    : 0;
+  return createLldNavigationState({
+    hldSceneId: sceneId,
+    hldTitle: getHldSceneTitle(sceneId),
+    lessonTimeMs: normalizedTime,
+  });
+}
+
+/** Creates the authoritative HLD root for the Phase 5 Request Journey lesson. */
+function createLessonLldNavigation(
+  lessonTimeMs: number
+): LldNavigationState {
+  return createHldLldNavigation(LLD_LESSON_SCENE_ID, lessonTimeMs);
+}
+
+/**
+ * Keeps every navigation level aligned with the authoritative lesson clock.
+ * Returns the original object when nothing changed to avoid extra rerenders.
+ */
+function syncLldLessonTime(
+  navigation: LldNavigationState | null,
+  timeMs: number
+): LldNavigationState | null {
+  if (!navigation) {
+    return null;
+  }
+  const normalized = Number.isFinite(timeMs)
+    ? Math.max(0, Math.round(timeMs))
+    : 0;
+  const alreadySynced = navigation.entries.every(
+    (entry) => entry.lessonTimeMs === normalized
+  );
+  return alreadySynced
+    ? navigation
+    : syncLldNavigationLessonTime(navigation, normalized);
+}
+
+/** Returns only the navigation patch for a timeline change in lesson mode. */
+function withSyncedLldTime(
+  state: WorkspaceShellState,
+  timeMs: number
+): Partial<WorkspaceShellState> {
+  if (state.activeSceneId !== LLD_LESSON_SCENE_ID) {
+    return {};
+  }
+  const nextNavigation = syncLldLessonTime(state.lldNavigation, timeMs);
+  if (!nextNavigation || nextNavigation === state.lldNavigation) {
+    return {};
+  }
+  return { lldNavigation: nextNavigation };
+}
+
+function isSameCameraVantage(
+  a: LLDNavigationCameraVantage | undefined,
+  b: LLDNavigationCameraVantage
+): boolean {
+  if (!a) {
+    return false;
+  }
+  const sameTriple = (
+    left: readonly [number, number, number],
+    right: readonly [number, number, number]
+  ) =>
+    left.length === right.length &&
+    left[0] === right[0] &&
+    left[1] === right[1] &&
+    left[2] === right[2];
+  return (
+    sameTriple(a.position, b.position) &&
+    sameTriple(a.target, b.target) &&
+    a.fov === b.fov
+  );
+}
+
 function clampTime(valueMs: number, durationMs: number): number {
   if (!Number.isFinite(valueMs)) return 0;
   return Math.min(Math.max(0, Math.round(valueMs)), durationMs);
@@ -234,6 +414,89 @@ function clampProgress01(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;
   if (value >= 1) return 1;
   return value;
+}
+
+/** Reads the live viewport camera so entering LLD can restore the HLD view. */
+function readViewportCameraVantage(): LLDNavigationCameraVantage | undefined {
+  if (typeof window === "undefined") {
+    return undefined;
+  }
+  const engine = (
+    window as unknown as {
+      __archverseEngine?: {
+        getCameraVantage?: () => LLDNavigationCameraVantage | null;
+      };
+    }
+  ).__archverseEngine;
+  const vantage = engine?.getCameraVantage?.();
+  if (!vantage) {
+    return undefined;
+  }
+  return {
+    position: [
+      vantage.position[0],
+      vantage.position[1],
+      vantage.position[2],
+    ],
+    target: [vantage.target[0], vantage.target[1], vantage.target[2]],
+    ...(typeof vantage.fov === "number" ? { fov: vantage.fov } : {}),
+  };
+}
+
+function getPrimitiveTypeForSelection(
+  state: WorkspaceShellState,
+  primitiveId: string
+): string | undefined {
+  return state.inspectionCatalog?.primitives.find(
+    (primitive) => primitive.id === primitiveId
+  )?.type;
+}
+
+function isLldActiveInState(state: WorkspaceShellState): boolean {
+  return state.lldNavigation !== null && isLldNavigationInLld(state.lldNavigation);
+}
+
+/** True when the workspace is currently showing an LLD blueprint. */
+export function selectIsLldActive(state: WorkspaceShellState): boolean {
+  return isLldActiveInState(state);
+}
+
+/** Active LLD blueprint resolved from the navigation stack, or `undefined`. */
+export function selectActiveLldBlueprint(
+  state: WorkspaceShellState
+): ReturnType<typeof getLldBlueprint> {
+  const navigation = state.lldNavigation;
+  if (!navigation) {
+    return undefined;
+  }
+  const current = getLldNavigationCurrent(navigation);
+  return current.blueprintId ? getLldBlueprint(current.blueprintId) : undefined;
+}
+
+/** Applies the selection/view-mode implied by the current navigation entry. */
+function applyLldEntryState(
+  navigation: LldNavigationState,
+  state: WorkspaceShellState
+): Partial<WorkspaceShellState> {
+  const current = getLldNavigationCurrent(navigation);
+  return {
+    lldNavigation: syncLldLessonTime(navigation, state.currentTimeMs),
+    lldUnavailable: null,
+    lldHighlightDependencies: false,
+    scopedXrayPrimitiveId: null,
+    primitiveExplodeOverrides: {},
+    viewMode: current.level === "lld" ? "lld" : "hld",
+    selectedTarget: current.selectedTarget ?? null,
+  };
+}
+
+/** Breadcrumb trail for the current LLD navigation stack (empty when inactive). */
+export function selectLldBreadcrumbs(
+  state: WorkspaceShellState
+): readonly LldBreadcrumb[] {
+  return state.lldNavigation
+    ? getLldNavigationBreadcrumbs(state.lldNavigation)
+    : [];
 }
 
 function appendVisitedStep(
@@ -333,7 +596,7 @@ function withLessonStepProgress(
   };
 }
 
-export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
+export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
   activeSceneId: "demo-server-rack",
   activeDomain: SHELL_BLUEPRINT_PLACEHOLDER.domain,
   viewMode: SHELL_BLUEPRINT_PLACEHOLDER.mode,
@@ -364,6 +627,13 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
   showLessonDetails: false,
   lessonCameraFocusRequest: null,
 
+  lldNavigation: null,
+  lldUnavailable: null,
+  lldHighlightDependencies: false,
+  lldKnowledgeCheckAnswers: {},
+
+  activeCurriculumLessonId: "lesson-ds-request-journey",
+
   setActiveSceneId: (activeSceneId) =>
     set((state) => {
       if (activeSceneId === "lesson-request-journey") {
@@ -389,6 +659,9 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
             state.knowledgeCheckAnswers
           ),
           lessonCameraFocusRequest: createCameraFocusRequest("overview"),
+          lldNavigation: createLessonLldNavigation(0),
+          lldUnavailable: null,
+          lldHighlightDependencies: false,
         };
       }
       const nextTimeMs = clampTime(
@@ -402,24 +675,36 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
             ? SHELL_BLUEPRINT_PLACEHOLDER.domain
             : state.activeDomain,
         durationMs: SHELL_BLUEPRINT_PLACEHOLDER.durationMs,
+        viewMode: SHELL_BLUEPRINT_PLACEHOLDER.mode,
         selectedTarget: null,
         scopedXrayPrimitiveId: null,
         primitiveExplodeOverrides: {},
         currentTimeMs: nextTimeMs,
+        lldNavigation: null,
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
       };
     }),
   setActiveDomain: (activeDomain) => set({ activeDomain }),
-  setViewMode: (viewMode) => set({ viewMode }),
+  setViewMode: (viewMode) =>
+    set((state) => {
+      if (viewMode === "hld" && isLldActiveInState(state) && state.lldNavigation) {
+        return applyLldEntryState(navigateToHld(state.lldNavigation), state);
+      }
+      return { viewMode };
+    }),
   setViewportStatus: (viewportStatus) => set({ viewportStatus }),
   togglePlay: () =>
     set((state) => {
       if (state.isPlaying) {
         return { isPlaying: false };
       }
+      const nextTimeMs =
+        state.currentTimeMs >= state.durationMs ? 0 : state.currentTimeMs;
       return {
         isPlaying: true,
-        currentTimeMs:
-          state.currentTimeMs >= state.durationMs ? 0 : state.currentTimeMs,
+        currentTimeMs: nextTimeMs,
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   setPlaying: (isPlaying) => set({ isPlaying }),
@@ -438,6 +723,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         currentTimeMs: nextTimeMs,
         isPlaying: reachedEnd ? false : state.isPlaying,
         ...withLessonStepProgress(state, nextTimeMs),
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   syncPlaybackTime: (nextTimeMs) =>
@@ -451,6 +737,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         currentTimeMs: clamped,
         isPlaying: reachedEnd ? false : state.isPlaying,
         ...withLessonStepProgress(state, clamped),
+        ...withSyncedLldTime(state, clamped),
       };
     }),
   scrubTo: (timeMs) =>
@@ -459,6 +746,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
       return {
         currentTimeMs: nextTimeMs,
         ...withLessonStepProgress(state, nextTimeMs, undefined, true),
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   stepForward: (deltaMs = DEFAULT_STEP_MS) =>
@@ -471,6 +759,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         isPlaying: false,
         currentTimeMs: nextTimeMs,
         ...withLessonStepProgress(state, nextTimeMs, undefined, true),
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   stepBackward: (deltaMs = DEFAULT_STEP_MS) =>
@@ -483,6 +772,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         isPlaying: false,
         currentTimeMs: nextTimeMs,
         ...withLessonStepProgress(state, nextTimeMs, undefined, true),
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   resetTimeline: () =>
@@ -490,6 +780,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
       isPlaying: false,
       currentTimeMs: 0,
       ...withLessonStepProgress(state, 0, INITIAL_LESSON_STEP_ID, true),
+      ...withSyncedLldTime(state, 0),
     })),
   setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
@@ -524,7 +815,20 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
   toggleXrayMode: () => set((state) => ({ xrayMode: !state.xrayMode })),
   setScopedXrayPrimitiveId: (scopedXrayPrimitiveId) =>
     set({ scopedXrayPrimitiveId }),
-  setSelectedTarget: (selectedTarget) => set({ selectedTarget }),
+  setSelectedTarget: (selectedTarget) =>
+    set((state) => {
+      if (!state.lldNavigation) {
+        return { selectedTarget };
+      }
+      const current = getLldNavigationCurrent(state.lldNavigation);
+      if (current.level !== "lld") {
+        return { selectedTarget };
+      }
+      return {
+        selectedTarget,
+        lldNavigation: focusLldTarget(state.lldNavigation, selectedTarget),
+      };
+    }),
   setInspectionCatalog: (inspectionCatalog) => set({ inspectionCatalog }),
   toggleGrid: () => set((state) => ({ showGrid: !state.showGrid })),
   toggleBalloons: () =>
@@ -533,6 +837,211 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
   toggleSideRail: () =>
     set((state) => ({ isSideRailOpen: !state.isSideRailOpen })),
   setMobilePanelTab: (mobilePanelTab) => set({ mobilePanelTab }),
+
+  // Phase 6 LLD Navigation actions
+  startLldNavigationForLesson: () =>
+    set((state) => ({
+      lldNavigation: createLessonLldNavigation(state.currentTimeMs),
+      lldUnavailable: null,
+    })),
+  enterLldForHldComponent: (hldComponentId, primitiveType) => {
+    const resolution = resolveLldBlueprintForHldComponent(
+      hldComponentId,
+      primitiveType
+    );
+    if (!resolution.available) {
+      set({
+        lldUnavailable: {
+          hldComponentId,
+          primitiveType,
+          message: resolution.message,
+        },
+      });
+      return false;
+    }
+
+    const wasAlreadyInLld = isLldActiveInState(get());
+    const cameraVantage = wasAlreadyInLld
+      ? undefined
+      : readViewportCameraVantage();
+    set((state) => {
+      const base =
+        state.lldNavigation ??
+        createHldLldNavigation(state.activeSceneId, state.currentTimeMs);
+      const hldRoot = navigateToHld(base);
+      const preservedVantage = wasAlreadyInLld
+        ? getLldNavigationCurrent(hldRoot).cameraVantage
+        : cameraVantage;
+      const preservedSelected = wasAlreadyInLld
+        ? getLldNavigationCurrent(hldRoot).selectedTarget ?? state.selectedTarget
+        : state.selectedTarget;
+      const navigation = enterLldBlueprint(hldRoot, {
+        blueprintId: resolution.blueprint.id,
+        hldComponentId,
+        entryTitle: resolution.blueprint.title,
+        cameraVantage: preservedVantage,
+        selectedTarget: preservedSelected,
+      });
+      return {
+        lldNavigation: syncLldLessonTime(navigation, state.currentTimeMs),
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
+        scopedXrayPrimitiveId: null,
+        primitiveExplodeOverrides: {},
+        cameraPreset: "isometric",
+        selectedTarget: null,
+        viewMode: "lld",
+      };
+    });
+    return true;
+  },
+  enterLldForSelectedComponent: () => {
+    const state = get();
+    const target = state.selectedTarget;
+    if (!target || target.kind !== "primitive") {
+      return false;
+    }
+    if (isLldActiveInState(state)) {
+      return get().enterNestedLld(target.id);
+    }
+    return get().enterLldForHldComponent(
+      target.id,
+      getPrimitiveTypeForSelection(state, target.id)
+    );
+  },
+  enterNestedLld: (componentId) => {
+    const state = get();
+    const navigation = state.lldNavigation;
+    if (!navigation || !isLldNavigationInLld(navigation)) {
+      return false;
+    }
+    const current = getLldNavigationCurrent(navigation);
+    const blueprint = current.blueprintId
+      ? getLldBlueprint(current.blueprintId)
+      : undefined;
+    const component = blueprint
+      ? getLldInternalComponent(blueprint.id, componentId)
+      : undefined;
+    if (!component?.childBlueprintId) {
+      return false;
+    }
+
+    const cameraVantage = readViewportCameraVantage();
+    set((latest) => {
+      if (!latest.lldNavigation) {
+        return {};
+      }
+      const withParentVantage = cameraVantage
+        ? recordLldCameraVantageState(latest.lldNavigation, cameraVantage)
+        : latest.lldNavigation;
+      const nextNavigation = enterNestedLldBlueprint(
+        withParentVantage,
+        componentId,
+        cameraVantage
+      );
+      return {
+        lldNavigation: syncLldLessonTime(
+          nextNavigation,
+          latest.currentTimeMs
+        ),
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
+        scopedXrayPrimitiveId: null,
+        primitiveExplodeOverrides: {},
+        cameraPreset: "isometric",
+        selectedTarget: null,
+        viewMode: "lld",
+      };
+    });
+    return true;
+  },
+  navigateLldBack: () =>
+    set((state) => {
+      if (!state.lldNavigation) {
+        return {};
+      }
+      return applyLldEntryState(
+        navigateBack(state.lldNavigation),
+        state
+      );
+    }),
+  returnToLldHld: () =>
+    set((state) => {
+      if (!state.lldNavigation) {
+        return {};
+      }
+      return applyLldEntryState(
+        navigateToHld(state.lldNavigation),
+        state
+      );
+    }),
+  navigateLldBreadcrumb: (index) =>
+    set((state) => {
+      if (!state.lldNavigation) {
+        return {};
+      }
+      return applyLldEntryState(
+        navigateToBreadcrumb(state.lldNavigation, index),
+        state
+      );
+    }),
+  selectLldTarget: (target) =>
+    set((state) => {
+      if (!state.lldNavigation || !isLldActiveInState(state)) {
+        return { selectedTarget: target };
+      }
+      return {
+        selectedTarget: target,
+        lldNavigation: focusLldTarget(state.lldNavigation, target),
+      };
+    }),
+  toggleLldHighlightDependencies: () =>
+    set((state) => ({
+      lldHighlightDependencies: !state.lldHighlightDependencies,
+    })),
+  recordLldCameraVantage: (vantage, entryIndex) =>
+    set((state) => {
+      if (!state.lldNavigation) {
+        return {};
+      }
+      const current =
+        entryIndex === undefined
+          ? getLldNavigationCurrent(state.lldNavigation)
+          : state.lldNavigation.entries[entryIndex];
+      if (current && isSameCameraVantage(current.cameraVantage, vantage)) {
+        return {};
+      }
+      return {
+        lldNavigation:
+          entryIndex === undefined
+            ? recordLldCameraVantageState(state.lldNavigation, vantage)
+            : recordLldCameraVantageForEntry(
+                state.lldNavigation,
+                entryIndex,
+                vantage
+              ),
+      };
+    }),
+  dismissLldUnavailable: () => set({ lldUnavailable: null }),
+  answerLldKnowledgeCheck: (blueprintId, quizId, optionId) =>
+    set((state) => {
+      const blueprint = getLldBlueprint(blueprintId);
+      const check = blueprint?.knowledgeChecks.find(
+        (quiz) => quiz.id === quizId
+      );
+      if (!check) {
+        return {};
+      }
+      return {
+        lldKnowledgeCheckAnswers: {
+          ...state.lldKnowledgeCheckAnswers,
+          [`${blueprintId}:${quizId}`]: {
+            selectedOptionId: optionId,
+            isCorrect: check.correctOptionId === optionId,
+          },
+        },
+      };
+    }),
 
   startRequestJourneyLesson: () =>
     set((state) => {
@@ -557,6 +1066,8 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
           state.knowledgeCheckAnswers
         ),
         lessonCameraFocusRequest: createCameraFocusRequest("overview"),
+        lldNavigation: createLessonLldNavigation(0),
+        lldUnavailable: null,
       };
     }),
   setLessonMode: (lessonMode) => set({ lessonMode }),
@@ -592,6 +1103,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         completedChapterIds: nextCompleted,
         cameraPreset: nextPreset,
         lessonCameraFocusRequest: nextFocusRequest,
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   nextLessonStep: () =>
@@ -628,6 +1140,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
               nextStep.cameraCue.targetId
             )
           : state.lessonCameraFocusRequest,
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   prevLessonStep: () =>
@@ -664,10 +1177,11 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
               prevStep.cameraCue.targetId
             )
           : state.lessonCameraFocusRequest,
+        ...withSyncedLldTime(state, nextTimeMs),
       };
     }),
   restartLesson: () =>
-    set({
+    set((state) => ({
       isPlaying: false,
       currentTimeMs: 0,
       lessonMode: "guided",
@@ -678,7 +1192,10 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
       knowledgeCheckAnswers: {},
       cameraPreset: "isometric",
       lessonCameraFocusRequest: createCameraFocusRequest("overview"),
-    }),
+      lldNavigation: syncLldLessonTime(state.lldNavigation, 0),
+      lldUnavailable: null,
+      lldHighlightDependencies: false,
+    })),
   answerKnowledgeCheck: (chapterId, optionId) =>
     set((state) => {
       const chapter = REQUEST_JOURNEY_LESSON.chapters.find(
@@ -727,4 +1244,142 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set) => ({
         ),
       };
     }),
+
+  setActiveCurriculumLessonId: (activeCurriculumLessonId) =>
+    set({ activeCurriculumLessonId }),
+
+  enterLldByBlueprintId: (blueprintId) => {
+    const blueprint = getLldBlueprint(blueprintId);
+    if (!blueprint) {
+      return false;
+    }
+
+    set((state) => {
+      const base =
+        state.lldNavigation ??
+        createHldLldNavigation(state.activeSceneId, state.currentTimeMs);
+      const hldRoot = navigateToHld(base);
+
+      let nextNavigation: LldNavigationState;
+      if (blueprint.hierarchyLevel === 1) {
+        nextNavigation = enterLldBlueprint(hldRoot, {
+          blueprintId: blueprint.id,
+          hldComponentId:
+            blueprint.simulationMapping.hldNodeIds[0] ?? blueprint.id,
+          entryTitle: blueprint.title,
+        });
+      } else {
+        // Find level-1 parent blueprint containing an internal component pointing to this nested blueprint
+        let parentBlueprint = undefined as
+          | ReturnType<typeof getLldBlueprint>
+          | undefined;
+        let parentComponentId: string | undefined;
+        for (const candidate of LLD_BLUEPRINT_CATALOGUE) {
+          if (candidate.hierarchyLevel !== 1) continue;
+          const comp = candidate.internalComponents.find(
+            (c) => c.childBlueprintId === blueprint.id
+          );
+          if (comp) {
+            parentBlueprint = candidate;
+            parentComponentId = comp.id;
+            break;
+          }
+        }
+        if (!parentBlueprint || !parentComponentId) {
+          return {};
+        }
+        const level1Nav = enterLldBlueprint(hldRoot, {
+          blueprintId: parentBlueprint.id,
+          hldComponentId:
+            parentBlueprint.simulationMapping.hldNodeIds[0] ??
+            parentBlueprint.id,
+          entryTitle: parentBlueprint.title,
+        });
+        nextNavigation = enterNestedLldBlueprint(level1Nav, parentComponentId);
+      }
+
+      return {
+        lldNavigation: syncLldLessonTime(nextNavigation, state.currentTimeMs),
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
+        scopedXrayPrimitiveId: null,
+        primitiveExplodeOverrides: {},
+        cameraPreset: "isometric",
+        selectedTarget: null,
+        viewMode: "lld",
+      };
+    });
+    return true;
+  },
+
+  hydrateLessonProgressSnapshot: (snapshot) =>
+    set((state) => {
+      const nextVisited = Array.from(
+        new Set([
+          ...state.visitedStepIds,
+          ...(snapshot.visitedStepIds ?? []),
+        ])
+      );
+      const nextKnowledgeChecks: Record<string, KnowledgeCheckAnswerRecord> = {
+        ...snapshot.knowledgeCheckAnswers,
+        ...state.knowledgeCheckAnswers,
+      };
+      const nextLldChecks: Record<string, KnowledgeCheckAnswerRecord> = {
+        ...snapshot.lldKnowledgeCheckAnswers,
+        ...state.lldKnowledgeCheckAnswers,
+      };
+      const computedCompleted = computeCompletedChapterIds(
+        nextVisited,
+        nextKnowledgeChecks
+      );
+      const nextCompleted = Array.from(
+        new Set([
+          ...computedCompleted,
+          ...(snapshot.completedChapterIds ?? []),
+          ...state.completedChapterIds,
+        ])
+      );
+
+      const shouldApplyResumeTime =
+        snapshot.resumeTimeMs !== undefined &&
+        state.currentTimeMs === 0 &&
+        !state.isPlaying &&
+        state.visitedStepIds.length <= 1 &&
+        state.viewMode === "hld";
+
+      const nextTimeMs = shouldApplyResumeTime
+        ? clampTime(snapshot.resumeTimeMs as number, state.durationMs)
+        : state.currentTimeMs;
+
+      const resolved = shouldApplyResumeTime
+        ? resolveActiveChapterAndStep(REQUEST_JOURNEY_LESSON, nextTimeMs)
+        : null;
+
+      return {
+        visitedStepIds: nextVisited,
+        completedChapterIds: nextCompleted,
+        knowledgeCheckAnswers: nextKnowledgeChecks,
+        lldKnowledgeCheckAnswers: nextLldChecks,
+        ...(shouldApplyResumeTime
+          ? {
+              currentTimeMs: nextTimeMs,
+              isPlaying: false,
+              cameraPreset:
+                resolved?.step.cameraCue.mode === "overview" &&
+                resolved.step.cameraCue.preset
+                  ? resolved.step.cameraCue.preset
+                  : state.cameraPreset,
+              lessonCameraFocusRequest: resolved
+                ? createCameraFocusRequest(
+                    resolved.step.cameraCue.mode,
+                    resolved.step.cameraCue.targetId,
+                    true
+                  )
+                : state.lessonCameraFocusRequest,
+              ...withSyncedLldTime(state, nextTimeMs),
+            }
+          : {}),
+      };
+    }),
+
 }));

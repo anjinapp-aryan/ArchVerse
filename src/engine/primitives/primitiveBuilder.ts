@@ -166,6 +166,7 @@ function resolveXrayConfig(
 
 export interface BuildPrimitiveOptions {
   readonly omitPortMeshes?: boolean;
+  readonly portOverrides?: readonly PortDefinition[];
 }
 
 /**
@@ -278,7 +279,7 @@ export function buildPrimitiveInstance(
   root.add(healthIndicatorMesh);
 
   // 4. Ports & local port marker nubs
-  const portDefs = spec.createPorts(dimensions);
+  const portDefs = options.portOverrides ?? spec.createPorts(dimensions);
   const ports = toPrimitivePorts(config.id, portDefs);
   const portById = new Map<string, PrimitivePort>();
   for (const port of ports) {

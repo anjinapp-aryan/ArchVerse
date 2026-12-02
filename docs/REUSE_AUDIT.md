@@ -104,3 +104,15 @@ See the full 10-field per-candidate audit, `three@0.187.0` compatibility caveats
 - **REJECTED:**
   - **Hard License Block:** `GPL-3.0-only` examples (`wet-puddle-rain`, `deformable-sand`, `simulated-tearable-denim`) and `CC-BY-4.0` dev asset (`sculpture.glb`) in `Threejs-Awesome-Graphics-Agent-Skills`.
   - **Architectural / Domain Mismatch:** `threejs-react-three-fiber` (no R3F migration), `three/webgpu` / TSL / `RenderPipeline` / `GTAO` / `UnrealBloomPass` / VFX / ocean / weather stacks, `threejs-architecture-effects` Vite scaffolding & heritage pagoda/PBR textures, and `open-3d-skills` video/AI-media skills (`render-reel`, `frame-capture`, `scroll-film`, `motion-assets`, `alpha-cutout`, `cursor-rig`).
+
+---
+
+## 7. Phase 7 Learning Platform, Persistence & Auth Reuse Audit
+
+For Phase 7 (Multi-Domain Curriculum, Assessments, Server Persistence, Authentication, and Learner Dashboard), candidates across SQLite drivers, serverless DB SDKs, auth libraries, DAG helpers, and existing Phase 1–6 modules were audited with zero paid dependencies or native Windows build friction.
+
+See the full decision matrix and rationale in [`docs/research/PHASE_7_REUSE_AUDIT.md`](./research/PHASE_7_REUSE_AUDIT.md).
+
+- **REUSE:** Existing `zod@4.6.7`, `tailwindcss@4.3.5`, `LEARNING_DOMAINS`, `REQUEST_JOURNEY_LESSON`, `LLD_BLUEPRINT_CATALOGUE`, `lldNavigation.ts`, and `PersistentViewportHost.tsx`.
+- **ADAPT:** Built-in `Node v24.14.1` `node:sqlite` (`DatabaseSync` + `WAL` + `schema_migrations`, `serverExternalPackages: ["node:sqlite"]`), built-in `node:crypto` (*Copenhagen Book* `scryptSync` + HMAC-SHA256 `HttpOnly` cookies + SQLite `sessions`), and Phase 6 DFS cycle detection for Curriculum DAG validation — **0 new npm packages**.
+- **REFERENCE / REJECT:** Documented `postgres.js` + `drizzle-orm` as the clean PostgreSQL migration path for ephemeral serverless hosts; rejected `better-sqlite3` / `@libsql/client` (Windows native binary friction), `lucia` (deprecated), `next-auth@beta`, and `@dagrejs/graphlib`.

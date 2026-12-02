@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { resolveLldBlueprintForHldComponent } from "@/engine/lld/lldCatalog";
+import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import type { SimulationHealth } from "@/engine/simulation/simulationTypes";
 import {
@@ -49,6 +51,7 @@ export function InspectionPanel() {
   );
   const selectedTarget = useWorkspaceStore((s) => s.selectedTarget);
   const inspectionCatalog = useWorkspaceStore((s) => s.inspectionCatalog);
+  const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
 
   const setActiveSceneId = useWorkspaceStore((s) => s.setActiveSceneId);
   const setExplodeProgress = useWorkspaceStore((s) => s.setExplodeProgress);
@@ -61,6 +64,9 @@ export function InspectionPanel() {
   );
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
   const requestCameraFocus = useWorkspaceStore((s) => s.requestCameraFocus);
+  const enterLldForHldComponent = useWorkspaceStore(
+    (s) => s.enterLldForHldComponent
+  );
 
   const primitives = inspectionCatalog?.primitives ?? [];
   const connections = inspectionCatalog?.connections ?? [];
@@ -119,6 +125,25 @@ export function InspectionPanel() {
       ) ?? null
     );
   }, [selectedPrimitive, selectedTarget]);
+
+  const isLldActive =
+    lldNavigation !== null &&
+    getLldNavigationCurrent(lldNavigation).level === "lld";
+
+  const isLessonHldLevel =
+    (activeSceneId === "lesson-request-journey" ||
+      activeSceneId === "demo-distributed-web-platform") &&
+    !isLldActive;
+
+  const lldDrilldownResolution = useMemo(() => {
+    if (!selectedPrimitive || !isLessonHldLevel) {
+      return null;
+    }
+    return resolveLldBlueprintForHldComponent(
+      selectedPrimitive.id,
+      selectedPrimitive.type
+    );
+  }, [selectedPrimitive, isLessonHldLevel]);
 
   const selectValue = useMemo(() => {
     if (selectedPrimitive) {
@@ -362,6 +387,31 @@ export function InspectionPanel() {
               {selectedInternalPart.role})
             </div>
           )}
+
+          {lldDrilldownResolution &&
+            (lldDrilldownResolution.available ? (
+              <button
+                type="button"
+                data-testid="lld-drilldown-button"
+                onClick={() =>
+                  enterLldForHldComponent(
+                    selectedPrimitive.id,
+                    selectedPrimitive.type
+                  )
+                }
+                className="w-full border border-blue-700 bg-blue-50 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-700 hover:text-white"
+              >
+                Explore LLD: {lldDrilldownResolution.blueprint.title}
+              </button>
+            ) : (
+              <div
+                data-testid="lld-unavailable-inline"
+                title={lldDrilldownResolution.message}
+                className="border border-dashed border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-slate-500"
+              >
+                LLD blueprint not available for this component
+              </div>
+            ))}
 
           <p className="text-xs leading-relaxed text-slate-700">
             {selectedPrimitive.architecturalPurpose}

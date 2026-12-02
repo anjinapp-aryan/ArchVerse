@@ -1,0 +1,47 @@
+import { cookies } from "next/headers";
+import { z } from "zod";
+import {
+  assertSameOrigin,
+  attachAuthCookie,
+  getOrCreateLearnerForWrite,
+} from "@/server/learning/auth";
+import {
+  handleRouteError,
+  jsonNoStore,
+  readJsonBody,
+} from "@/server/learning/http";
+import { enrollLearnerInPath } from "@/server/learning/learningService";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const EnrollRequestSchema = z.object({
+  pathId: z.string().min(1),
+});
+
+export async function POST(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const body = await readJsonBody(request);
+    const parsed = EnrollRequestSchema.parse(body);
+
+    const cookieStore = await cookies();
+    const { learner, isNewAnonymous } = getOrCreateLearnerForWrite(cookieStore);
+
+    const result = enrollLearnerInPath(learner.id, parsed.pathId, {
+      timestampIso: new Date().toISOString(),
+    });
+
+    const response = jsonNoStore({
+      learner,
+      enrollment: result.enrollment,
+      dashboard: result.dashboard,
+    });
+    if (isNewAnonymous) {
+      attachAuthCookie(response, "anon", learner.id, request);
+    }
+    return response;
+  } catch (error) {
+    return handleRouteError(error);
+  }
+}

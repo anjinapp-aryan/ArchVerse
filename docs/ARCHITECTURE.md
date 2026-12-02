@@ -114,20 +114,26 @@ ArchVerse solves this with a **Deterministic Simulation Timeline**:
 
 ---
 
-## 4. HLD-to-LLD Continuity Model
+## 4. HLD-to-LLD Continuity Model (Implemented in Phase 6)
 
-Many platforms isolate High-Level Design from Low-Level Design. ArchVerse links them directly inside the spatial workflow:
+Many platforms isolate High-Level Design from Low-Level Design. ArchVerse links them directly inside the spatial workflow via `src/engine/lld/`:
 
 ```mermaid
 flowchart LR
-    HLD["HLD Blueprint: How a Request Travels"] -->|"Inspect Rate Limiter"| LLD1["LLD Blueprint: Token Bucket & Sliding Window"]
-    HLD -->|"Inspect Load Balancer"| LLD2["LLD Blueprint: Consistent Hashing & Health Probes"]
-    HLD -->|"Inspect Cache Cluster"| LLD3["LLD Blueprint: LRU Cache (HashMap + Doubly Linked List)"]
-    HLD -->|"Inspect Primary DB"| LLD4["LLD Blueprint: B-Tree Page & WAL Commit Path"]
+    HLD["HLD Scene (lesson-request-journey / demo-distributed-web-platform)"] -->|"Explore LLD"| GW["lld-api-gateway (Level 1)"]
+    HLD -->|"Explore LLD"| LB["lld-load-balancer (Level 1)"]
+    HLD -->|"Explore LLD"| MS["lld-microservice (Level 1)"]
+    HLD -->|"Explore LLD"| CA["lld-cache-cluster (Level 1)"]
+    HLD -->|"Explore LLD"| MB["lld-message-broker (Level 1)"]
+    HLD -->|"Explore LLD"| DB["lld-database (Level 1)"]
+    HLD -->|"Explore LLD"| WP["lld-worker-pool (Level 1)"]
+    GW -->|"Open Nested LLD (Request Router)"| RTR["lld-request-router-internals (Level 2)"]
 ```
 
-- **Contextual Breadcrumb:** Navigating from HLD → LLD preserves a breadcrumb stack (`HLD: Request Path > Load Balancer (LLD)`) so learners never lose the big picture.
-- **Shared Primitive & Visual Vocabulary:** The same ink-outlined drafting aesthetic and timeline controls govern both HLD and LLD lessons.
+- **Pure Domain & Bounded Hierarchy (`src/engine/lld/`):** Declarative `LLDBlueprint` definitions validated by `validateLldBlueprint` and `validateBlueprintHierarchy` (`MAX_LLD_HIERARCHY_DEPTH = 3`, cycle detection, port compatibility, and XZ footprint clearance), keeping zero Three.js/React/Zustand/DOM dependencies outside `src/engine/lld/visual/`.
+- **Deterministic Navigation Stack (`lldNavigation.ts`):** Explicit immutable stack storing each level's `blueprintId`, `hldComponentId`, `cameraVantage`, `selectedTarget`, and `lessonTimeMs` so **Back**, breadcrumb jumps, and **Return to HLD** restore exact camera framing, selection, and Phase 5 progress.
+- **Deterministic Simulation Projection (`simulation/lldSimulationProjection.ts`):** Projects real `SimulationFrameState` events (`[timeMs - windowMs, timeMs]`) and verbatim parent `NodeMetrics` onto LLD processing stages, components, and conduits without fabricating per-internal metrics.
+- **Instanced Ports & Scene Swapping (`visual/lldSceneDefinition.ts`):** Lazily builds inspectable 3D scenes inside the single persistent `WebGLRenderer` using `omitPortMeshes: true` + `createInstancedPortMarkers`, semantic `portOverrides`, bounded isometric/preset framing (`getLldCameraPresets`), and complete `disposeScope("scene")` cleanup.
 
 ---
 
@@ -138,3 +144,12 @@ Creating a new `WebGLRenderer` per lesson or route causes browser context exhaus
 - **Single Persistent Canvas Host:** A top-level client viewport component mounts once in the App Router layout for interactive lessons and retains one `THREE.WebGLRenderer` (`antialias: true`, bounded `devicePixelRatio <= 2`, clean tone mapping).
 - **Scene Swapping with Deterministic Cleanup:** Switching lessons clears the active scene group, invokes `DisposalRegistry.disposeAll()` on lesson-specific geometries/materials/textures, resets camera preset cleanly, and hydrates the new blueprint without recreating the WebGL context.
 - **No React Re-Renders per Frame:** The `requestAnimationFrame` loop lives inside the Visual Engine, reading `currentTimeMs` and writing directly to Three.js transforms; React/Zustand only receive throttled telemetry snapshots (e.g., 10–15 Hz or on phase/selection changes) to update HUD numbers smoothly.
+
+---
+
+## 6. Phase 7: Learning Platform, Curriculum, Persistence & Auth Architecture
+
+- **Pure TypeScript Curriculum & Assessment Domain (`src/engine/learning/`):** Zero React, Next.js, Three.js, Zustand, `node:sqlite`, or DOM dependencies (`learningTypes.ts`, `learningSchema.ts`, `assessmentEngine.ts`, `progressEngine.ts`, `publicCurriculum.ts`, `standaloneAssessments.ts`, `learningCatalog.ts`). Reuses Phase 5 (`REQUEST_JOURNEY_LESSON`) and Phase 6 (`LLD_BLUEPRINT_CATALOGUE`) directly by ID via `adaptPhase5KnowledgeCheck` and `adaptPhase6LldQuiz`, enforces cycle-free prerequisite DAGs via DFS, and separates client-safe public metadata (`publicCurriculum.ts`) from authoritative answer keys (`standaloneAssessments.ts`, `learningCatalog.ts`).
+- **Real Server Persistence & Auth (`src/server/learning/`):** Built on Node 24's built-in `node:sqlite` (`DatabaseSync`, `WAL`, `PRAGMA foreign_keys = ON`, `schema_migrations`) and `node:crypto` (`scryptSync` + 16-byte salt + `timingSafeEqual` + HMAC-SHA256 `HttpOnly; SameSite=Lax` signed cookies + revocable `sessions` rows). Supports frictionless anonymous server persistence plus real account registration, login, logout, display-name updates, and transactional claim of guest progress into a newly registered account.
+- **Strict Integrity & Anti-Spoiler APIs (`src/app/api/`):** `GET /api/learning/assessments/[assessmentId]` strips answer keys and omits prior `questionResults`; `POST .../submit` grades server-side with idempotent `(learner_id, submission_key)` deduplication and unique attempt IDs; `POST /api/learning/progress` rejects client-supplied `markCompleted`, filters IDs against the catalog, stamps authoritative server timestamps, and auto-completes lessons monotonically only when `completionThreshold` is met.
+- **Platform Routes & 3D Synchronization (`src/app/`, `src/components/learning/`):** `/learn`, `/learn/[pathId]`, `/learn/[pathId]/[courseId]`, `/learn/[pathId]/[courseId]/[lessonId]`, `/dashboard`, `/account`, `/login`, `/register`, plus `LessonPersistenceSync.tsx` hydrating and syncing `/lesson` (and `/` when switching to Lesson 01) while preserving deep links (`?curriculumLessonId=`, `?chapter=`, `?t=`, `?lld=`, `?scenario=`, `?resume=1`).

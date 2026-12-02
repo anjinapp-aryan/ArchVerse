@@ -1,7 +1,9 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { REQUEST_JOURNEY_LESSON } from "@/engine/lessons";
+import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import {
   type CameraPreset,
   LEARNING_DOMAINS,
@@ -39,6 +41,7 @@ export function DraftingHeader() {
   const showGrid = useWorkspaceStore((s) => s.showGrid);
   const showBalloons = useWorkspaceStore((s) => s.showBalloons);
   const isSideRailOpen = useWorkspaceStore((s) => s.isSideRailOpen);
+  const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
 
   const setActiveSceneId = useWorkspaceStore((s) => s.setActiveSceneId);
   const startRequestJourneyLesson = useWorkspaceStore(
@@ -46,6 +49,10 @@ export function DraftingHeader() {
   );
   const setActiveDomain = useWorkspaceStore((s) => s.setActiveDomain);
   const setViewMode = useWorkspaceStore((s) => s.setViewMode);
+  const enterLldForSelectedComponent = useWorkspaceStore(
+    (s) => s.enterLldForSelectedComponent
+  );
+  const returnToLldHld = useWorkspaceStore((s) => s.returnToLldHld);
   const setCameraPreset = useWorkspaceStore((s) => s.setCameraPreset);
   const requestCameraReset = useWorkspaceStore((s) => s.requestCameraReset);
   const toggleExplodedView = useWorkspaceStore((s) => s.toggleExplodedView);
@@ -60,6 +67,30 @@ export function DraftingHeader() {
     activeSceneId === "lesson-request-journey"
       ? REQUEST_JOURNEY_LESSON.sheetCode
       : SHELL_BLUEPRINT_PLACEHOLDER.sheetCode;
+  const lldCurrent = lldNavigation
+    ? getLldNavigationCurrent(lldNavigation)
+    : null;
+  const isInsideLld = lldCurrent?.level === "lld";
+
+  const handleHldClick = () => {
+    if (isInsideLld) {
+      returnToLldHld();
+      return;
+    }
+    setViewMode("hld");
+  };
+
+  const handleLldClick = () => {
+    if (isInsideLld) {
+      return;
+    }
+    if (enterLldForSelectedComponent()) {
+      return;
+    }
+    // No drillable component is selected: keep the explicit level indicator in
+    // sync so the next selection can enter its blueprint.
+    setViewMode("lld");
+  };
 
   return (
     <header
@@ -68,8 +99,8 @@ export function DraftingHeader() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-5">
         {/* Title Block & Sheet Identity */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center border border-slate-900 bg-slate-50 font-mono text-xs font-bold tracking-tighter text-slate-900">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-slate-900 bg-slate-50 font-mono text-xs font-bold tracking-tighter text-slate-900">
             AV
           </div>
           <div className="leading-tight">
@@ -87,6 +118,22 @@ export function DraftingHeader() {
             <p className="text-[11px] tracking-wide text-slate-500">
               Explore. Understand. Architect.
             </p>
+          </div>
+          <div className="flex items-center gap-1 font-mono text-[11px]">
+            <Link
+              href="/learn"
+              data-testid="header-nav-paths"
+              className="inline-flex h-7 items-center border border-slate-300 bg-white px-2 text-slate-700 transition-colors hover:border-slate-900 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+            >
+              Paths
+            </Link>
+            <Link
+              href="/dashboard"
+              data-testid="header-nav-dashboard"
+              className="inline-flex h-7 items-center border border-slate-300 bg-white px-2 text-slate-700 transition-colors hover:border-slate-900 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+            >
+              Dashboard
+            </Link>
           </div>
         </div>
 
@@ -151,10 +198,10 @@ export function DraftingHeader() {
           >
             <button
               type="button"
-              onClick={() => setViewMode("hld")}
-              aria-pressed={viewMode === "hld"}
+              onClick={handleHldClick}
+              aria-pressed={viewMode === "hld" && !isInsideLld}
               className={`px-2 transition-colors ${
-                viewMode === "hld"
+                viewMode === "hld" && !isInsideLld
                   ? "bg-slate-900 font-semibold text-white"
                   : "text-slate-600 hover:text-slate-900"
               }`}
@@ -163,10 +210,10 @@ export function DraftingHeader() {
             </button>
             <button
               type="button"
-              onClick={() => setViewMode("lld")}
-              aria-pressed={viewMode === "lld"}
+              onClick={handleLldClick}
+              aria-pressed={isInsideLld || viewMode === "lld"}
               className={`px-2 transition-colors ${
-                viewMode === "lld"
+                isInsideLld || viewMode === "lld"
                   ? "bg-slate-900 font-semibold text-white"
                   : "text-slate-600 hover:text-slate-900"
               }`}
@@ -178,6 +225,16 @@ export function DraftingHeader() {
           <span className="hidden border-l border-slate-200 pl-2 font-mono text-[11px] text-slate-500 xl:inline">
             {currentDomain?.label} · {viewMode.toUpperCase()}
           </span>
+
+          {isInsideLld && lldCurrent && (
+            <span
+              data-testid="header-lld-indicator"
+              className="hidden max-w-[14rem] truncate border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800 lg:inline-block"
+              title={lldCurrent.title}
+            >
+              LLD · {lldCurrent.title}
+            </span>
+          )}
         </nav>
 
         {/* Drafting Inspection Toolbar */}

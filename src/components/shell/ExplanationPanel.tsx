@@ -2,7 +2,9 @@
 
 import React from "react";
 import { SHELL_BLUEPRINT_PLACEHOLDER } from "@/engines/content/shellSchema";
+import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import { useWorkspaceStore } from "@/state/useWorkspaceStore";
+import { LldContextPanel } from "../lld/LldContextPanel";
 import { LessonPlayer } from "./LessonPlayer";
 
 export function ExplanationPanel() {
@@ -12,15 +14,20 @@ export function ExplanationPanel() {
   const startRequestJourneyLesson = useWorkspaceStore(
     (s) => s.startRequestJourneyLesson
   );
+  const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
 
-  if (activeSceneId === "lesson-request-journey") {
+  const isInsideLld =
+    lldNavigation !== null &&
+    getLldNavigationCurrent(lldNavigation).level === "lld";
+
+  if (isInsideLld || activeSceneId === "lesson-request-journey") {
     return (
       <section
         data-testid="explanation-panel"
         aria-label="Synchronized Technical Explanation"
         className="border-b border-slate-300 bg-white p-4"
       >
-        <LessonPlayer />
+        {isInsideLld ? <LldContextPanel /> : <LessonPlayer />}
       </section>
     );
   }

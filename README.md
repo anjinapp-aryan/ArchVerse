@@ -15,12 +15,13 @@ Instead of static 2D box-and-arrow diagrams, ArchVerse visualizes **how** system
 - **Phase 2 (Procedural 3D Engineering Visual Engine):** Complete.
 - **Phase 3 (Deterministic Simulation Engine):** Complete.
 - **Phase 4 (Infrastructure Primitive Library + Open-Source Skill Adoption):** Complete.
-- **Phase 5 (First Interactive Learning Experience — *How a Request Travels Through a Distributed System*):** Complete (uncommitted working tree on `main`).
-  - Declarative Zod-validated lesson architecture under `src/engine/lessons/` (`lessonTypes.ts`, `lessonSchema.ts`, `requestJourneyLesson.ts`, `lessonController.ts`) covering all **11 interactive chapters** (`22` contiguous steps `[0..24s]`), progressive deep-dive disclosures, **7 comprehension knowledge checks**, and **5 interactive experiments**.
-  - Pure TypeScript multi-branch distributed topology (`src/engine/simulation/lessonTopologies.ts`, `REQUEST_JOURNEY_SIM_CONFIG`) integrated into `SimulationEngine` (`isRequestJourney` branch routing across 14 nodes & 19 conduits: DNS resolution, CDN hit/miss, API Gateway, Load Balancer failover across User/Product/Order Services, Service-to-Service verification, Cache Cluster, decoupled Async Message Broker -> Queue -> Worker Pool, Primary DB + Replicas, and Reverse HTTP Response path).
-  - Full 3D interactive scene (`src/engine/scenes/requestJourneyScene.ts`), guided vs free-exploration camera focusing (`CameraManager.flyToVantage`, `ViewportController.focusComponent/focusConnection/fitOverview`), color-coded packet differentiation (blue Request, green Response, violet Async), and direct `/lesson` bookmarkable route alongside Header / URL scene switching.
-  - Integrated Lesson Player (`LessonPlayer.tsx`), `TimelineTransport` C01–C11 chapter strip, assembly-gated `InspectionPanel`, and explicit **Instantaneous / Windowed (3s) / Average / Cumulative** Telemetry + live `vs Normal Operation Comparison` (`TelemetryRail.tsx`).
-- **Next Milestone:** Phase 6 — LLD Visualization Engine *(awaiting explicit approval)*.
+- **Phase 5 (First Interactive Learning Experience — *How a Request Travels Through a Distributed System*):** Complete.
+- **Phase 6 (LLD Visualization Engine — HLD-to-LLD Interactive Drill-Down):** Complete.
+- **Phase 7 (Learning Platform and Curriculum):** Complete (uncommitted working tree on `main`).
+  - Pure TypeScript curriculum, assessment, and derived progress engine under `src/engine/learning/` uniting 5 learning paths (integrating Phase 5 `lesson-request-journey`, synthesis capstone, and all 8 Phase 6 LLD blueprints across 3 LLD lessons) with DFS prerequisite validation, anti-spoiler stripping, and split client/server answer-key isolation (`publicCurriculum.ts` vs `standaloneAssessments.ts` / `learningCatalog.ts`).
+  - Server-side ACID persistence (`node:sqlite` `WAL` + `schema_migrations`) and free open-source auth (`node:crypto` `scryptSync` + HMAC-SHA256 `HttpOnly` signed cookies + SQLite `sessions`) under `src/server/learning/` and 11 `src/app/api/` Route Handlers.
+  - Drafting-sheet platform routes (`/learn`, `/learn/[pathId]`, `/learn/[pathId]/[courseId]`, `/learn/[pathId]/[courseId]/[lessonId]`, `/dashboard`, `/account`, `/login`, `/register`) plus `/` & `/lesson` hydration/sync and deep-linking (`?chapter=`, `?t=`, `?lld=`, `?scenario=`, `?resume=1`) with uninterrupted Free Exploration.
+- **Next Milestone:** Phase 8 — Automated Lesson Content Factory *(awaiting explicit approval)*.
 - **Repository Identity:** `system-design-archverse`
 
 ---
@@ -44,13 +45,13 @@ ArchVerse enforces strict separation of concerns across seven subsystems followi
 
 | Subsystem | Responsibility | Status |
 | --- | --- | --- |
-| **Curriculum Engine** | Domains, tracks, prerequisite DAG, HLD/LLD progression | Phase 1.1 domain schema (`Phase 7` full tracks) |
+| **Curriculum, Assessment & Auth Platform** | 5 learning paths, prerequisite DAG, multi-format grading, SQLite (`node:sqlite`) persistence, `scrypt` + HMAC sessions, `/learn` + `/dashboard` | **Implemented (`Phase 7`)** in `src/engine/learning/`, `src/server/learning/`, `src/components/learning/` & `src/app/` |
 | **Simulation Engine** | Deterministic state, packet trajectories, queues, latency, failure injection | **Implemented (`Phase 3–5`)** in `src/engine/simulation/` (zero Three.js / DOM) |
 | **3D Visual Engine** | Single persistent `WebGLRenderer`, drafting grid, ink outlines, disposal | **Implemented (`Phase 2`)** in `src/engine/` |
 | **Infrastructure Primitive Library** | 15 procedural 3D primitives, ports, conduits, explode & X-Ray inspection | **Implemented (`Phase 4`)** in `src/engine/primitives/` |
-| **Interaction Engine** | Orbit/zoom, focus flights, presets, picking, inspector & timeline sync | **Implemented (`Phase 2–5`)** in `viewport/` & `InspectionPanel` |
-| **Lesson Content Engine** | Typed `LessonDefinition` + Zod schema, 11 chapters, quizzes, comparisons | **Implemented (`Phase 5`)** in `src/engine/lessons/` & `LessonPlayer` |
-| **Automated QA Engine** | Vitest determinism/schema/perf + Playwright WebGL/visual checks | **Implemented (`Phase 1.1–5`)** |
+| **Interaction & LLD Drill-Down Engine** | Orbit/zoom, focus flights, HLD<->LLD navigation stack, picking, dependency highlight & inspector | **Implemented (`Phase 2–6`)** in `viewport/`, `lld/`, `LldNavigationBar`, `LldContextPanel` & `InspectionPanel` |
+| **Lesson & LLD Content Engine** | Typed `LessonDefinition` + `LLDBlueprint` Zod schemas, 11 HLD chapters, 8 LLD blueprints, quizzes | **Implemented (`Phase 5–6`)** in `src/engine/lessons/` & `src/engine/lld/` |
+| **Automated QA Engine** | Vitest determinism/schema/perf + Playwright WebGL/visual checks | **Implemented (`Phase 1.1–6`)** |
 
 ---
 
@@ -60,8 +61,9 @@ ArchVerse enforces strict separation of concerns across seven subsystems followi
 - **Styling:** Tailwind CSS `4.3.5`
 - **3D Rendering:** Plain Three.js `0.187.0` (single persistent `WebGLRenderer`)
 - **State & Schemas:** Zustand `5.1.0` + Zod `4.6.7`
+- **Persistence & Auth:** Node 24 built-in `node:sqlite` (`WAL` mode + versioned SQL migrations) + built-in `node:crypto` (`scryptSync` + HMAC-SHA256 `HttpOnly` signed cookies)
 - **Testing & QA:** Vitest `5.1.2` + Playwright `1.65.1`
-- **Target Deployment:** Vercel
+- **Target Deployment:** Persistent Node runtime (local/container SQLite) or Vercel (with future Postgres repository adapter)
 
 ---
 
@@ -90,35 +92,46 @@ archverse/
 │   ├── TECHNOLOGY_DECISIONS.md
 │   ├── PHASE_2_*.md
 │   ├── research/
-│   │   └── PHASE_4_SKILL_REUSE_AUDIT.md
+│   ├── research/
+│   │   ├── PHASE_4_SKILL_REUSE_AUDIT.md
+│   │   └── PHASE_7_REUSE_AUDIT.md
 │   └── phases/
 │       ├── PHASE_3_SIMULATION_ENGINE.md
 │       ├── PHASE_3_COMPLETION_REPORT.md
 │       ├── PHASE_4_INFRASTRUCTURE_PRIMITIVE_LIBRARY.md
 │       ├── PHASE_4_COMPLETION_REPORT.md
 │       ├── PHASE_5_DISTRIBUTED_SYSTEM_REQUEST_JOURNEY.md
-│       └── PHASE_5_COMPLETION_REPORT.md
+│       ├── PHASE_5_COMPLETION_REPORT.md
+│       ├── PHASE_6_LLD_VISUALIZATION_ENGINE.md
+│       ├── PHASE_6_COMPLETION_REPORT.md
+│       ├── PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md
+│       └── PHASE_7_COMPLETION_REPORT.md
 ├── src/
-│   ├── app/                      # Next.js App Router pages (/, /lesson) & global drafting-sheet CSS
+│   ├── app/                      # Next.js App Router pages (/, /lesson, /learn/**, /dashboard, /account, /login, /register) & /api/** routes
 │   ├── components/
+│   │   ├── learning/             # PathDiscoveryView, PathDetailView, CourseDetailView, LessonDetailView, DashboardView, AssessmentRunner, AuthFormView, AccountView, LessonPersistenceSync
+│   │   ├── lld/                  # LldNavigationBar, LldContextPanel
 │   │   ├── shell/                # DraftingHeader, TimelineTransport, ExplanationPanel, LessonPlayer, TelemetryRail, InspectionPanel
 │   │   └── viewport/             # PersistentViewportHost, ViewportToolbar, ViewportFallback
 │   ├── engine/                   # Canonical engine root
 │   │   ├── camera/               # CameraManager (OrbitControls, flyToVantage) & blueprint presets
 │   │   ├── core/                 # PersistentRenderer, SceneManager, ResourceManager, engineTypes
 │   │   ├── geometry/             # DraftingGrid, XYZ triad, engineering primitive helpers
+│   │   ├── learning/             # Phase 7 curriculum DAG, assessments, derived progress & answer-key isolation
 │   │   ├── lessons/              # Phase 5 declarative LessonDefinition, Zod schema, Request Journey & controller
+│   │   ├── lld/                  # Phase 6 declarative LLD blueprints, navigation stack, simulation projection & 3D scene builder
 │   │   ├── materials/            # InkMaterialLibrary, BackSide outline shader, DraftingLighting
-│   │   ├── primitives/           # Phase 4 primitive catalog, ports, connectivity, explode, X-Ray
+│   │   ├── primitives/           # Phase 4 primitive catalog, ports, connectivity, instanced ports, explode, X-Ray
 │   │   ├── scenes/               # DraftingScene, DemonstrationScene, distributedWebPlatformScene, requestJourneyScene
 │   │   ├── simulation/           # Pure TS deterministic simulation engine (Phase 3–5)
 │   │   └── viewport/             # ViewportController, simulationAdapter, interactionPicker, annotationProjector
 │   ├── engines/                  # Legacy Phase 1.1 contracts (shellSchema, viewportContract)
-│   └── state/                    # Zustand workspace store (shell, inspection & lesson state)
+│   ├── server/learning/          # Node built-in SQLite DB, migrations, scrypt/HMAC auth, repository & service layer
+│   └── state/                    # Zustand workspace store (shell, inspection, lesson, curriculum & LLD state)
 ├── tests/
 │   ├── helpers/                  # MIT-adapted geometryAudit quality helper
-│   ├── unit/                     # Vitest shell, camera, primitives, lessons, determinism & perf tests
-│   └── e2e/                      # Playwright responsive shell, WebGL QA, Phase 3–5 visual E2E
+│   ├── unit/                     # Vitest shell, camera, primitives, lessons, LLD, Phase 7 domain/auth/SQLite, determinism & perf tests
+│   └── e2e/                      # Playwright responsive shell, WebGL QA, Phase 3–7 visual & platform E2E
 ├── THIRD_PARTY_NOTICES.md        # Consolidated OSS license notices & quarantined GPL/CC-BY log
 └── README.md
 ```
@@ -131,10 +144,13 @@ archverse/
 - [Architecture](docs/ARCHITECTURE.md) — Subsystem boundaries, deterministic simulation model, HLD-to-LLD navigation, and WebGL lifecycle.
 - [Open-Source Reuse Audit](docs/REUSE_AUDIT.md) — Phase 0 and Phase 4 evaluations of inspiration repositories, reusable libraries, and custom build scope.
 - [Phase 4 Skill Reuse Audit](docs/research/PHASE_4_SKILL_REUSE_AUDIT.md) — Detailed evaluation and license quarantine report across 5 audited Three.js skill repos.
+- [Phase 7 Reuse & Architecture Audit](docs/research/PHASE_7_REUSE_AUDIT.md) — Built-in `node:sqlite`, `node:crypto` auth, and PostgreSQL migration path audit.
 - [Roadmap](docs/ROADMAP.md) — Phased execution plan from Phase 0 through Phase 9 production rollout.
 - [Technology Decisions](docs/TECHNOLOGY_DECISIONS.md) — Architectural Decision Records (ADRs) and technical tradeoffs.
 - [Phase 2 Architecture](docs/PHASE_2_ARCHITECTURE.md) & [Phase 2 Test Report](docs/PHASE_2_TEST_REPORT.md) — Visual engine design and QA report.
 - [Phase 3 Simulation Engine](docs/phases/PHASE_3_SIMULATION_ENGINE.md) & [Phase 3 Completion Report](docs/phases/PHASE_3_COMPLETION_REPORT.md) — Deterministic simulation architecture and sign-off report.
 - [Phase 4 Infrastructure Primitive Library](docs/phases/PHASE_4_INFRASTRUCTURE_PRIMITIVE_LIBRARY.md) & [Phase 4 Completion Report](docs/phases/PHASE_4_COMPLETION_REPORT.md) — Procedural primitive architecture, OSS adoption, QA benchmarks, and sign-off report.
 - [Phase 5 Request Journey](docs/phases/PHASE_5_DISTRIBUTED_SYSTEM_REQUEST_JOURNEY.md) & [Phase 5 Completion Report](docs/phases/PHASE_5_COMPLETION_REPORT.md) — First complete interactive HLD lesson architecture, experiments, verification, and sign-off report.
+- [Phase 6 LLD Visualization Engine](docs/phases/PHASE_6_LLD_VISUALIZATION_ENGINE.md) & [Phase 6 Completion Report](docs/phases/PHASE_6_COMPLETION_REPORT.md) — Declarative HLD-to-LLD drill-down engine, 8 blueprints, draw-call batching, and verification report.
+- [Phase 7 Learning Platform and Curriculum](docs/phases/PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md) & [Phase 7 Completion Report](docs/phases/PHASE_7_COMPLETION_REPORT.md) — Curriculum DAG, assessments, SQLite persistence, auth sessions, dashboard, and verification report.
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md) — Consolidated MIT/Apache/CC0 attributions and GPL-3.0/CC-BY quarantine ledger.

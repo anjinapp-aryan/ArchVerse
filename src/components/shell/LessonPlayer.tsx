@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import Link from "next/link";
 import {
   type FlowKind,
   REQUEST_JOURNEY_LESSON,
@@ -492,6 +493,24 @@ export function LessonPlayer() {
             );
           })}
         </div>
+      </div>
+
+      {/* Subtle Curriculum & Dashboard Return Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 font-mono text-[10px] text-slate-600">
+        <Link
+          href="/learn/path-distributed-systems/course-ds-request-lifecycle/lesson-ds-request-journey"
+          data-testid="lesson-curriculum-link"
+          className="font-medium text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+        >
+          Save / Resume in Curriculum
+        </Link>
+        <Link
+          href="/dashboard"
+          data-testid="lesson-dashboard-link"
+          className="hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+        >
+          Dashboard →
+        </Link>
       </div>
     </div>
   );

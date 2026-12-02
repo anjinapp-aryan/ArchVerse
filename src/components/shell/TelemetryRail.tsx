@@ -6,6 +6,11 @@ import {
   compareExperimentFrames,
   extractMetricsBreakdown,
 } from "@/engine/lessons";
+import { getLldBlueprint } from "@/engine/lld/lldCatalog";
+import {
+  getLldNavigationCurrent,
+  isLldNavigationInLld,
+} from "@/engine/lld/lldNavigation";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import type { SimulationHealth } from "@/engine/simulation/simulationTypes";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
@@ -56,6 +61,16 @@ export function TelemetryRail() {
   const selectedTarget = useWorkspaceStore((s) => s.selectedTarget);
   const inspectionCatalog = useWorkspaceStore((s) => s.inspectionCatalog);
   const lessonMode = useWorkspaceStore((s) => s.lessonMode);
+  const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
+  const returnToLldHld = useWorkspaceStore((s) => s.returnToLldHld);
+
+  const lldCurrent =
+    lldNavigation && isLldNavigationInLld(lldNavigation)
+      ? getLldNavigationCurrent(lldNavigation)
+      : null;
+  const activeLldBlueprint = lldCurrent?.blueprintId
+    ? getLldBlueprint(lldCurrent.blueprintId)
+    : undefined;
 
   const setActiveScenario = useWorkspaceStore((s) => s.setActiveScenario);
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
@@ -117,7 +132,7 @@ export function TelemetryRail() {
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-600">
-          Telemetry Readouts
+          {activeLldBlueprint ? "Parent HLD Telemetry" : "Telemetry Readouts"}
         </span>
         <span
           data-testid="telemetry-fidelity-badge"
@@ -130,6 +145,35 @@ export function TelemetryRail() {
           {isPlaying ? "LIVE SIM" : "PAUSED SNAPSHOT"}
         </span>
       </div>
+
+      {activeLldBlueprint && lldCurrent && (
+        <div
+          data-testid="telemetry-lld-context-banner"
+          className="mt-2.5 border border-blue-300 bg-blue-50/70 p-2 text-[11px] text-slate-700"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-blue-800">
+              Inside LLD · {activeLldBlueprint.title}
+            </span>
+            <button
+              type="button"
+              onClick={returnToLldHld}
+              className="border border-blue-700 bg-white px-1.5 py-0.5 font-mono text-[9px] font-semibold text-blue-800 hover:bg-blue-700 hover:text-white"
+            >
+              Return to HLD
+            </button>
+          </div>
+          <p className="mt-1 font-mono text-[10px] leading-relaxed text-slate-600">
+            Parent HLD node:{" "}
+            <strong className="text-slate-900">
+              {lldCurrent.hldComponentId ??
+                activeLldBlueprint.simulationMapping.hldNodeIds[0]}
+            </strong>
+            . Numbers below reflect real Phase 3 HLD simulation state; internal
+            stage activation is derived deterministically in the LLD inspector.
+          </p>
+        </div>
+      )}
 
       {/* Live Quantitative Telemetry Readouts */}
       <div className="mt-2.5 grid grid-cols-2 gap-2">
@@ -217,13 +261,23 @@ export function TelemetryRail() {
                 type="button"
                 data-node-id={node.nodeId}
                 aria-pressed={isSelected}
-                onClick={() =>
-                  setSelectedTarget({ kind: "primitive", id: primitiveId })
+                disabled={Boolean(activeLldBlueprint)}
+                title={
+                  activeLldBlueprint
+                    ? "Return to HLD to select HLD topology nodes"
+                    : undefined
                 }
+                onClick={() => {
+                  if (!activeLldBlueprint) {
+                    setSelectedTarget({ kind: "primitive", id: primitiveId });
+                  }
+                }}
                 className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors ${
-                  isSelected
-                    ? "bg-blue-50/70"
-                    : "hover:bg-slate-50"
+                  activeLldBlueprint
+                    ? "cursor-default opacity-80"
+                    : isSelected
+                      ? "bg-blue-50/70"
+                      : "hover:bg-slate-50"
                 }`}
               >
                 <div className="min-w-0">

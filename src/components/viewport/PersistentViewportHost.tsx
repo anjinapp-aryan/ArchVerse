@@ -18,7 +18,12 @@ import {
   type ViewportDimensions,
   type ViewportMountStatus,
 } from "@/engines/visual/viewportContract";
-import { type SceneId, useWorkspaceStore } from "@/state/useWorkspaceStore";
+import { getLldSceneId } from "@/engine/lld/visual";
+import {
+  type SceneId,
+  selectActiveLldBlueprint,
+  useWorkspaceStore,
+} from "@/state/useWorkspaceStore";
 import { ViewportFallback } from "./ViewportFallback";
 import { ViewportToolbar } from "./ViewportToolbar";
 
@@ -58,6 +63,10 @@ export function PersistentViewportHost({
   const explodedView = useWorkspaceStore((s) => s.explodedView);
   const xrayMode = useWorkspaceStore((s) => s.xrayMode);
   const scopedXrayPrimitiveId = useWorkspaceStore((s) => s.scopedXrayPrimitiveId);
+  const activeLldBlueprint = useWorkspaceStore(selectActiveLldBlueprint);
+  const renderedSceneId = activeLldBlueprint
+    ? getLldSceneId(activeLldBlueprint.id)
+    : activeSceneId;
 
   const [status, setStatus] = useState<ViewportStatus>("initializing");
   const [stats, setStats] = useState<EngineRenderStats>(INITIAL_STATS);
@@ -188,6 +197,8 @@ export function PersistentViewportHost({
         data-mount-status={mountStatus}
         data-engine-status={status}
         data-active-scene={activeSceneId}
+        data-rendered-scene={renderedSceneId}
+        data-active-lld-blueprint={activeLldBlueprint?.id ?? ""}
         className={`relative h-full w-full flex-1 select-none ${
           showGrid ? "drafting-sheet-grid" : "bg-white"
         }`}
@@ -323,7 +334,9 @@ export function PersistentViewportHost({
 
         {/* Non-overlapping Bottom Viewport Overlay Bar */}
         <div className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex flex-wrap items-center justify-between gap-2 sm:inset-x-6 sm:bottom-5">
-          {activeSceneId === "lesson-request-journey" && status === "ready" ? (
+          {activeSceneId === "lesson-request-journey" &&
+          !activeLldBlueprint &&
+          status === "ready" ? (
             <div
               data-testid="lesson-flow-legend"
               aria-label="Lesson Packet Flow Legend"
