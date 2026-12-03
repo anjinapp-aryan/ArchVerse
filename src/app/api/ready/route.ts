@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getDatabase, LEARNING_MIGRATIONS } from "@/server/learning/db";
+import {
+  getDatabaseAdapter,
+  POSTGRES_MIGRATIONS,
+  SQLITE_MIGRATIONS,
+} from "@/server/database";
 import {
   createRequestLogger,
   logStartupDiagnosticsOnce,
@@ -9,8 +13,6 @@ import {
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const REQUIRED_MIGRATIONS_COUNT = LEARNING_MIGRATIONS.length;
-
 interface DatabaseCheckResult {
   readonly ok: boolean;
   readonly migrationsApplied: number;
@@ -19,29 +21,24 @@ interface DatabaseCheckResult {
   readonly error?: string;
 }
 
-function checkDatabaseReadiness(): DatabaseCheckResult {
-  // Always read strictly from server environment configuration (process.env.ARCHVERSE_DB_PATH).
-  // Never accept client query parameters to probe filesystem paths.
-  const db = getDatabase();
+async function checkDatabaseReadiness(): Promise<DatabaseCheckResult> {
+  // Always read strictly from server environment configuration.
+  // Never accept client query parameters or expose connection strings/paths.
+  const adapter = getDatabaseAdapter();
+  const requiredMigrations =
+    adapter.dialect === "postgres"
+      ? POSTGRES_MIGRATIONS.length
+      : SQLITE_MIGRATIONS.length;
 
-  const quickCheckRows = db.prepare("PRAGMA quick_check;").all() as Array<{
-    quick_check?: string;
-  }>;
-  const quickCheckOk =
-    quickCheckRows.length === 1 && quickCheckRows[0]?.quick_check === "ok";
-
-  const migrationRow = db
-    .prepare("SELECT COUNT(*) AS count FROM schema_migrations")
-    .get() as { count?: number } | undefined;
-  const migrationsApplied =
-    typeof migrationRow?.count === "number" ? migrationRow.count : 0;
-
-  const ok = quickCheckOk && migrationsApplied >= REQUIRED_MIGRATIONS_COUNT;
+  const diagnostics = await adapter.getDiagnostics();
+  const migrationsApplied = diagnostics.appliedMigrations.length;
+  const quickCheckOk = diagnostics.integrityCheckOk;
+  const ok = quickCheckOk && migrationsApplied >= requiredMigrations;
 
   return {
     ok,
     migrationsApplied,
-    requiredMigrations: REQUIRED_MIGRATIONS_COUNT,
+    requiredMigrations,
     quickCheck: quickCheckOk ? "ok" : "failed",
     ...(ok ? {} : { error: "Database schema or integrity check incomplete." }),
   };
@@ -49,8 +46,8 @@ function checkDatabaseReadiness(): DatabaseCheckResult {
 
 /**
  * Readiness probe (`GET /api/ready`).
- * Verifies SQLite reachability, applied migrations, `PRAGMA quick_check`,
- * runtime environment posture, and non-sensitive AI provider readiness.
+ * Verifies database reachability (SQLite or PostgreSQL), applied migrations,
+ * integrity check, runtime environment posture, and non-sensitive AI provider readiness.
  */
 export async function GET(request: Request): Promise<NextResponse> {
   const reqLogger = createRequestLogger(request, "/api/ready");
@@ -62,7 +59,7 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   let databaseCheck: DatabaseCheckResult;
   try {
-    databaseCheck = checkDatabaseReadiness();
+    databaseCheck = await checkDatabaseReadiness();
     if (!databaseCheck.ok) {
       reqLogger.warn("readiness_database_incomplete", {
         migrationsApplied: databaseCheck.migrationsApplied,
@@ -75,7 +72,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     databaseCheck = {
       ok: false,
       migrationsApplied: 0,
-      requiredMigrations: REQUIRED_MIGRATIONS_COUNT,
+      requiredMigrations:
+        diagnostics.environment.database.provider === "postgres"
+          ? POSTGRES_MIGRATIONS.length
+          : SQLITE_MIGRATIONS.length,
       quickCheck: "failed",
       error: "Database readiness check failed.",
     };
@@ -109,8 +109,10 @@ export async function GET(request: Request): Promise<NextResponse> {
         environment: {
           nodeEnv: diagnostics.environment.nodeEnv,
           nodeVersion: diagnostics.environment.nodeVersion,
+          databaseProvider: diagnostics.environment.database.provider,
           databaseConfigured: diagnostics.environment.database.configured,
           databaseMode: diagnostics.environment.database.mode,
+          factoryExecutionMode: diagnostics.environment.factoryExecutionMode,
           sessionSecretConfigured:
             diagnostics.environment.sessionSecret.configured,
           trustProxy: diagnostics.environment.proxyTrust.trusted,

@@ -347,6 +347,7 @@ describe("Phase 9 Observability, Environment Diagnostics & Health/Readiness Prob
       expect(report.nodeEnv).toBe("production");
       expect(report.nodeVersion).toBe(process.version);
       expect(report.database).toEqual({
+        provider: "sqlite",
         configured: true,
         source: "env",
         mode: "file",

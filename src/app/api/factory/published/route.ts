@@ -14,12 +14,12 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
+    const learner = await resolveCurrentLearner(cookieStore);
     const url = new URL(request.url);
     const lessonId = url.searchParams.get("lessonId")?.trim();
 
     if (lessonId) {
-      const item = getDynamicPublishedBundleForLesson(lessonId);
+      const item = await getDynamicPublishedBundleForLesson(lessonId);
       if (!item) {
         throw new ServiceError(
           `Published AI content for lesson "${lessonId}" not found.`,
@@ -33,8 +33,8 @@ export async function GET(request: Request) {
       });
     }
 
-    const published = listDynamicPublishedBundles();
-    const paths = getDynamicCatalogLearningPaths();
+    const published = await listDynamicPublishedBundles();
+    const paths = await getDynamicCatalogLearningPaths();
 
     return jsonNoStore({
       learner,

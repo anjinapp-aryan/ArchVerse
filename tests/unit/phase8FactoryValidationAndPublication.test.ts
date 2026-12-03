@@ -196,7 +196,7 @@ describe("Phase 8 Validation, Security, 3D Scenes, RBAC & Publication", () => {
   let originalSecret: string | undefined;
   let originalBootstrapEmails: string | undefined;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     originalDbPath = process.env.ARCHVERSE_DB_PATH;
     originalSecret = process.env.ARCHVERSE_SESSION_SECRET;
     originalBootstrapEmails = process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS;
@@ -210,7 +210,7 @@ describe("Phase 8 Validation, Security, 3D Scenes, RBAC & Publication", () => {
 
     clearDynamicBundleRegistry();
     activeCookieJar.clear();
-    resetDatabaseForTests(process.env.ARCHVERSE_DB_PATH);
+    await resetDatabaseForTests(process.env.ARCHVERSE_DB_PATH);
   });
 
   afterEach(() => {

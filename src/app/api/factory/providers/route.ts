@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
     const providers = listProviderStatuses();
 
     return jsonNoStore({

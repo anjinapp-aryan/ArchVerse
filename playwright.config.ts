@@ -28,6 +28,11 @@ export default defineConfig({
           (entry): entry is [string, string] => typeof entry[1] === "string"
         )
       ) as Record<string, string>),
+      DATABASE_PROVIDER: process.env.E2E_DATABASE_PROVIDER || "sqlite",
+      ARCHVERSE_DB_PATH:
+        process.env.E2E_ARCHVERSE_DB_PATH || "./data/archverse-e2e.db",
+      ARCHVERSE_FACTORY_EXECUTION_MODE:
+        process.env.E2E_FACTORY_EXECUTION_MODE || "in-process",
       ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS:
         process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS ||
         "studio-reviewer@archverse.local",

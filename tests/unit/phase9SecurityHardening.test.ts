@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDatabaseAdapter } from "@/server/database";
 import {
   AuthError,
   closeAllDatabases,
@@ -73,7 +74,7 @@ const ENV_KEYS = [
 describe("Phase 9 Security Hardening, Rate Limiting, CSP Headers & Auth Boundaries", () => {
   const savedEnv: Record<string, string | undefined> = {};
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const key of ENV_KEYS) {
       savedEnv[key] = process.env[key];
     }
@@ -88,7 +89,7 @@ describe("Phase 9 Security Hardening, Rate Limiting, CSP Headers & Auth Boundari
     delete process.env.ARCHVERSE_RATE_LIMIT_AUTH_MAX;
     delete process.env.ARCHVERSE_RATE_LIMIT_LEARNING_MAX;
 
-    resetDatabaseForTests(":memory:");
+    await resetDatabaseForTests(":memory:");
     resetRateLimiterForTests();
     resetOperationalMetrics();
   });
@@ -255,7 +256,7 @@ describe("Phase 9 Security Hardening, Rate Limiting, CSP Headers & Auth Boundari
     });
 
     it("returns 429 + Retry-After on /api/auth/login and resists untrusted x-forwarded-for rotation", async () => {
-      registerAccount({
+      await registerAccount({
         email: "ratelimit@archverse.dev",
         password: "StrongPassword123!",
         displayName: "Rate Test",
@@ -559,7 +560,7 @@ describe("Phase 9 Security Hardening, Rate Limiting, CSP Headers & Auth Boundari
       expect(signCookieValue("payload")).toContain("payload.");
     });
 
-    it("prunes abandoned anonymous learners older than maxAgeDays while preserving active guests and account learners", () => {
+    it("prunes abandoned anonymous learners older than maxAgeDays while preserving active guests and account learners", async () => {
       const db = getDatabase(":memory:");
       const nowIso = "2026-12-01T00:00:00.000Z";
       const staleIso = "2026-01-01T00:00:00.000Z"; // > 300 days old
@@ -597,7 +598,11 @@ describe("Phase 9 Security Hardening, Rate Limiting, CSP Headers & Auth Boundari
          VALUES ('acct_old', 'account', 'veteran@archverse.dev', 'scrypt$00$00', 'Veteran', 'learner', ?, ?)`
       ).run(staleIso, staleIso);
 
-      const deletedCount = pruneStaleAnonymousLearners(db, nowIso, 90);
+      const deletedCount = await pruneStaleAnonymousLearners(
+        getDatabaseAdapter({ dbPath: ":memory:" }),
+        nowIso,
+        90
+      );
       expect(deletedCount).toBe(1);
 
       const remainingIds = (

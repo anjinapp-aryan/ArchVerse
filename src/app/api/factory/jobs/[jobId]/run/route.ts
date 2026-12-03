@@ -9,7 +9,9 @@ import {
   executeFactoryJob,
   handleFactoryRouteError,
   isAsyncExecutionRequested,
+  queueFactoryJobForWorker,
   readOptionalJsonBody,
+  resolveFactoryExecutionMode,
   startFactoryJobInBackground,
 } from "@/server/factory";
 
@@ -28,11 +30,23 @@ export async function POST(
     });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
     const body = await readOptionalJsonBody(request);
 
     if (isAsyncExecutionRequested(request, body)) {
-      const job = startFactoryJobInBackground(jobId, actor);
+      if (resolveFactoryExecutionMode() === "worker") {
+        const job = await queueFactoryJobForWorker(jobId, actor);
+        return jsonNoStore(
+          {
+            accepted: true,
+            queuedForWorker: true,
+            job,
+          },
+          { status: 202 }
+        );
+      }
+
+      const job = await startFactoryJobInBackground(jobId, actor);
       return jsonNoStore(
         {
           accepted: true,

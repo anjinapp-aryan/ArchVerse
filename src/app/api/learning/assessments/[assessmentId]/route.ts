@@ -13,9 +13,9 @@ export async function GET(
   try {
     const { assessmentId } = await context.params;
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
+    const learner = await resolveCurrentLearner(cookieStore);
 
-    const payload = getPublicAssessmentWithHistory(
+    const payload = await getPublicAssessmentWithHistory(
       learner?.id ?? null,
       assessmentId
     );

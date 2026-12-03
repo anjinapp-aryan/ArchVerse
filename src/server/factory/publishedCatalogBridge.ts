@@ -133,11 +133,11 @@ function cloneStaticPublishedPaths(): MutablePath[] {
  * `LEARNING_PATHS` without ever mutating built-in paths or Phase 5
  * `lesson-ds-request-journey`.
  */
-export function getDynamicCatalogLearningPaths(
+export async function getDynamicCatalogLearningPaths(
   options?: FactoryRepositoryOptions
-): LearningPath[] {
+): Promise<LearningPath[]> {
   const paths = cloneStaticPublishedPaths();
-  const activeRows = listActivePublishedContent(options);
+  const activeRows = await listActivePublishedContent(options);
 
   for (const { publication, version } of activeRows) {
     const bundle = version.bundle;
@@ -250,16 +250,16 @@ export function getDynamicCatalogLearningPaths(
  * Resolves a curriculum lesson from either static built-in catalog or active
  * published AI content.
  */
-export function getDynamicCurriculumLesson(
+export async function getDynamicCurriculumLesson(
   lessonId: string,
   options?: FactoryRepositoryOptions
-): CurriculumLessonDefinition | null {
+): Promise<CurriculumLessonDefinition | null> {
   const staticLesson = getCurriculumLesson(lessonId);
   if (staticLesson) {
     return staticLesson;
   }
 
-  const active = getActivePublishedContentByLessonId(lessonId, options);
+  const active = await getActivePublishedContentByLessonId(lessonId, options);
   if (active) {
     const lesson = active.version.bundle.curriculumPlan.curriculumLesson;
     return {
@@ -268,7 +268,7 @@ export function getDynamicCurriculumLesson(
     };
   }
 
-  const dynamicPaths = getDynamicCatalogLearningPaths(options);
+  const dynamicPaths = await getDynamicCatalogLearningPaths(options);
   for (const path of dynamicPaths) {
     for (const course of path.courses) {
       for (const mod of course.modules) {
@@ -287,16 +287,16 @@ export function getDynamicCurriculumLesson(
  * Resolves an `AssessmentDefinition` (with answer keys for server-side grading)
  * from either static `LEARNING_ASSESSMENTS` or active published AI bundles.
  */
-export function getDynamicAssessment(
+export async function getDynamicAssessment(
   assessmentId: string,
   options?: FactoryRepositoryOptions
-): AssessmentDefinition | null {
+): Promise<AssessmentDefinition | null> {
   const staticAssessment = getAssessment(assessmentId);
   if (staticAssessment) {
     return staticAssessment;
   }
 
-  const activeRows = listActivePublishedContent(options);
+  const activeRows = await listActivePublishedContent(options);
   for (let i = activeRows.length - 1; i >= 0; i--) {
     const row = activeRows[i];
     if (!row) continue;
@@ -315,11 +315,11 @@ export function getDynamicAssessment(
  * Returns the active published AI content bundle for a given lesson ID with
  * all assessment answer keys stripped for safe learner consumption.
  */
-export function getDynamicPublishedBundleForLesson(
+export async function getDynamicPublishedBundleForLesson(
   lessonId: string,
   options?: FactoryRepositoryOptions
-): DynamicPublishedLessonBundle | null {
-  const active = getActivePublishedContentByLessonId(lessonId, options);
+): Promise<DynamicPublishedLessonBundle | null> {
+  const active = await getActivePublishedContentByLessonId(lessonId, options);
   if (!active) {
     return null;
   }
@@ -337,10 +337,11 @@ export function getDynamicPublishedBundleForLesson(
  * Lists all currently active published AI content bundles with assessment
  * answer keys stripped.
  */
-export function listDynamicPublishedBundles(
+export async function listDynamicPublishedBundles(
   options?: FactoryRepositoryOptions
-): DynamicPublishedLessonBundle[] {
-  return listActivePublishedContent(options).map((row) => ({
+): Promise<DynamicPublishedLessonBundle[]> {
+  const rows = await listActivePublishedContent(options);
+  return rows.map((row) => ({
     publication: row.publication,
     versionNumber: row.version.versionNumber,
     bundleHash: row.version.bundleHash,
@@ -353,14 +354,15 @@ export function listDynamicPublishedBundles(
  * Combines static built-in assessments with all active published AI bundle
  * assessments for server-side grading and progress computation.
  */
-export function listDynamicCatalogAssessments(
+export async function listDynamicCatalogAssessments(
   options?: FactoryRepositoryOptions
-): AssessmentDefinition[] {
+): Promise<AssessmentDefinition[]> {
   const byId = new Map<string, AssessmentDefinition>();
   for (const assessment of LEARNING_ASSESSMENTS) {
     byId.set(assessment.id, assessment);
   }
-  for (const row of listActivePublishedContent(options)) {
+  const rows = await listActivePublishedContent(options);
+  for (const row of rows) {
     for (const assessment of row.version.bundle.assessments) {
       byId.set(assessment.id, assessment);
     }

@@ -27,11 +27,11 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
+    const learner = await resolveCurrentLearner(cookieStore);
     const state = learner
-      ? getPersistedProgressState(learner.id)
+      ? await getPersistedProgressState(learner.id)
       : createEmptyLearnerProgressState("guest");
-    const dashboard = getDashboardForLearner(learner?.id ?? null);
+    const dashboard = await getDashboardForLearner(learner?.id ?? null);
 
     return jsonNoStore({
       learner,
@@ -77,9 +77,9 @@ export async function POST(request: Request) {
         : body;
 
     const cookieStore = await cookies();
-    const { learner, isNewAnonymous } = getOrCreateLearnerForWrite(cookieStore);
+    const { learner, isNewAnonymous } = await getOrCreateLearnerForWrite(cookieStore);
 
-    const result = syncLearnerLessonProgress(learner.id, normalizedInput);
+    const result = await syncLearnerLessonProgress(learner.id, normalizedInput);
 
     const response = jsonNoStore({
       learner,

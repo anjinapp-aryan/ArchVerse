@@ -30,12 +30,12 @@ export async function POST(request: Request) {
     const parsed = RegisterInputSchema.parse(body);
 
     const cookieStore = await cookies();
-    const current = resolveCurrentLearner(cookieStore);
+    const current = await resolveCurrentLearner(cookieStore);
     const shouldClaimAnon = parsed.claimAnonymousProgress !== false;
     const anonymousLearnerId =
       shouldClaimAnon && current?.kind === "anonymous" ? current.id : null;
 
-    const result = registerAccount(parsed, { anonymousLearnerId });
+    const result = await registerAccount(parsed, { anonymousLearnerId });
 
     const response = jsonNoStore(
       {

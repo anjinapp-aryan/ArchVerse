@@ -32,11 +32,11 @@ export async function POST(
     });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
-    const reviewer = requireStudioRole(cookieStore, ["reviewer", "admin"]);
+    const reviewer = await requireStudioRole(cookieStore, ["reviewer", "admin"]);
     const body = await readOptionalJsonBody(request);
     const parsed = RollbackRequestSchema.parse(body);
 
-    const result = rollbackLatestPublishedForJob(jobId, reviewer, {
+    const result = await rollbackLatestPublishedForJob(jobId, reviewer, {
       ...(parsed.publishedId ? { publishedId: parsed.publishedId } : {}),
       ...(parsed.promoteVersionId
         ? { promoteVersionId: parsed.promoteVersionId }

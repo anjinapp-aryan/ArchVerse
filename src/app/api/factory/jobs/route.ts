@@ -12,6 +12,7 @@ import {
   handleFactoryRouteError,
   isAsyncExecutionRequested,
   listFactoryJobsForStudioActor,
+  resolveFactoryExecutionMode,
   startFactoryJobInBackground,
 } from "@/server/factory";
 
@@ -21,8 +22,8 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
-    const jobs = listFactoryJobsForStudioActor(actor);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const jobs = await listFactoryJobsForStudioActor(actor);
 
     return jsonNoStore({
       actor,
@@ -41,19 +42,31 @@ export async function POST(request: Request) {
       maxRequests: getFactoryMutationRateLimitMax(),
     });
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
     const body = await readJsonBody(request);
     const parsed = CreateJobInputSchema.parse(body);
     const asyncMode = isAsyncExecutionRequested(request, body);
 
-    const created = createFactoryJob(actor, parsed);
+    const created = await createFactoryJob(actor, parsed);
     if (
       parsed.autoRun &&
       !created.deduplicated &&
       created.job.status === "queued"
     ) {
       if (asyncMode) {
-        const runningJob = startFactoryJobInBackground(created.job.id, actor);
+        if (resolveFactoryExecutionMode() === "worker") {
+          return jsonNoStore(
+            {
+              accepted: true,
+              queuedForWorker: true,
+              job: created.job,
+              deduplicated: false,
+            },
+            { status: 202 }
+          );
+        }
+
+        const runningJob = await startFactoryJobInBackground(created.job.id, actor);
         return jsonNoStore(
           {
             accepted: true,

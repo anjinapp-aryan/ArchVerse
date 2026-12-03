@@ -164,8 +164,10 @@ test.describe("Phase 8 — AI Content Factory & Studio E2E", () => {
     ).toBeVisible();
 
     const briefForm = page.getByTestId("studio-brief-form");
+    const newBriefBtn = page.getByRole("button", { name: "+ New Brief" });
+    await expect(briefForm.or(newBriefBtn)).toBeVisible();
     if ((await briefForm.count()) === 0) {
-      await page.getByRole("button", { name: "+ New Brief" }).click();
+      await newBriefBtn.click();
     }
     await expect(briefForm).toBeVisible();
 

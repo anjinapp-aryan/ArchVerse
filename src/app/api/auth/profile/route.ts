@@ -27,7 +27,7 @@ export async function PATCH(request: Request) {
       maxRequests: getAuthRateLimitMax(),
     });
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
+    const learner = await resolveCurrentLearner(cookieStore);
     if (!learner || learner.kind !== "account") {
       throw new AuthError(
         "Authentication required to update profile.",
@@ -38,7 +38,7 @@ export async function PATCH(request: Request) {
 
     const body = await readJsonBody(request);
     const parsed = UpdateDisplayNameInputSchema.parse(body);
-    const updated = updateLearnerDisplayName(learner.id, parsed.displayName);
+    const updated = await updateLearnerDisplayName(learner.id, parsed.displayName);
 
     return jsonNoStore({
       learner: updated,

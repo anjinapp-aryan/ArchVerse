@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
+    const learner = await resolveCurrentLearner(cookieStore);
     return jsonNoStore({
       authenticated: learner?.kind === "account",
       learner,

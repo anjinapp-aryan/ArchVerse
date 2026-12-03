@@ -19,7 +19,7 @@ const ARCHVERSE_PERSISTED_TABLES = [
   "factory_audit_logs",
 ];
 
-const MINIMUM_EXPECTED_SCHEMA_VERSION = 3;
+const MINIMUM_EXPECTED_SCHEMA_VERSION = 4;
 
 function printUsage() {
   const usage = [
@@ -35,7 +35,7 @@ function printUsage() {
     "  --db <path>           Source SQLite DB path (defaults to ARCHVERSE_DB_PATH or ./data/archverse-learning.db)",
     "  --in <path>           Input backup SQLite file path",
     "  --to <path>           Destination SQLite DB file path for restore",
-    "  --min-schema <num>    Minimum required schema_migrations version (default: 3)",
+    "  --min-schema <num>    Minimum required schema_migrations version (default: 4)",
     "  -h, --help            Show this help message",
   ].join("\n");
   console.log(usage);

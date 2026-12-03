@@ -14,10 +14,13 @@
     "db:backup": "node scripts/db-backup-restore.mjs backup",
     "db:verify": "node scripts/db-backup-restore.mjs verify",
     "db:restore": "node scripts/db-backup-restore.mjs restore",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "factory:worker": "node scripts/factory-worker.mjs",
     "studio:promote": "node scripts/promote-studio-role.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
+    "postgres": "^4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.187.0",
@@ -25,6 +28,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.11",

@@ -192,12 +192,12 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
   const originalSecret = process.env.ARCHVERSE_SESSION_SECRET;
   const tempDirs: string[] = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     activeCookieJar.clear();
     process.env.ARCHVERSE_DB_PATH = ":memory:";
     process.env.ARCHVERSE_SESSION_SECRET =
       "test-secret-0123456789abcdef0123456789abcdef";
-    resetDatabaseForTests(":memory:");
+    await resetDatabaseForTests(":memory:");
   });
 
   afterEach(() => {
@@ -224,13 +224,15 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       runLearningMigrations(db);
 
       const migrations = listAppliedMigrations(":memory:");
-      expect(migrations).toHaveLength(3);
+      expect(migrations).toHaveLength(4);
       expect(migrations[0]?.version).toBe(1);
       expect(migrations[0]?.name).toBe("001_initial_learning_schema");
       expect(migrations[1]?.version).toBe(2);
       expect(migrations[1]?.name).toBe("002_phase8_ai_content_factory");
       expect(migrations[2]?.version).toBe(3);
       expect(migrations[2]?.name).toBe("003_phase9_production_indexes_and_integrity");
+      expect(migrations[3]?.version).toBe(4);
+      expect(migrations[3]?.name).toBe("004_phase9_worker_leases_and_postgres_readiness");
 
       const fkPragma = db.prepare("PRAGMA foreign_keys;").get() as {
         foreign_keys: number;
@@ -354,7 +356,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
 
       const reopenedDb = getDatabase(nestedDbPath);
       expect(reopenedDb.isOpen).toBe(true);
-      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(3);
+      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(4);
 
       const dashRes = await client.call(
         dashboardRoute,
@@ -384,8 +386,8 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
   });
 
   describe("2. Authentication, scrypt Hashing, Cookies, Logout Revocation & Anon Claim", () => {
-    it("hashes passwords with scrypt + timingSafeEqual, signs cookies with HMAC-SHA256, and never leaks hashes", () => {
-      const reg = registerAccount({
+    it("hashes passwords with scrypt + timingSafeEqual, signs cookies with HMAC-SHA256, and never leaks hashes", async () => {
+      const reg = await registerAccount({
         email: "  Architect@Example.COM ",
         password: "SuperSecretPassword!",
         displayName: "Grace Hopper",
@@ -634,7 +636,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
         headers: { origin: "http://localhost:3000" },
       });
       client.setCookie(ANON_COOKIE_NAME, anonCookie!);
-      const resolved = resolveCurrentLearner({
+      const resolved = await resolveCurrentLearner({
         get: (name) => {
           const val = client.getCookie(name);
           return val ? { value: val } : undefined;
@@ -975,7 +977,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       expect(sub2Json.dashboard.assessmentAttemptsCount).toBe(1);
 
       // Verify persisted lesson_progress row is now "completed"
-      const persisted = getPersistedProgressState(progJson.learner.id);
+      const persisted = await getPersistedProgressState(progJson.learner.id);
       expect(persisted.lessonProgress[lesson.id]?.status).toBe("completed");
       expect(persisted.lessonProgress[lesson.id]?.completedAtIso).toBeDefined();
       expect(persisted.attempts).toHaveLength(1);

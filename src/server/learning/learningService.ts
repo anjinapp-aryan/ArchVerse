@@ -26,7 +26,10 @@ import type {
   PersistedLearnerProgressState,
   PublicAssessmentDefinition,
 } from "@/engine/learning";
-import { getDatabase, withTransaction } from "./db";
+import {
+  getDatabaseAdapter,
+  type DatabaseConnectionOptions,
+} from "@/server/database";
 import {
   findAttemptBySubmissionKey,
   getPersistedProgressState,
@@ -37,9 +40,7 @@ import {
   upsertResumeState,
 } from "./learningRepository";
 
-export interface ServiceOptions {
-  readonly dbPath?: string;
-}
+export interface ServiceOptions extends DatabaseConnectionOptions {}
 
 export class ServiceError extends Error {
   readonly status: number;
@@ -80,38 +81,39 @@ export interface SubmitAssessmentResult {
 
 export { getPersistedProgressState };
 
-export function listPublishedCatalogPaths(
+export async function listPublishedCatalogPaths(
   options?: ServiceOptions
-): readonly LearningPath[] {
-  return getDynamicCatalogLearningPaths(options).filter(
-    (path) => path.status === "published"
-  );
+): Promise<readonly LearningPath[]> {
+  const paths = await getDynamicCatalogLearningPaths(options);
+  return paths.filter((path) => path.status === "published");
 }
 
-function getDynamicCatalogContext(options?: ServiceOptions) {
-  return {
-    paths: getDynamicCatalogLearningPaths(options),
-    assessments: listDynamicCatalogAssessments(options),
-  };
+async function getDynamicCatalogContext(options?: ServiceOptions) {
+  const [paths, assessments] = await Promise.all([
+    getDynamicCatalogLearningPaths(options),
+    listDynamicCatalogAssessments(options),
+  ]);
+  return { paths, assessments };
 }
 
-function findLessonsLinkedToAssessment(
+async function findLessonsLinkedToAssessment(
   assessmentId: string,
   primaryLessonId?: string,
   options?: ServiceOptions
-): CurriculumLessonDefinition[] {
+): Promise<CurriculumLessonDefinition[]> {
   const seen = new Set<string>();
   const lessons: CurriculumLessonDefinition[] = [];
 
   if (primaryLessonId) {
-    const primary = getDynamicCurriculumLesson(primaryLessonId, options);
+    const primary = await getDynamicCurriculumLesson(primaryLessonId, options);
     if (primary && primary.status === "published") {
       seen.add(primary.id);
       lessons.push(primary);
     }
   }
 
-  for (const path of getDynamicCatalogLearningPaths(options)) {
+  const catalogPaths = await getDynamicCatalogLearningPaths(options);
+  for (const path of catalogPaths) {
     if (path.status !== "published") continue;
     for (const course of path.courses) {
       if (course.status !== "published") continue;
@@ -138,12 +140,12 @@ function findLessonsLinkedToAssessment(
 /**
  * Enrolls a learner idempotently into a published learning path.
  */
-export function enrollLearnerInPath(
+export async function enrollLearnerInPath(
   learnerId: string,
   pathId: string,
   options?: ServiceOptions & { readonly timestampIso?: string }
-): EnrollResult {
-  const catalog = getDynamicCatalogContext(options);
+): Promise<EnrollResult> {
+  const catalog = await getDynamicCatalogContext(options);
   const path = catalog.paths.find((item) => item.id === pathId);
   if (!path) {
     throw new ServiceError(
@@ -161,10 +163,10 @@ export function enrollLearnerInPath(
   }
 
   const timestampIso = options?.timestampIso ?? new Date().toISOString();
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
-    const state = getPersistedProgressState(learnerId, options?.dbPath);
+  return adapter.transaction(async () => {
+    const state = await getPersistedProgressState(learnerId, options);
     const nextState = applyPathEnrollment(state, pathId, timestampIso);
     const enrollment = nextState.enrollments[pathId];
     if (!enrollment) {
@@ -175,7 +177,7 @@ export function enrollLearnerInPath(
       );
     }
 
-    upsertEnrollment(learnerId, enrollment, options?.dbPath);
+    await upsertEnrollment(learnerId, enrollment, options);
 
     return {
       enrollment,
@@ -193,11 +195,11 @@ export function enrollLearnerInPath(
  * Validates and transactionally merges lesson progress updates and resume
  * state for a learner.
  */
-export function syncLearnerLessonProgress(
+export async function syncLearnerLessonProgress(
   learnerId: string,
   updateInput: unknown,
   options?: ServiceOptions
-): SyncProgressResult {
+): Promise<SyncProgressResult> {
   if (
     typeof updateInput === "object" &&
     updateInput !== null &&
@@ -221,8 +223,10 @@ export function syncLearnerLessonProgress(
     );
   }
 
-  const catalog = getDynamicCatalogContext(options);
-  const lesson = getDynamicCurriculumLesson(parsed.data.lessonId, options);
+  const [catalog, lesson] = await Promise.all([
+    getDynamicCatalogContext(options),
+    getDynamicCurriculumLesson(parsed.data.lessonId, options),
+  ]);
   if (!lesson) {
     throw new ServiceError(
       `Lesson "${parsed.data.lessonId}" not found.`,
@@ -284,10 +288,10 @@ export function syncLearnerLessonProgress(
       : {}),
   };
 
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
-    const state = getPersistedProgressState(learnerId, options?.dbPath);
+  return adapter.transaction(async () => {
+    const state = await getPersistedProgressState(learnerId, options);
     const nextState = applyLessonProgressUpdate(state, sanitizedUpdate, {
       lesson,
       paths: catalog.paths,
@@ -302,15 +306,15 @@ export function syncLearnerLessonProgress(
       );
     }
 
-    upsertLessonProgress(learnerId, record, options?.dbPath);
+    await upsertLessonProgress(learnerId, record, options);
 
     if (nextState.lastResumeTarget) {
-      upsertResumeState(learnerId, nextState.lastResumeTarget, options?.dbPath);
+      await upsertResumeState(learnerId, nextState.lastResumeTarget, options);
     }
 
     const updatedEnrollment = nextState.enrollments[lesson.pathId];
     if (updatedEnrollment) {
-      upsertEnrollment(learnerId, updatedEnrollment, options?.dbPath);
+      await upsertEnrollment(learnerId, updatedEnrollment, options);
     }
 
     return {
@@ -329,12 +333,12 @@ export function syncLearnerLessonProgress(
  * Returns an anti-spoiler public assessment definition along with the
  * authenticated/anonymous learner's prior attempt history (if any).
  */
-export function getPublicAssessmentWithHistory(
+export async function getPublicAssessmentWithHistory(
   learnerId: string | null,
   assessmentId: string,
   options?: ServiceOptions
-): PublicAssessmentWithHistory {
-  const def = getDynamicAssessment(assessmentId, options);
+): Promise<PublicAssessmentWithHistory> {
+  const def = await getDynamicAssessment(assessmentId, options);
   if (!def) {
     throw new ServiceError(
       `Assessment "${assessmentId}" not found.`,
@@ -354,10 +358,10 @@ export function getPublicAssessmentWithHistory(
     };
   }
 
-  const fullAttempts = listAssessmentAttemptsForAssessment(
+  const fullAttempts = await listAssessmentAttemptsForAssessment(
     learnerId,
     assessmentId,
-    options?.dbPath
+    options
   );
   const attempts: AssessmentAttemptSummary[] = fullAttempts.map((attempt) => ({
     attemptId: attempt.attemptId,
@@ -387,11 +391,11 @@ export function getPublicAssessmentWithHistory(
  * idempotently (by `(learnerId, submissionKey)`), and promotes linked lesson
  * completion if the passing threshold is now met.
  */
-export function submitLearnerAssessment(
+export async function submitLearnerAssessment(
   learnerId: string,
   input: unknown,
   options?: ServiceOptions
-): SubmitAssessmentResult {
+): Promise<SubmitAssessmentResult> {
   const parsed = SubmitAssessmentInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new ServiceError(
@@ -401,8 +405,10 @@ export function submitLearnerAssessment(
     );
   }
 
-  const catalog = getDynamicCatalogContext(options);
-  const def = getDynamicAssessment(parsed.data.assessmentId, options);
+  const [catalog, def] = await Promise.all([
+    getDynamicCatalogContext(options),
+    getDynamicAssessment(parsed.data.assessmentId, options),
+  ]);
   if (!def) {
     throw new ServiceError(
       `Assessment "${parsed.data.assessmentId}" not found.`,
@@ -411,14 +417,14 @@ export function submitLearnerAssessment(
     );
   }
 
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
+  return adapter.transaction(async () => {
     if (parsed.data.submissionKey !== undefined) {
-      const existing = findAttemptBySubmissionKey(
+      const existing = await findAttemptBySubmissionKey(
         learnerId,
         parsed.data.submissionKey,
-        options?.dbPath
+        options
       );
       if (existing) {
         if (existing.assessmentId !== def.id) {
@@ -428,7 +434,7 @@ export function submitLearnerAssessment(
             "SUBMISSION_KEY_CONFLICT"
           );
         }
-        const state = getPersistedProgressState(learnerId, options?.dbPath);
+        const state = await getPersistedProgressState(learnerId, options);
         return {
           attempt: existing,
           deduplicated: true,
@@ -447,7 +453,7 @@ export function submitLearnerAssessment(
       submittedAtIso,
     });
 
-    const initialState = getPersistedProgressState(learnerId, options?.dbPath);
+    const initialState = await getPersistedProgressState(learnerId, options);
     const recorded = recordAssessmentAttempt(initialState, gradedAttempt);
     if (recorded.deduplicated) {
       return {
@@ -461,10 +467,10 @@ export function submitLearnerAssessment(
       };
     }
 
-    insertAssessmentAttempt(learnerId, recorded.attempt, options?.dbPath);
+    await insertAssessmentAttempt(learnerId, recorded.attempt, options);
 
     let nextState = recorded.state;
-    const linkedLessons = findLessonsLinkedToAssessment(
+    const linkedLessons = await findLessonsLinkedToAssessment(
       def.id,
       def.lessonId,
       options
@@ -506,17 +512,17 @@ export function submitLearnerAssessment(
           updatedRecord.completedAtIso !== prevRecord.completedAtIso ||
           updatedRecord.updatedAtIso !== prevRecord.updatedAtIso)
       ) {
-        upsertLessonProgress(learnerId, updatedRecord, options?.dbPath);
+        await upsertLessonProgress(learnerId, updatedRecord, options);
         if (updatedState.lastResumeTarget) {
-          upsertResumeState(
+          await upsertResumeState(
             learnerId,
             updatedState.lastResumeTarget,
-            options?.dbPath
+            options
           );
         }
         const updatedEnrollment = updatedState.enrollments[lesson.pathId];
         if (updatedEnrollment) {
-          upsertEnrollment(learnerId, updatedEnrollment, options?.dbPath);
+          await upsertEnrollment(learnerId, updatedEnrollment, options);
         }
         nextState = updatedState;
       }
@@ -535,14 +541,14 @@ export function submitLearnerAssessment(
 }
 
 /**
- * Computes the complete learner dashboard summary from persisted SQLite state
+ * Computes the complete learner dashboard summary from persisted state
  * (or an honest empty `"guest"` state when `learnerId` is `null`).
  */
-export function getDashboardForLearner(
+export async function getDashboardForLearner(
   learnerId: string | null,
   options?: ServiceOptions
-): DashboardSummary {
-  const catalog = getDynamicCatalogContext(options);
+): Promise<DashboardSummary> {
+  const catalog = await getDynamicCatalogContext(options);
   if (!learnerId) {
     return buildDashboardSummary(
       createEmptyLearnerProgressState("guest"),
@@ -550,6 +556,6 @@ export function getDashboardForLearner(
       catalog.assessments
     );
   }
-  const state = getPersistedProgressState(learnerId, options?.dbPath);
+  const state = await getPersistedProgressState(learnerId, options);
   return buildDashboardSummary(state, catalog.paths, catalog.assessments);
 }

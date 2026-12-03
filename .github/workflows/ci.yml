@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           test -d .next/static/chunks
-          if grep -rnE "STANDALONE_ASSESSMENTS|GEMINI_API_KEY|OPENAI_COMPAT_API_KEY|ARCHVERSE_SESSION_SECRET" .next/static/chunks/; then
+          if grep -rnE "STANDALONE_ASSESSMENTS|GEMINI_API_KEY|OPENAI_COMPAT_API_KEY|ARCHVERSE_SESSION_SECRET|DATABASE_URL" .next/static/chunks/; then
             echo "::error::Sensitive server-only symbol or env key leaked into .next/static/chunks/"
             exit 1
           fi
@@ -60,9 +60,13 @@ jobs:
           test -f .next/standalone/server.js
           test -d .next/static
           test -f scripts/db-backup-restore.mjs
+          test -f scripts/db-migrate.mjs
+          test -f scripts/factory-worker.mjs
           test -f scripts/promote-studio-role.mjs
           node scripts/promote-studio-role.mjs --help > /dev/null
-          echo "Standalone build artifacts verified."
+          node scripts/db-migrate.mjs --help > /dev/null
+          node scripts/factory-worker.mjs --help > /dev/null
+          echo "Standalone build & CLI artifacts verified."
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium --with-deps

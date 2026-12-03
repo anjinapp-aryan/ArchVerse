@@ -26,9 +26,9 @@ export async function POST(
     });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
-    const reviewer = requireStudioRole(cookieStore, ["reviewer", "admin"]);
+    const reviewer = await requireStudioRole(cookieStore, ["reviewer", "admin"]);
     const body = await readOptionalJsonBody(request);
-    const result = publishApprovedVersion(jobId, reviewer, body);
+    const result = await publishApprovedVersion(jobId, reviewer, body);
 
     return jsonNoStore({
       job: result.job,

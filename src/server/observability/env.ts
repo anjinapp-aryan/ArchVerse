@@ -21,10 +21,13 @@ export interface RuntimeEnvironmentReport {
   readonly nodeEnv: string;
   readonly nodeVersion: string;
   readonly database: {
+    readonly provider: "sqlite" | "postgres";
     readonly configured: boolean;
     readonly source: "env" | "default";
-    readonly mode: "memory" | "file";
+    readonly mode: "memory" | "file" | "remote";
   };
+  readonly factoryExecutionMode: "worker" | "in-process";
+  readonly vercel: boolean;
   readonly sessionSecret: {
     readonly configured: boolean;
     readonly requiredInProduction: boolean;
@@ -55,9 +58,40 @@ export function inspectRuntimeEnvironment(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): RuntimeEnvironmentReport {
   const nodeEnv = env.NODE_ENV?.trim() || "development";
+  const rawProvider = env.DATABASE_PROVIDER?.trim().toLowerCase();
+  const rawDbUrl = env.DATABASE_URL?.trim();
+  const inferredPostgres =
+    rawProvider === "postgres" ||
+    rawProvider === "postgresql" ||
+    Boolean(
+      rawDbUrl &&
+        (rawDbUrl.startsWith("postgres://") ||
+          rawDbUrl.startsWith("postgresql://"))
+    );
+  const dbProvider: "sqlite" | "postgres" =
+    rawProvider === "sqlite" ? "sqlite" : inferredPostgres ? "postgres" : "sqlite";
+
   const rawDbPath = env.ARCHVERSE_DB_PATH?.trim();
-  const dbConfigured = Boolean(rawDbPath && rawDbPath.length > 0);
-  const dbMode = rawDbPath === ":memory:" ? "memory" : "file";
+  const dbConfigured =
+    dbProvider === "postgres"
+      ? Boolean(rawDbUrl && rawDbUrl.length > 0)
+      : Boolean(rawDbPath && rawDbPath.length > 0);
+  const dbMode =
+    dbProvider === "postgres"
+      ? "remote"
+      : rawDbPath === ":memory:"
+        ? "memory"
+        : "file";
+
+  const rawExecMode = env.ARCHVERSE_FACTORY_EXECUTION_MODE?.trim().toLowerCase();
+  const factoryExecutionMode: "worker" | "in-process" =
+    rawExecMode === "worker"
+      ? "worker"
+      : rawExecMode === "in-process"
+        ? "in-process"
+        : env.VERCEL === "1"
+          ? "worker"
+          : "in-process";
 
   const sessionSecretConfigured = Boolean(
     env.ARCHVERSE_SESSION_SECRET && env.ARCHVERSE_SESSION_SECRET.trim().length > 0
@@ -93,10 +127,13 @@ export function inspectRuntimeEnvironment(
     nodeEnv,
     nodeVersion: process.version,
     database: {
+      provider: dbProvider,
       configured: dbConfigured,
       source: dbConfigured ? "env" : "default",
       mode: dbMode,
     },
+    factoryExecutionMode,
+    vercel: vercelFlag,
     sessionSecret: {
       configured: sessionSecretConfigured,
       requiredInProduction,
@@ -142,6 +179,22 @@ export function getStartupDiagnostics(
   if (isProduction && environment.database.mode === "memory") {
     warnings.push(
       "ARCHVERSE_DB_PATH is set to :memory: in production; learner state will not persist across restarts."
+    );
+  }
+
+  if (
+    environment.vercel &&
+    environment.database.provider === "sqlite" &&
+    env.ARCHVERSE_ALLOW_EPHEMERAL_SQLITE !== "true"
+  ) {
+    warnings.push(
+      "Vercel serverless requires DATABASE_PROVIDER=postgres and Neon DATABASE_URL; ephemeral SQLite is not persistent across invocations."
+    );
+  }
+
+  if (environment.database.provider === "postgres" && !environment.database.configured) {
+    warnings.push(
+      "DATABASE_PROVIDER=postgres is selected without DATABASE_URL configured."
     );
   }
 

@@ -21,11 +21,13 @@ export async function register(): Promise<void> {
   }
 
   const [
+    { closeAllDatabaseAdapters },
     { closeAllDatabases },
     { recoverOrphanedFactoryJobsOnce },
     { waitForAllBackgroundFactoryJobs },
     { logInfo, logStartupDiagnosticsOnce, logWarn },
   ] = await Promise.all([
+    import("@/server/database"),
     import("@/server/learning/db"),
     import("@/server/factory/factoryRepository"),
     import("@/server/factory/pipeline"),
@@ -38,16 +40,19 @@ export async function register(): Promise<void> {
     logWarn("startup_diagnostics_failed", { error });
   }
 
-  try {
-    const recovery = recoverOrphanedFactoryJobsOnce();
-    if (recovery && recovery.recoveredCount > 0) {
-      logWarn("factory.startup.orphan_recovery", {
-        recoveredCount: recovery.recoveredCount,
-        recoveredJobIds: recovery.recoveredJobIds,
-      });
+  // Only run startup orphan recovery outside serverless worker-only mode (unless in-process)
+  if (process.env.VERCEL !== "1") {
+    try {
+      const recovery = await recoverOrphanedFactoryJobsOnce();
+      if (recovery && recovery.recoveredCount > 0) {
+        logWarn("factory.startup.orphan_recovery", {
+          recoveredCount: recovery.recoveredCount,
+          recoveredJobIds: recovery.recoveredJobIds,
+        });
+      }
+    } catch (error) {
+      logWarn("factory.startup.orphan_recovery_failed", { error });
     }
-  } catch (error) {
-    logWarn("factory.startup.orphan_recovery_failed", { error });
   }
 
   const globalObj = globalThis as GlobalWithShutdownHooks;
@@ -63,11 +68,12 @@ export async function register(): Promise<void> {
       try {
         logInfo("server.shutdown.initiated", { signal });
         // Give active HTTP requests and background factory jobs a bounded grace
-        // window to finish SQLite writes before checkpointing and closing handles.
+        // window to finish writes before draining Postgres pools & SQLite journals.
         await Promise.race([
           waitForAllBackgroundFactoryJobs(),
           new Promise<void>((resolve) => setTimeout(resolve, 4_000)),
         ]);
+        await closeAllDatabaseAdapters();
         closeAllDatabases();
         logInfo("server.shutdown.databases_closed", { signal });
       } catch (error) {

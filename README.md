@@ -61,9 +61,9 @@ ArchVerse enforces strict separation of concerns across seven subsystems followi
 - **Styling:** Tailwind CSS `4.3.5`
 - **3D Rendering:** Plain Three.js `0.187.0` (single persistent `WebGLRenderer`)
 - **State & Schemas:** Zustand `5.1.0` + Zod `4.6.7`
-- **Persistence & Auth:** Node 24 built-in `node:sqlite` (`WAL` mode + versioned SQL migrations) + built-in `node:crypto` (`scryptSync` + HMAC-SHA256 `HttpOnly` signed cookies)
-- **Testing & QA:** Vitest `5.1.2` + Playwright `1.65.1`
-- **Target Deployment:** Persistent Node.js 24 (`output: "standalone"`) container with attached `/data` block volume (Self-Hosted Docker Compose + Caddy 2 or Fly.io) or future managed PostgreSQL adapter for serverless hosts.
+- **Persistence & Auth:** Dual database adapter (`src/server/database/`) supporting **Neon PostgreSQL** (`postgres` Postgres.js) for Vercel Serverless and built-in **Node SQLite** (`node:sqlite` WAL mode) for local dev/single-node containers, versioned migrations (`001`–`004`), and `node:crypto` (`scrypt` + HMAC-SHA256 `HttpOnly` signed cookies)
+- **Testing & QA:** Vitest `5.1.2` (SQLite + `@electric-sql/pglite` PostgreSQL integration) + Playwright `1.65.1`
+- **Target Deployment:** Vercel Serverless + Neon PostgreSQL (`$0/mo` prototype) with standalone background worker (`npm run factory:worker`), or persistent Node.js 24 (`output: "standalone"`) Docker Compose / Fly.io container.
 
 ---
 
@@ -76,6 +76,8 @@ npm run typecheck    # Strict TypeScript check (tsc --noEmit)
 npm test             # Run Vitest unit, determinism & benchmark suite
 npm run build        # Production build (next build --webpack)
 npm run test:e2e     # Run Playwright Chromium WebGL, simulation & responsive E2E suite
+npm run db:migrate   # Apply or inspect SQLite / PostgreSQL schema migrations (001-004)
+npm run factory:worker # Run standalone AI Content Factory background worker
 ```
 
 ---
@@ -162,5 +164,6 @@ archverse/
 - [Phase 7 Learning Platform and Curriculum](docs/phases/PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md) & [Phase 7 Completion Report](docs/phases/PHASE_7_COMPLETION_REPORT.md) — Curriculum DAG, assessments, SQLite persistence, auth sessions, dashboard, and verification report.
 - [Phase 8 AI Content Factory](docs/phases/PHASE_8_AI_CONTENT_FACTORY.md) & [Phase 8 Completion Report](docs/phases/PHASE_8_COMPLETION_REPORT.md) — Provider-independent 11-stage generation pipeline, validation/simulation gates, Content Studio `/studio`, RBAC, immutable versioning & rollback, and final verification report.
 - [Phase 9 Production Architecture Audit](docs/research/PHASE_9_PRODUCTION_ARCHITECTURE_AUDIT.md), [Phase 9 Production Readiness](docs/phases/PHASE_9_PRODUCTION_READINESS.md) & [Phase 9 Completion Report](docs/phases/PHASE_9_COMPLETION_REPORT.md) — Deployment model selection, security/AI/observability hardening, CI/CD, and release readiness report.
+- Deployment & Neon/Vercel Migration Guides: [Database Architecture](docs/deployment/DATABASE_ARCHITECTURE.md), [PostgreSQL Migration Guide](docs/deployment/POSTGRESQL_MIGRATION_GUIDE.md), [Vercel + Neon Deployment Guide](docs/deployment/VERCEL_NEON_DEPLOYMENT_GUIDE.md), [Background Worker Guide](docs/deployment/BACKGROUND_WORKER_GUIDE.md), [Free-Tier Cost Analysis](docs/deployment/FREE_TIER_COST_ANALYSIS.md), [Security Review](docs/deployment/SECURITY_REVIEW.md), [Rollback & Recovery](docs/deployment/ROLLBACK_AND_RECOVERY.md).
 - Operations Runbooks: [Deployment Guide](docs/operations/DEPLOYMENT_GUIDE.md), [Environment Configuration](docs/operations/ENVIRONMENT_CONFIGURATION.md), [Database Backup & Restore](docs/operations/DATABASE_BACKUP_RESTORE.md), [Incident Response](docs/operations/INCIDENT_RESPONSE.md), [Release Checklist](docs/operations/RELEASE_CHECKLIST.md), [Rollback Guide](docs/operations/ROLLBACK_GUIDE.md).
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md) — Consolidated MIT/Apache/CC0 attributions and GPL-3.0/CC-BY quarantine ledger.

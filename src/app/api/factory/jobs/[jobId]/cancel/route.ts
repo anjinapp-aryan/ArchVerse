@@ -22,8 +22,8 @@ export async function POST(
     });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
-    const job = cancelFactoryJob(jobId, actor);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const job = await cancelFactoryJob(jobId, actor);
 
     return jsonNoStore({
       job,

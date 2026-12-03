@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const body = await readJsonBody(request);
     const parsed = LoginInputSchema.parse(body);
 
-    const result = loginWithPassword(parsed);
+    const result = await loginWithPassword(parsed);
     const response = jsonNoStore({
       authenticated: true,
       learner: result.learner,

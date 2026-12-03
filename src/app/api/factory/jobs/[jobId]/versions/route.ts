@@ -16,8 +16,8 @@ export async function GET(
   try {
     const { jobId } = await context.params;
     const cookieStore = await cookies();
-    const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
-    const versions = listFactoryVersionsForStudioActor(jobId, actor);
+    const actor = await requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const versions = await listFactoryVersionsForStudioActor(jobId, actor);
 
     return jsonNoStore({
       versions,

@@ -12,9 +12,9 @@ export const runtime = "nodejs";
 export async function GET() {
   try {
     const cookieStore = await cookies();
-    const learner = resolveCurrentLearner(cookieStore);
-    const paths = listPublishedCatalogPaths();
-    const dashboard = getDashboardForLearner(learner?.id ?? null);
+    const learner = await resolveCurrentLearner(cookieStore);
+    const paths = await listPublishedCatalogPaths();
+    const dashboard = await getDashboardForLearner(learner?.id ?? null);
 
     return jsonNoStore({
       learner,

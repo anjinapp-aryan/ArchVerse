@@ -84,7 +84,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
   ] as const;
   const tempDirs: string[] = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const key of trackedEnvKeys) {
       originalEnv[key] = process.env[key];
       delete process.env[key];
@@ -94,7 +94,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
       "phase8-test-secret-0123456789abcdef0123456789abcdef";
     process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS =
       "studio-reviewer@archverse.local";
-    resetDatabaseForTests(":memory:");
+    await resetDatabaseForTests(":memory:");
   });
 
   afterEach(() => {
@@ -113,8 +113,8 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
     }
   });
 
-  function createReviewerActor(email = "studio-reviewer@archverse.local"): LearnerProfileDTO {
-    const res = registerAccount({
+  async function createReviewerActor(email = "studio-reviewer@archverse.local"): Promise<LearnerProfileDTO> {
+    const res = await registerAccount({
       email,
       password: "StudioPassword123!",
       displayName: "Phase 8 Studio Reviewer",
@@ -708,7 +708,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
 
   describe("2. 11-Stage Orchestration, Idempotency, Partial Regeneration & Cancellation", () => {
     it("executes the full 11-stage mock pipeline for two distinct topics and verifies idempotent job creation", async () => {
-      const reviewer = createReviewerActor();
+      const reviewer = await createReviewerActor();
 
       const rateLimitBrief = createTopicBrief({
         topic: "Rate Limiting at Scale",
@@ -726,7 +726,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
         desiredConcepts: ["Idempotency Key", "Double-Entry Ledger", "Outbox"],
       });
 
-      const createdA = createFactoryJob(reviewer, {
+      const createdA = await createFactoryJob(reviewer, {
         brief: rateLimitBrief,
         idempotencyKey: "idem-rate-limiting-v1",
       });
@@ -735,14 +735,14 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
       expect(createdA.job.stages).toHaveLength(11);
       expect(createdA.job.stages.every((s) => s.status === "pending")).toBe(true);
 
-      const createdDup = createFactoryJob(reviewer, {
+      const createdDup = await createFactoryJob(reviewer, {
         brief: rateLimitBrief,
         idempotencyKey: "idem-rate-limiting-v1",
       });
       expect(createdDup.deduplicated).toBe(true);
       expect(createdDup.job.id).toBe(createdA.job.id);
 
-      const createdB = createFactoryJob(reviewer, {
+      const createdB = await createFactoryJob(reviewer, {
         brief: ledgerBrief,
         idempotencyKey: "idem-payment-ledger-v1",
       });
@@ -779,8 +779,8 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
     });
 
     it("regenerates targeted stages cleanly into immutable Version 2 without mutating Version 1 or re-running unrelated upstream stages", async () => {
-      const reviewer = createReviewerActor();
-      const { job } = createFactoryJob(reviewer, {
+      const reviewer = await createReviewerActor();
+      const { job } = await createFactoryJob(reviewer, {
         brief: createTopicBrief({ topic: "Rate Limiting at Scale" }),
       });
 
@@ -864,7 +864,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
       expect(stageMap.get("quality-review")?.attemptCount).toBe(2);
 
       // Verify Version 1 in DB was never mutated
-      const details = getFactoryJobDetails(job.id, reviewer);
+      const details = await getFactoryJobDetails(job.id, reviewer);
       expect(details.versions).toHaveLength(2);
       const persistedV1 = details.versions.find((v) => v.versionNumber === 1)!;
       expect(persistedV1.bundleHash).toBe(v1HashBefore);
@@ -872,13 +872,13 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
     });
 
     it("cancels jobs queued or mid-pipeline without corrupting prior valid versions, and preserves v1 on failed regeneration", async () => {
-      const reviewer = createReviewerActor();
+      const reviewer = await createReviewerActor();
 
       // A. Cancel queued job
-      const queued = createFactoryJob(reviewer, {
+      const queued = await createFactoryJob(reviewer, {
         brief: createTopicBrief({ topic: "Consistent Hashing Rings" }),
       });
-      const cancelledQueued = cancelFactoryJob(queued.job.id, reviewer);
+      const cancelledQueued = await cancelFactoryJob(queued.job.id, reviewer);
       expect(cancelledQueued.status).toBe("cancelled");
       expect(
         cancelledQueued.stages.every((s) => s.status === "skipped")
@@ -891,7 +891,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
       );
 
       // B. Cancel mid-pipeline during stage execution
-      const midJob = createFactoryJob(reviewer, {
+      const midJob = await createFactoryJob(reviewer, {
         brief: createTopicBrief({ topic: "Distributed Consensus & Raft" }),
       });
       const cancellingProvider: ContentModelProvider = {
@@ -899,7 +899,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
         label: "Cancelling Mid-Pipeline",
         defaultModel: "qwen2.5:14b",
         async generateJson() {
-          cancelFactoryJob(midJob.job.id, reviewer);
+          await cancelFactoryJob(midJob.job.id, reviewer);
           throw new ProviderError("Cancelled mid-call", 499, "ABORTED", false);
         },
       };
@@ -909,12 +909,12 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
         })
       ).rejects.toThrow();
 
-      const midDetails = getFactoryJobDetails(midJob.job.id, reviewer);
+      const midDetails = await getFactoryJobDetails(midJob.job.id, reviewer);
       expect(midDetails.job.status).toBe("cancelled");
       expect(midDetails.versions).toHaveLength(0);
 
       // C. Failed regeneration preserves prior Version 1 integrity & activeVersionId
-      const durableJob = createFactoryJob(reviewer, {
+      const durableJob = await createFactoryJob(reviewer, {
         brief: createTopicBrief({ topic: "Rate Limiting at Scale" }),
       });
       const v1 = await executeFactoryJob(durableJob.job.id, reviewer);
@@ -948,7 +948,7 @@ describe("Phase 8 AI Content Factory: Providers, Structured Output & Pipeline Or
         status: 429,
       });
 
-      const afterFailure = getFactoryJobDetails(durableJob.job.id, reviewer);
+      const afterFailure = await getFactoryJobDetails(durableJob.job.id, reviewer);
       expect(afterFailure.job.status).toBe("failed");
       expect(afterFailure.job.activeVersionId).toBe(v1.version.id);
       expect(afterFailure.job.errorMessage).not.toContain("AIzaSySecret1234567890abcdef");

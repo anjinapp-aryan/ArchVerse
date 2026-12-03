@@ -3,13 +3,18 @@ import {
   createHmac,
   randomBytes,
   randomUUID,
+  scrypt,
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { z } from "zod";
 import type { LearnerRole } from "@/engine/factory/factoryTypes";
-import { getDatabase, withTransaction } from "./db";
+import {
+  getDatabaseAdapter,
+  type DatabaseConnectionOptions,
+  type DatabaseQueryRunner,
+} from "@/server/database";
 
 export const SESSION_COOKIE_NAME = "archverse_session";
 export const ANON_COOKIE_NAME = "archverse_anon";
@@ -46,9 +51,7 @@ export interface CookieStoreLike {
   get(name: string): { readonly value: string } | undefined;
 }
 
-export interface AuthOptions {
-  readonly dbPath?: string;
-}
+export interface AuthOptions extends DatabaseConnectionOptions {}
 
 export interface RegisterAccountInput {
   readonly email: string;
@@ -162,41 +165,83 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+function scryptAsync(password: string, saltHex: string): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scrypt(password, saltHex, SCRYPT_KEY_LEN, (err, derivedKey) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(derivedKey);
+    });
+  });
+}
+
 export function hashPassword(password: string): string {
   const saltHex = randomBytes(16).toString("hex");
   const derived = scryptSync(password, saltHex, SCRYPT_KEY_LEN);
   return `scrypt$${saltHex}$${derived.toString("hex")}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function hashPasswordAsync(password: string): Promise<string> {
+  const saltHex = randomBytes(16).toString("hex");
+  const derived = await scryptAsync(password, saltHex);
+  return `scrypt$${saltHex}$${derived.toString("hex")}`;
+}
+
+function parseScryptHash(
+  storedHash: string
+): { readonly saltHex: string; readonly expectedBuffer: Buffer } | null {
   const parts = storedHash.split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") {
-    return false;
+    return null;
   }
 
   const saltHex = parts[1];
   const hashHex = parts[2];
   if (!saltHex || !hashHex) {
-    return false;
+    return null;
   }
 
   let expectedBuffer: Buffer;
   try {
     expectedBuffer = Buffer.from(hashHex, "hex");
   } catch {
-    return false;
+    return null;
   }
 
   if (expectedBuffer.length !== SCRYPT_KEY_LEN) {
-    return false;
+    return null;
   }
 
-  const derived = scryptSync(password, saltHex, SCRYPT_KEY_LEN);
-  if (derived.length !== expectedBuffer.length) {
+  return { saltHex, expectedBuffer };
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parsed = parseScryptHash(storedHash);
+  if (!parsed) {
     return false;
   }
+  const derived = scryptSync(password, parsed.saltHex, SCRYPT_KEY_LEN);
+  if (derived.length !== parsed.expectedBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(derived, parsed.expectedBuffer);
+}
 
-  return timingSafeEqual(derived, expectedBuffer);
+export async function verifyPasswordAsync(
+  password: string,
+  storedHash: string
+): Promise<boolean> {
+  const parsed = parseScryptHash(storedHash);
+  if (!parsed) {
+    return false;
+  }
+  const derived = await scryptAsync(password, parsed.saltHex);
+  if (derived.length !== parsed.expectedBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(derived, parsed.expectedBuffer);
 }
 
 export function signCookieValue(payload: string): string {
@@ -284,28 +329,27 @@ const DUMMY_PASSWORD_HASH = hashPassword(
   "archverse-constant-time-dummy-password"
 );
 
-export function pruneExpiredOrRevokedSessions(
-  db: ReturnType<typeof getDatabase>,
+export async function pruneExpiredOrRevokedSessions(
+  db: DatabaseQueryRunner,
   nowIso: string
-): number {
-  const result = db
-    .prepare(
-      `DELETE FROM sessions
-       WHERE expires_at <= ? OR revoked_at IS NOT NULL`
-    )
-    .run(nowIso);
-  return Number(result.changes ?? 0);
+): Promise<number> {
+  const result = await db.execute(
+    `DELETE FROM sessions
+     WHERE expires_at <= ? OR revoked_at IS NOT NULL`,
+    [nowIso]
+  );
+  return result.changes;
 }
 
 /**
  * Prunes abandoned anonymous guest learner rows (and cascaded child progress)
  * whose last recorded activity is older than `maxAgeDays` (default 90 days).
  */
-export function pruneStaleAnonymousLearners(
-  db: ReturnType<typeof getDatabase>,
+export async function pruneStaleAnonymousLearners(
+  db: DatabaseQueryRunner,
   nowIso: string,
   maxAgeDays = DEFAULT_ANONYMOUS_LEARNER_MAX_AGE_DAYS
-): number {
+): Promise<number> {
   const safeMaxAgeDays =
     Number.isFinite(maxAgeDays) && maxAgeDays > 0
       ? maxAgeDays
@@ -318,41 +362,39 @@ export function pruneStaleAnonymousLearners(
     nowMs - safeMaxAgeDays * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  const result = db
-    .prepare(
-      `DELETE FROM learners
-       WHERE kind = 'anonymous'
-         AND updated_at <= ?
-         AND NOT EXISTS (
-           SELECT 1 FROM enrollments e
-           WHERE e.learner_id = learners.id AND e.last_accessed_at > ?
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM lesson_progress lp
-           WHERE lp.learner_id = learners.id AND lp.updated_at > ?
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM assessment_attempts aa
-           WHERE aa.learner_id = learners.id AND aa.submitted_at > ?
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM resume_state rs
-           WHERE rs.learner_id = learners.id AND rs.updated_at > ?
-         )`
-    )
-    .run(cutoffIso, cutoffIso, cutoffIso, cutoffIso, cutoffIso);
+  const result = await db.execute(
+    `DELETE FROM learners
+     WHERE kind = 'anonymous'
+       AND updated_at <= ?
+       AND NOT EXISTS (
+         SELECT 1 FROM enrollments e
+         WHERE e.learner_id = learners.id AND e.last_accessed_at > ?
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM lesson_progress lp
+         WHERE lp.learner_id = learners.id AND lp.updated_at > ?
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM assessment_attempts aa
+         WHERE aa.learner_id = learners.id AND aa.submitted_at > ?
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM resume_state rs
+         WHERE rs.learner_id = learners.id AND rs.updated_at > ?
+       )`,
+    [cutoffIso, cutoffIso, cutoffIso, cutoffIso, cutoffIso]
+  );
 
-  return Number(result.changes ?? 0);
+  return result.changes;
 }
 
-function createSessionRecord(
+async function createSessionRecord(
+  db: DatabaseQueryRunner,
   learnerId: string,
-  nowIso: string,
-  options?: AuthOptions
-): { readonly sessionToken: string; readonly expiresAtIso: string } {
-  const db = getDatabase(options?.dbPath);
-  pruneExpiredOrRevokedSessions(db, nowIso);
-  pruneStaleAnonymousLearners(db, nowIso);
+  nowIso: string
+): Promise<{ readonly sessionToken: string; readonly expiresAtIso: string }> {
+  await pruneExpiredOrRevokedSessions(db, nowIso);
+  await pruneStaleAnonymousLearners(db, nowIso);
   const sessionToken = randomBytes(32).toString("base64url");
   const tokenHash = hashSessionToken(sessionToken);
   const sessionId = `sess_${randomUUID()}`;
@@ -360,22 +402,23 @@ function createSessionRecord(
     Date.parse(nowIso) + SESSION_TTL_SECONDS * 1000
   ).toISOString();
 
-  db.prepare(
+  await db.execute(
     `INSERT INTO sessions (id, learner_id, token_hash, expires_at, created_at, revoked_at)
-     VALUES (?, ?, ?, ?, ?, NULL)`
-  ).run(sessionId, learnerId, tokenHash, expiresAtIso, nowIso);
+     VALUES (?, ?, ?, ?, ?, NULL)`,
+    [sessionId, learnerId, tokenHash, expiresAtIso, nowIso]
+  );
 
   return { sessionToken, expiresAtIso };
 }
 
 /**
  * Registers a new account learner, optionally claiming an existing anonymous
- * learner's progress inside the same SQLite transaction.
+ * learner's progress inside the same database transaction.
  */
-export function registerAccount(
+export async function registerAccount(
   input: RegisterAccountInput,
   options?: AuthOptions & { readonly anonymousLearnerId?: string | null }
-): AuthSessionResult {
+): Promise<AuthSessionResult> {
   const parsed = RegisterInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new AuthError(
@@ -388,16 +431,17 @@ export function registerAccount(
   const email = normalizeEmail(parsed.data.email);
   const defaultDisplayName = email.split("@")[0]?.slice(0, 80) || "Architect";
   const displayName = parsed.data.displayName ?? defaultDisplayName;
-  const passwordHash = hashPassword(parsed.data.password);
+  const passwordHash = await hashPasswordAsync(parsed.data.password);
   const assignedRole = resolveBootstrapRoleForEmail(email);
   const nowIso = new Date().toISOString();
 
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
-    const existingEmail = db
-      .prepare("SELECT id FROM learners WHERE email = ?")
-      .get(email) as { id: string } | undefined;
+  return adapter.transaction(async (tx) => {
+    const existingEmail = await tx.queryOne<{ id: string }>(
+      "SELECT id FROM learners WHERE email = ?",
+      [email]
+    );
 
     if (existingEmail) {
       throw new AuthError(
@@ -409,13 +453,12 @@ export function registerAccount(
 
     let learnerId: string | undefined;
     if (options?.anonymousLearnerId) {
-      const anonRow = db
-        .prepare("SELECT id, kind FROM learners WHERE id = ?")
-        .get(options.anonymousLearnerId) as
-        | { id: string; kind: string }
-        | undefined;
+      const anonRow = await tx.queryOne<{ id: string; kind: string }>(
+        "SELECT id, kind FROM learners WHERE id = ?",
+        [options.anonymousLearnerId]
+      );
       if (anonRow && anonRow.kind === "anonymous") {
-        db.prepare(
+        await tx.execute(
           `UPDATE learners
            SET kind = 'account',
                email = ?,
@@ -423,14 +466,15 @@ export function registerAccount(
                display_name = ?,
                role = ?,
                updated_at = ?
-           WHERE id = ? AND kind = 'anonymous'`
-        ).run(
-          email,
-          passwordHash,
-          displayName,
-          assignedRole,
-          nowIso,
-          anonRow.id
+           WHERE id = ? AND kind = 'anonymous'`,
+          [
+            email,
+            passwordHash,
+            displayName,
+            assignedRole,
+            nowIso,
+            anonRow.id,
+          ]
         );
         learnerId = anonRow.id;
       }
@@ -438,36 +482,36 @@ export function registerAccount(
 
     if (!learnerId) {
       learnerId = `learner_${randomUUID()}`;
-      db.prepare(
+      await tx.execute(
         `INSERT INTO learners (id, kind, email, password_hash, display_name, role, created_at, updated_at)
-         VALUES (?, 'account', ?, ?, ?, ?, ?, ?)`
-      ).run(
-        learnerId,
-        email,
-        passwordHash,
-        displayName,
-        assignedRole,
-        nowIso,
-        nowIso
+         VALUES (?, 'account', ?, ?, ?, ?, ?, ?)`,
+        [
+          learnerId,
+          email,
+          passwordHash,
+          displayName,
+          assignedRole,
+          nowIso,
+          nowIso,
+        ]
       );
     }
 
-    const row = db
-      .prepare(
-        `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
-         FROM learners
-         WHERE id = ?`
-      )
-      .get(learnerId) as LearnerRow | undefined;
+    const row = await tx.queryOne<LearnerRow>(
+      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+       FROM learners
+       WHERE id = ?`,
+      [learnerId]
+    );
 
     if (!row) {
       throw new AuthError("Failed to create learner account.", 500, "INTERNAL");
     }
 
-    const { sessionToken, expiresAtIso } = createSessionRecord(
+    const { sessionToken, expiresAtIso } = await createSessionRecord(
+      tx,
       row.id,
-      nowIso,
-      options
+      nowIso
     );
 
     return {
@@ -479,13 +523,13 @@ export function registerAccount(
 }
 
 /**
- * Authenticates an account learner using scrypt + timingSafeEqual and creates
- * a server-backed session row.
+ * Authenticates an account learner using async scrypt + timingSafeEqual and
+ * creates a server-backed session row.
  */
-export function loginWithPassword(
+export async function loginWithPassword(
   input: LoginWithPasswordInput,
   options?: AuthOptions
-): AuthSessionResult {
+): Promise<AuthSessionResult> {
   const parsed = LoginInputSchema.safeParse(input);
   if (!parsed.success) {
     throw new AuthError(
@@ -496,19 +540,18 @@ export function loginWithPassword(
   }
 
   const email = normalizeEmail(parsed.data.email);
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  const row = db
-    .prepare(
-      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
-       FROM learners
-       WHERE email = ? AND kind = 'account'`
-    )
-    .get(email) as LearnerRow | undefined;
+  const row = await adapter.queryOne<LearnerRow>(
+    `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+     FROM learners
+     WHERE email = ? AND kind = 'account'`,
+    [email]
+  );
 
   if (!row || !row.password_hash) {
     // Perform dummy scrypt verification to match timing of a real password check.
-    verifyPassword(parsed.data.password, DUMMY_PASSWORD_HASH);
+    await verifyPasswordAsync(parsed.data.password, DUMMY_PASSWORD_HASH);
     throw new AuthError(
       "Invalid email or password.",
       401,
@@ -516,7 +559,11 @@ export function loginWithPassword(
     );
   }
 
-  if (!verifyPassword(parsed.data.password, row.password_hash)) {
+  const passwordValid = await verifyPasswordAsync(
+    parsed.data.password,
+    row.password_hash
+  );
+  if (!passwordValid) {
     throw new AuthError(
       "Invalid email or password.",
       401,
@@ -525,10 +572,8 @@ export function loginWithPassword(
   }
 
   const nowIso = new Date().toISOString();
-  const { sessionToken, expiresAtIso } = createSessionRecord(
-    row.id,
-    nowIso,
-    options
+  const { sessionToken, expiresAtIso } = await adapter.transaction((tx) =>
+    createSessionRecord(tx, row.id, nowIso)
   );
 
   return {
@@ -539,12 +584,12 @@ export function loginWithPassword(
 }
 
 /**
- * Revokes the current SQLite-backed session token (if valid and active).
+ * Revokes the current database-backed session token (if valid and active).
  */
-export function logoutSession(
+export async function logoutSession(
   cookieStoreOrToken: CookieStoreLike | string,
   options?: AuthOptions
-): boolean {
+): Promise<boolean> {
   let rawToken: string | null = null;
   if (typeof cookieStoreOrToken === "string") {
     rawToken = cookieStoreOrToken;
@@ -560,30 +605,29 @@ export function logoutSession(
   }
 
   const tokenHash = hashSessionToken(rawToken);
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
   const nowIso = new Date().toISOString();
-  const result = db
-    .prepare(
-      `UPDATE sessions
-       SET revoked_at = ?
-       WHERE token_hash = ? AND revoked_at IS NULL`
-    )
-    .run(nowIso, tokenHash);
+  const result = await adapter.execute(
+    `UPDATE sessions
+     SET revoked_at = ?
+     WHERE token_hash = ? AND revoked_at IS NULL`,
+    [nowIso, tokenHash]
+  );
 
-  pruneExpiredOrRevokedSessions(db, nowIso);
-  pruneStaleAnonymousLearners(db, nowIso);
+  await pruneExpiredOrRevokedSessions(adapter, nowIso);
+  await pruneStaleAnonymousLearners(adapter, nowIso);
 
-  return Number(result.changes) > 0;
+  return result.changes > 0;
 }
 
 /**
  * Updates the display name for an authenticated account learner.
  */
-export function updateLearnerDisplayName(
+export async function updateLearnerDisplayName(
   learnerId: string,
   displayName: string,
   options?: AuthOptions
-): LearnerProfileDTO {
+): Promise<LearnerProfileDTO> {
   const parsed = UpdateDisplayNameInputSchema.safeParse({ displayName });
   if (!parsed.success) {
     throw new AuthError(
@@ -593,18 +637,17 @@ export function updateLearnerDisplayName(
     );
   }
 
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
   const nowIso = new Date().toISOString();
 
-  const result = db
-    .prepare(
-      `UPDATE learners
-       SET display_name = ?, updated_at = ?
-       WHERE id = ? AND kind = 'account'`
-    )
-    .run(parsed.data.displayName, nowIso, learnerId);
+  const result = await adapter.execute(
+    `UPDATE learners
+     SET display_name = ?, updated_at = ?
+     WHERE id = ? AND kind = 'account'`,
+    [parsed.data.displayName, nowIso, learnerId]
+  );
 
-  if (Number(result.changes) === 0) {
+  if (result.changes === 0) {
     throw new AuthError(
       "Authenticated account learner not found.",
       404,
@@ -612,13 +655,12 @@ export function updateLearnerDisplayName(
     );
   }
 
-  const row = db
-    .prepare(
-      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
-       FROM learners
-       WHERE id = ?`
-    )
-    .get(learnerId) as LearnerRow | undefined;
+  const row = await adapter.queryOne<LearnerRow>(
+    `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+     FROM learners
+     WHERE id = ?`,
+    [learnerId]
+  );
 
   if (!row) {
     throw new AuthError("Learner not found.", 404, "LEARNER_NOT_FOUND");
@@ -630,28 +672,27 @@ export function updateLearnerDisplayName(
 /**
  * Server-only helper to update an account learner's RBAC role.
  */
-export function updateLearnerRole(
+export async function updateLearnerRole(
   learnerId: string,
   role: LearnerRole,
   options?: AuthOptions
-): LearnerProfileDTO {
+): Promise<LearnerProfileDTO> {
   const parsedRole = LearnerRoleSchema.safeParse(role);
   if (!parsedRole.success) {
     throw new AuthError("Invalid learner role.", 400, "INVALID_ROLE");
   }
 
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
   const nowIso = new Date().toISOString();
 
-  const result = db
-    .prepare(
-      `UPDATE learners
-       SET role = ?, updated_at = ?
-       WHERE id = ? AND kind = 'account'`
-    )
-    .run(parsedRole.data, nowIso, learnerId);
+  const result = await adapter.execute(
+    `UPDATE learners
+     SET role = ?, updated_at = ?
+     WHERE id = ? AND kind = 'account'`,
+    [parsedRole.data, nowIso, learnerId]
+  );
 
-  if (Number(result.changes) === 0) {
+  if (result.changes === 0) {
     throw new AuthError(
       "Authenticated account learner not found.",
       404,
@@ -659,13 +700,12 @@ export function updateLearnerRole(
     );
   }
 
-  const row = db
-    .prepare(
-      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
-       FROM learners
-       WHERE id = ?`
-    )
-    .get(learnerId) as LearnerRow | undefined;
+  const row = await adapter.queryOne<LearnerRow>(
+    `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+     FROM learners
+     WHERE id = ?`,
+    [learnerId]
+  );
 
   if (!row) {
     throw new AuthError("Learner not found.", 404, "LEARNER_NOT_FOUND");
@@ -675,15 +715,14 @@ export function updateLearnerRole(
 }
 
 /**
- * Resolves the active learner from `archverse_session` (backed by SQLite
- * `sessions`) or `archverse_anon` (referencing an `anonymous` learner row).
- * Returns `null` if no valid session or anonymous learner cookie exists.
+ * Resolves the active learner from `archverse_session` (backed by DB `sessions`)
+ * or `archverse_anon` (referencing an `anonymous` learner row).
  */
-export function resolveCurrentLearner(
+export async function resolveCurrentLearner(
   cookieStore: CookieStoreLike,
   options?: AuthOptions
-): LearnerProfileDTO | null {
-  const db = getDatabase(options?.dbPath);
+): Promise<LearnerProfileDTO | null> {
+  const adapter = getDatabaseAdapter(options);
 
   const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (sessionCookie) {
@@ -691,16 +730,15 @@ export function resolveCurrentLearner(
     if (rawToken) {
       const tokenHash = hashSessionToken(rawToken);
       const nowIso = new Date().toISOString();
-      const row = db
-        .prepare(
-          `SELECT l.id, l.kind, l.email, l.password_hash, l.display_name, COALESCE(l.role, 'learner') as role
-           FROM sessions s
-           JOIN learners l ON l.id = s.learner_id
-           WHERE s.token_hash = ?
-             AND s.revoked_at IS NULL
-             AND s.expires_at > ?`
-        )
-        .get(tokenHash, nowIso) as LearnerRow | undefined;
+      const row = await adapter.queryOne<LearnerRow>(
+        `SELECT l.id, l.kind, l.email, l.password_hash, l.display_name, COALESCE(l.role, 'learner') as role
+         FROM sessions s
+         JOIN learners l ON l.id = s.learner_id
+         WHERE s.token_hash = ?
+           AND s.revoked_at IS NULL
+           AND s.expires_at > ?`,
+        [tokenHash, nowIso]
+      );
 
       if (row) {
         return toLearnerProfileDTO(row);
@@ -712,13 +750,12 @@ export function resolveCurrentLearner(
   if (anonCookie) {
     const anonLearnerId = verifySignedCookieValue(anonCookie);
     if (anonLearnerId) {
-      const row = db
-        .prepare(
-          `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
-           FROM learners
-           WHERE id = ? AND kind = 'anonymous'`
-        )
-        .get(anonLearnerId) as LearnerRow | undefined;
+      const row = await adapter.queryOne<LearnerRow>(
+        `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+         FROM learners
+         WHERE id = ? AND kind = 'anonymous'`,
+        [anonLearnerId]
+      );
 
       if (row) {
         return toLearnerProfileDTO(row);
@@ -733,11 +770,11 @@ export function resolveCurrentLearner(
  * Requires an authenticated registered account (rejects missing sessions and
  * anonymous guest sessions with HTTP 401).
  */
-export function requireAuthenticatedAccount(
+export async function requireAuthenticatedAccount(
   cookieStore: CookieStoreLike,
   options?: AuthOptions
-): LearnerProfileDTO {
-  const learner = resolveCurrentLearner(cookieStore, options);
+): Promise<LearnerProfileDTO> {
+  const learner = await resolveCurrentLearner(cookieStore, options);
   if (!learner || learner.kind !== "account") {
     throw new AuthError(
       "Authentication with a registered account is required.",
@@ -750,14 +787,13 @@ export function requireAuthenticatedAccount(
 
 /**
  * Requires an authenticated account whose role is included in `allowedRoles`.
- * Rejects unauthenticated/anonymous callers with 401 and insufficient roles with 403.
  */
-export function requireStudioRole(
+export async function requireStudioRole(
   cookieStore: CookieStoreLike,
   allowedRoles: readonly LearnerRole[],
   options?: AuthOptions
-): LearnerProfileDTO {
-  const learner = requireAuthenticatedAccount(cookieStore, options);
+): Promise<LearnerProfileDTO> {
+  const learner = await requireAuthenticatedAccount(cookieStore, options);
   if (!allowedRoles.includes(learner.role)) {
     throw new AuthError(
       "Insufficient permissions for this studio action.",
@@ -772,33 +808,35 @@ export function requireStudioRole(
  * Resolves the active learner for a write operation, or creates a fresh
  * persisted `"anonymous"` learner row if none exists.
  */
-export function getOrCreateLearnerForWrite(
+export async function getOrCreateLearnerForWrite(
   cookieStore: CookieStoreLike,
   options?: AuthOptions
-): { readonly learner: LearnerProfileDTO; readonly isNewAnonymous: boolean } {
-  const existing = resolveCurrentLearner(cookieStore, options);
-  const db = getDatabase(options?.dbPath);
+): Promise<{ readonly learner: LearnerProfileDTO; readonly isNewAnonymous: boolean }> {
+  const existing = await resolveCurrentLearner(cookieStore, options);
+  const adapter = getDatabaseAdapter(options);
   const nowIso = new Date().toISOString();
 
   if (existing) {
     if (existing.kind === "anonymous") {
-      db.prepare(
+      await adapter.execute(
         `UPDATE learners
          SET updated_at = ?
-         WHERE id = ? AND kind = 'anonymous'`
-      ).run(nowIso, existing.id);
+         WHERE id = ? AND kind = 'anonymous'`,
+        [nowIso, existing.id]
+      );
     }
     return { learner: existing, isNewAnonymous: false };
   }
 
-  pruneStaleAnonymousLearners(db, nowIso);
+  await pruneStaleAnonymousLearners(adapter, nowIso);
   const anonId = `anon_${randomUUID()}`;
   const displayName = "Guest Architect";
 
-  db.prepare(
+  await adapter.execute(
     `INSERT INTO learners (id, kind, email, password_hash, display_name, role, created_at, updated_at)
-     VALUES (?, 'anonymous', NULL, NULL, ?, 'learner', ?, ?)`
-  ).run(anonId, displayName, nowIso, nowIso);
+     VALUES (?, 'anonymous', NULL, NULL, ?, 'learner', ?, ?)`,
+    [anonId, displayName, nowIso, nowIso]
+  );
 
   return {
     learner: {

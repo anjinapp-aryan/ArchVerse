@@ -9,12 +9,18 @@ import type {
   PersistedLearnerProgressState,
   ResumeTarget,
 } from "@/engine/learning";
-import { getDatabase } from "./db";
+import {
+  getDatabaseAdapter,
+  parseJsonValue,
+  toIsoTimestamp,
+  toNullableIsoTimestamp,
+  type DatabaseConnectionOptions,
+} from "@/server/database";
 
 interface EnrollmentRow {
   readonly path_id: string;
-  readonly enrolled_at: string;
-  readonly last_accessed_at: string;
+  readonly enrolled_at: unknown;
+  readonly last_accessed_at: unknown;
 }
 
 interface LessonProgressRow {
@@ -23,29 +29,29 @@ interface LessonProgressRow {
   readonly course_id: string;
   readonly module_id: string;
   readonly status: "not-started" | "in-progress" | "completed";
-  readonly visited_chapter_ids_json: string;
-  readonly completed_chapter_ids_json: string;
-  readonly visited_step_ids_json: string;
-  readonly completed_activity_ids_json: string;
-  readonly visited_lld_blueprint_ids_json: string;
+  readonly visited_chapter_ids_json: unknown;
+  readonly completed_chapter_ids_json: unknown;
+  readonly visited_step_ids_json: unknown;
+  readonly completed_activity_ids_json: unknown;
+  readonly visited_lld_blueprint_ids_json: unknown;
   readonly last_chapter_id: string | null;
   readonly last_time_ms: number | null;
-  readonly started_at: string | null;
-  readonly completed_at: string | null;
-  readonly updated_at: string;
+  readonly started_at: unknown;
+  readonly completed_at: unknown;
+  readonly updated_at: unknown;
 }
 
 interface AssessmentAttemptRow {
   readonly attempt_id: string;
   readonly assessment_id: string;
   readonly submission_key: string | null;
-  readonly submitted_at: string;
-  readonly answers_json: string;
+  readonly submitted_at: unknown;
+  readonly answers_json: unknown;
   readonly score: number;
   readonly max_score: number;
   readonly score_pct: number;
   readonly passed: number;
-  readonly question_results_json: string;
+  readonly question_results_json: unknown;
 }
 
 interface ResumeStateRow {
@@ -57,7 +63,16 @@ interface ResumeStateRow {
   readonly time_ms: number | null;
   readonly phase5_lesson_id: string | null;
   readonly lld_blueprint_id: string | null;
-  readonly updated_at: string;
+  readonly updated_at: unknown;
+}
+
+function toDbOptions(
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): DatabaseConnectionOptions | undefined {
+  if (typeof dbPathOrOptions === "string") {
+    return { dbPath: dbPathOrOptions };
+  }
+  return dbPathOrOptions;
 }
 
 function maxIso(a: string | undefined, b: string): string {
@@ -65,10 +80,10 @@ function maxIso(a: string | undefined, b: string): string {
   return a >= b ? a : b;
 }
 
-function parseJsonStringArray(raw: string): string[] {
-  const parsed: unknown = JSON.parse(raw);
+function parseJsonStringArray(raw: unknown): string[] {
+  const parsed = parseJsonValue<unknown>(raw, "string_array");
   if (!Array.isArray(parsed)) {
-    throw new Error("Expected JSON array column in SQLite learning table");
+    throw new Error("Expected JSON array column in learning table");
   }
   return parsed.map((item) => String(item));
 }
@@ -82,64 +97,73 @@ function rowToAssessmentAttempt(
     ...(row.submission_key !== null
       ? { submissionKey: row.submission_key }
       : {}),
-    submittedAtIso: row.submitted_at,
-    answers: JSON.parse(row.answers_json) as Record<string, string[]>,
-    score: row.score,
-    maxScore: row.max_score,
-    scorePct: row.score_pct,
-    passed: row.passed === 1,
-    questionResults: JSON.parse(row.question_results_json) as unknown[],
+    submittedAtIso: toIsoTimestamp(row.submitted_at),
+    answers: parseJsonValue<Record<string, string[]>>(
+      row.answers_json,
+      "answers_json"
+    ),
+    score: Number(row.score),
+    maxScore: Number(row.max_score),
+    scorePct: Number(row.score_pct),
+    passed: Number(row.passed) === 1,
+    questionResults: parseJsonValue<unknown[]>(
+      row.question_results_json,
+      "question_results_json"
+    ),
   });
 }
 
 /**
- * Hydrates a learner's complete persisted progress state from SQLite tables
- * and validates it against `PersistedLearnerProgressStateSchema`.
+ * Hydrates a learner's complete persisted progress state from SQLite or
+ * PostgreSQL and validates it against `PersistedLearnerProgressStateSchema`.
  */
-export function getPersistedProgressState(
+export async function getPersistedProgressState(
   learnerId: string,
-  dbPath?: string
-): PersistedLearnerProgressState {
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<PersistedLearnerProgressState> {
   if (!learnerId || learnerId.trim().length === 0) {
     throw new Error("learnerId must be a non-empty string");
   }
 
-  const db = getDatabase(dbPath);
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
   let latestUpdatedAt: string | undefined;
 
-  const enrollmentRows = db
-    .prepare(
-      `SELECT path_id, enrolled_at, last_accessed_at
-       FROM enrollments
-       WHERE learner_id = ?
-       ORDER BY enrolled_at ASC`
-    )
-    .all(learnerId) as unknown as EnrollmentRow[];
+  const enrollmentRows = await adapter.queryAll<EnrollmentRow>(
+    `SELECT path_id, enrolled_at, last_accessed_at
+     FROM enrollments
+     WHERE learner_id = ?
+     ORDER BY enrolled_at ASC`,
+    [learnerId]
+  );
 
   const enrollments: Record<string, PathEnrollmentRecord> = {};
   for (const row of enrollmentRows) {
+    const enrolledAtIso = toIsoTimestamp(row.enrolled_at);
+    const lastAccessedAtIso = toIsoTimestamp(row.last_accessed_at);
     enrollments[row.path_id] = {
       pathId: row.path_id,
-      enrolledAtIso: row.enrolled_at,
-      lastAccessedAtIso: row.last_accessed_at,
+      enrolledAtIso,
+      lastAccessedAtIso,
     };
-    latestUpdatedAt = maxIso(latestUpdatedAt, row.last_accessed_at);
+    latestUpdatedAt = maxIso(latestUpdatedAt, lastAccessedAtIso);
   }
 
-  const progressRows = db
-    .prepare(
-      `SELECT lesson_id, path_id, course_id, module_id, status,
-              visited_chapter_ids_json, completed_chapter_ids_json,
-              visited_step_ids_json, completed_activity_ids_json,
-              visited_lld_blueprint_ids_json,
-              last_chapter_id, last_time_ms, started_at, completed_at, updated_at
-       FROM lesson_progress
-       WHERE learner_id = ?`
-    )
-    .all(learnerId) as unknown as LessonProgressRow[];
+  const progressRows = await adapter.queryAll<LessonProgressRow>(
+    `SELECT lesson_id, path_id, course_id, module_id, status,
+            visited_chapter_ids_json, completed_chapter_ids_json,
+            visited_step_ids_json, completed_activity_ids_json,
+            visited_lld_blueprint_ids_json,
+            last_chapter_id, last_time_ms, started_at, completed_at, updated_at
+     FROM lesson_progress
+     WHERE learner_id = ?`,
+    [learnerId]
+  );
 
   const lessonProgress: Record<string, LessonProgressRecord> = {};
   for (const row of progressRows) {
+    const startedAtIso = toNullableIsoTimestamp(row.started_at);
+    const completedAtIso = toNullableIsoTimestamp(row.completed_at);
+    const updatedAtIso = toIsoTimestamp(row.updated_at);
     lessonProgress[row.lesson_id] = {
       lessonId: row.lesson_id,
       pathId: row.path_id,
@@ -158,42 +182,46 @@ export function getPersistedProgressState(
       ...(row.last_chapter_id !== null
         ? { lastChapterId: row.last_chapter_id }
         : {}),
-      ...(row.last_time_ms !== null ? { lastTimeMs: row.last_time_ms } : {}),
-      ...(row.started_at !== null ? { startedAtIso: row.started_at } : {}),
-      ...(row.completed_at !== null
-        ? { completedAtIso: row.completed_at }
+      ...(row.last_time_ms !== null
+        ? { lastTimeMs: Number(row.last_time_ms) }
         : {}),
-      updatedAtIso: row.updated_at,
+      ...(startedAtIso !== undefined ? { startedAtIso } : {}),
+      ...(completedAtIso !== undefined ? { completedAtIso } : {}),
+      updatedAtIso,
     };
-    latestUpdatedAt = maxIso(latestUpdatedAt, row.updated_at);
+    latestUpdatedAt = maxIso(latestUpdatedAt, updatedAtIso);
   }
 
-  const attemptRows = db
-    .prepare(
-      `SELECT attempt_id, assessment_id, submission_key, submitted_at,
-              answers_json, score, max_score, score_pct, passed, question_results_json
-       FROM assessment_attempts
-       WHERE learner_id = ?
-       ORDER BY submitted_at ASC, rowid ASC`
-    )
-    .all(learnerId) as unknown as AssessmentAttemptRow[];
+  const attemptOrderBy =
+    adapter.dialect === "postgres"
+      ? "submitted_at ASC, seq_num ASC"
+      : "submitted_at ASC, rowid ASC";
+  const attemptRows = await adapter.queryAll<AssessmentAttemptRow>(
+    `SELECT attempt_id, assessment_id, submission_key, submitted_at,
+            answers_json, score, max_score, score_pct, passed, question_results_json
+     FROM assessment_attempts
+     WHERE learner_id = ?
+     ORDER BY ${attemptOrderBy}`,
+    [learnerId]
+  );
 
   const attempts = attemptRows.map((row) => {
-    latestUpdatedAt = maxIso(latestUpdatedAt, row.submitted_at);
-    return rowToAssessmentAttempt(row);
+    const attempt = rowToAssessmentAttempt(row);
+    latestUpdatedAt = maxIso(latestUpdatedAt, attempt.submittedAtIso);
+    return attempt;
   });
 
-  const resumeRow = db
-    .prepare(
-      `SELECT path_id, course_id, module_id, lesson_id,
-              chapter_id, time_ms, phase5_lesson_id, lld_blueprint_id, updated_at
-       FROM resume_state
-       WHERE learner_id = ?`
-    )
-    .get(learnerId) as ResumeStateRow | undefined;
+  const resumeRow = await adapter.queryOne<ResumeStateRow>(
+    `SELECT path_id, course_id, module_id, lesson_id,
+            chapter_id, time_ms, phase5_lesson_id, lld_blueprint_id, updated_at
+     FROM resume_state
+     WHERE learner_id = ?`,
+    [learnerId]
+  );
 
   let lastResumeTarget: ResumeTarget | undefined;
   if (resumeRow) {
+    const resumeUpdatedAtIso = toIsoTimestamp(resumeRow.updated_at);
     lastResumeTarget = {
       pathId: resumeRow.path_id,
       courseId: resumeRow.course_id,
@@ -202,16 +230,18 @@ export function getPersistedProgressState(
       ...(resumeRow.chapter_id !== null
         ? { chapterId: resumeRow.chapter_id }
         : {}),
-      ...(resumeRow.time_ms !== null ? { timeMs: resumeRow.time_ms } : {}),
+      ...(resumeRow.time_ms !== null
+        ? { timeMs: Number(resumeRow.time_ms) }
+        : {}),
       ...(resumeRow.phase5_lesson_id !== null
         ? { phase5LessonId: resumeRow.phase5_lesson_id }
         : {}),
       ...(resumeRow.lld_blueprint_id !== null
         ? { lldBlueprintId: resumeRow.lld_blueprint_id }
         : {}),
-      updatedAtIso: resumeRow.updated_at,
+      updatedAtIso: resumeUpdatedAtIso,
     };
-    latestUpdatedAt = maxIso(latestUpdatedAt, resumeRow.updated_at);
+    latestUpdatedAt = maxIso(latestUpdatedAt, resumeUpdatedAtIso);
   }
 
   return PersistedLearnerProgressStateSchema.parse({
@@ -225,13 +255,13 @@ export function getPersistedProgressState(
   });
 }
 
-export function upsertEnrollment(
+export async function upsertEnrollment(
   learnerId: string,
   enrollment: PathEnrollmentRecord,
-  dbPath?: string
-): void {
-  const db = getDatabase(dbPath);
-  db.prepare(
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<void> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  await adapter.execute(
     `INSERT INTO enrollments (learner_id, path_id, enrolled_at, last_accessed_at)
      VALUES (?, ?, ?, ?)
      ON CONFLICT (learner_id, path_id) DO UPDATE SET
@@ -244,22 +274,23 @@ export function upsertEnrollment(
          WHEN excluded.last_accessed_at > enrollments.last_accessed_at
          THEN excluded.last_accessed_at
          ELSE enrollments.last_accessed_at
-       END`
-  ).run(
-    learnerId,
-    enrollment.pathId,
-    enrollment.enrolledAtIso,
-    enrollment.lastAccessedAtIso
+       END`,
+    [
+      learnerId,
+      enrollment.pathId,
+      enrollment.enrolledAtIso,
+      enrollment.lastAccessedAtIso,
+    ]
   );
 }
 
-export function upsertLessonProgress(
+export async function upsertLessonProgress(
   learnerId: string,
   record: LessonProgressRecord,
-  dbPath?: string
-): void {
-  const db = getDatabase(dbPath);
-  db.prepare(
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<void> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  await adapter.execute(
     `INSERT INTO lesson_progress (
        learner_id, lesson_id, path_id, course_id, module_id, status,
        visited_chapter_ids_json, completed_chapter_ids_json,
@@ -281,34 +312,35 @@ export function upsertLessonProgress(
        last_time_ms = excluded.last_time_ms,
        started_at = excluded.started_at,
        completed_at = excluded.completed_at,
-       updated_at = excluded.updated_at`
-  ).run(
-    learnerId,
-    record.lessonId,
-    record.pathId,
-    record.courseId,
-    record.moduleId,
-    record.status,
-    JSON.stringify(record.visitedChapterIds),
-    JSON.stringify(record.completedChapterIds),
-    JSON.stringify(record.visitedStepIds),
-    JSON.stringify(record.completedActivityIds),
-    JSON.stringify(record.visitedLldBlueprintIds),
-    record.lastChapterId ?? null,
-    record.lastTimeMs ?? null,
-    record.startedAtIso ?? null,
-    record.completedAtIso ?? null,
-    record.updatedAtIso
+       updated_at = excluded.updated_at`,
+    [
+      learnerId,
+      record.lessonId,
+      record.pathId,
+      record.courseId,
+      record.moduleId,
+      record.status,
+      JSON.stringify(record.visitedChapterIds),
+      JSON.stringify(record.completedChapterIds),
+      JSON.stringify(record.visitedStepIds),
+      JSON.stringify(record.completedActivityIds),
+      JSON.stringify(record.visitedLldBlueprintIds),
+      record.lastChapterId ?? null,
+      record.lastTimeMs ?? null,
+      record.startedAtIso ?? null,
+      record.completedAtIso ?? null,
+      record.updatedAtIso,
+    ]
   );
 }
 
-export function upsertResumeState(
+export async function upsertResumeState(
   learnerId: string,
   target: ResumeTarget,
-  dbPath?: string
-): void {
-  const db = getDatabase(dbPath);
-  db.prepare(
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<void> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  await adapter.execute(
     `INSERT INTO resume_state (
        learner_id, path_id, course_id, module_id, lesson_id,
        chapter_id, time_ms, phase5_lesson_id, lld_blueprint_id, updated_at
@@ -322,80 +354,84 @@ export function upsertResumeState(
        time_ms = excluded.time_ms,
        phase5_lesson_id = excluded.phase5_lesson_id,
        lld_blueprint_id = excluded.lld_blueprint_id,
-       updated_at = excluded.updated_at`
-  ).run(
-    learnerId,
-    target.pathId,
-    target.courseId,
-    target.moduleId,
-    target.lessonId,
-    target.chapterId ?? null,
-    target.timeMs ?? null,
-    target.phase5LessonId ?? null,
-    target.lldBlueprintId ?? null,
-    target.updatedAtIso
+       updated_at = excluded.updated_at`,
+    [
+      learnerId,
+      target.pathId,
+      target.courseId,
+      target.moduleId,
+      target.lessonId,
+      target.chapterId ?? null,
+      target.timeMs ?? null,
+      target.phase5LessonId ?? null,
+      target.lldBlueprintId ?? null,
+      target.updatedAtIso,
+    ]
   );
 }
 
-export function findAttemptBySubmissionKey(
+export async function findAttemptBySubmissionKey(
   learnerId: string,
   submissionKey: string,
-  dbPath?: string
-): AssessmentAttemptRecord | null {
-  const db = getDatabase(dbPath);
-  const row = db
-    .prepare(
-      `SELECT attempt_id, assessment_id, submission_key, submitted_at,
-              answers_json, score, max_score, score_pct, passed, question_results_json
-       FROM assessment_attempts
-       WHERE learner_id = ? AND submission_key = ?`
-    )
-    .get(learnerId, submissionKey) as AssessmentAttemptRow | undefined;
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<AssessmentAttemptRecord | null> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  const row = await adapter.queryOne<AssessmentAttemptRow>(
+    `SELECT attempt_id, assessment_id, submission_key, submitted_at,
+            answers_json, score, max_score, score_pct, passed, question_results_json
+     FROM assessment_attempts
+     WHERE learner_id = ? AND submission_key = ?`,
+    [learnerId, submissionKey]
+  );
 
   return row ? rowToAssessmentAttempt(row) : null;
 }
 
-export function listAssessmentAttemptsForAssessment(
+export async function listAssessmentAttemptsForAssessment(
   learnerId: string,
   assessmentId: string,
-  dbPath?: string
-): AssessmentAttemptRecord[] {
-  const db = getDatabase(dbPath);
-  const rows = db
-    .prepare(
-      `SELECT attempt_id, assessment_id, submission_key, submitted_at,
-              answers_json, score, max_score, score_pct, passed, question_results_json
-       FROM assessment_attempts
-       WHERE learner_id = ? AND assessment_id = ?
-       ORDER BY submitted_at DESC, rowid DESC`
-    )
-    .all(learnerId, assessmentId) as unknown as AssessmentAttemptRow[];
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<AssessmentAttemptRecord[]> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  const orderBy =
+    adapter.dialect === "postgres"
+      ? "submitted_at DESC, seq_num DESC"
+      : "submitted_at DESC, rowid DESC";
+  const rows = await adapter.queryAll<AssessmentAttemptRow>(
+    `SELECT attempt_id, assessment_id, submission_key, submitted_at,
+            answers_json, score, max_score, score_pct, passed, question_results_json
+     FROM assessment_attempts
+     WHERE learner_id = ? AND assessment_id = ?
+     ORDER BY ${orderBy}`,
+    [learnerId, assessmentId]
+  );
 
   return rows.map(rowToAssessmentAttempt);
 }
 
-export function insertAssessmentAttempt(
+export async function insertAssessmentAttempt(
   learnerId: string,
   attempt: AssessmentAttemptRecord,
-  dbPath?: string
-): void {
-  const db = getDatabase(dbPath);
-  db.prepare(
+  dbPathOrOptions?: string | DatabaseConnectionOptions
+): Promise<void> {
+  const adapter = getDatabaseAdapter(toDbOptions(dbPathOrOptions));
+  await adapter.execute(
     `INSERT INTO assessment_attempts (
        attempt_id, learner_id, assessment_id, submission_key, submitted_at,
        answers_json, score, max_score, score_pct, passed, question_results_json
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    attempt.attemptId,
-    learnerId,
-    attempt.assessmentId,
-    attempt.submissionKey ?? null,
-    attempt.submittedAtIso,
-    JSON.stringify(attempt.answers),
-    attempt.score,
-    attempt.maxScore,
-    attempt.scorePct,
-    attempt.passed ? 1 : 0,
-    JSON.stringify(attempt.questionResults)
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      attempt.attemptId,
+      learnerId,
+      attempt.assessmentId,
+      attempt.submissionKey ?? null,
+      attempt.submittedAtIso,
+      JSON.stringify(attempt.answers),
+      attempt.score,
+      attempt.maxScore,
+      attempt.scorePct,
+      attempt.passed ? 1 : 0,
+      JSON.stringify(attempt.questionResults),
+    ]
   );
 }

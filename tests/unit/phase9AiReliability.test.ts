@@ -199,7 +199,7 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
 
   const tempDirs: string[] = [];
 
-  beforeEach(() => {
+  beforeEach(async () => {
     for (const key of trackedEnvKeys) {
       originalEnv[key] = process.env[key];
       delete process.env[key];
@@ -214,7 +214,7 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
     process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS =
       "author1@archverse.local,author2@archverse.local,reviewer@archverse.local";
 
-    resetDatabaseForTests(process.env.ARCHVERSE_DB_PATH);
+    await resetDatabaseForTests(process.env.ARCHVERSE_DB_PATH);
     resetOperationalMetrics();
     resetOrphanRecoveryForTests();
     activeCookieJar.clear();
@@ -238,15 +238,16 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
     }
   });
 
-  function createStudioActor(
+  async function createStudioActor(
     email: string,
     displayName = "Studio User"
-  ): LearnerProfileDTO {
-    return registerAccount({
+  ): Promise<LearnerProfileDTO> {
+    const reg = await registerAccount({
       email,
       password: "StudioPassword123!",
       displayName,
-    }).learner;
+    });
+    return reg.learner;
   }
 
   async function registerRouteClient(
@@ -368,23 +369,23 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
     it("enforces ARCHVERSE_MAX_CONCURRENT_FACTORY_JOBS before invoking providers with HTTP 429 FACTORY_CONCURRENCY_LIMIT", async () => {
       process.env.ARCHVERSE_MAX_CONCURRENT_FACTORY_JOBS = "2";
 
-      const author = createStudioActor("author1@archverse.local", "Author 1");
+      const author = await createStudioActor("author1@archverse.local", "Author 1");
       const nowIso = new Date().toISOString();
 
       // Create 3 queued jobs
-      const job1 = createFactoryJob(author, {
+      const job1 = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Concurrent Alpha" }),
-      }).job;
-      const job2 = createFactoryJob(author, {
+      })).job;
+      const job2 = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Concurrent Beta" }),
-      }).job;
-      const job3 = createFactoryJob(author, {
+      })).job;
+      const job3 = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Concurrent Gamma" }),
-      }).job;
+      })).job;
 
       // Mark job1 and job2 active ('running' and 'validating')
-      updateFactoryJobState(job1.id, { status: "running", updatedAtIso: nowIso });
-      updateFactoryJobState(job2.id, { status: "validating", updatedAtIso: nowIso });
+      await updateFactoryJobState(job1.id, { status: "running", updatedAtIso: nowIso });
+      await updateFactoryJobState(job2.id, { status: "validating", updatedAtIso: nowIso });
 
       let providerInvoked = false;
       const spyProvider: ContentModelProvider = {
@@ -423,7 +424,7 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       );
 
       // Freeing one active slot allows job3 to execute cleanly
-      updateFactoryJobState(job1.id, {
+      await updateFactoryJobState(job1.id, {
         status: "awaiting-review",
         updatedAtIso: nowIso,
       });
@@ -434,16 +435,16 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
     it("enforces optional ARCHVERSE_DAILY_FACTORY_TOKENS budget against summed 24h user usage", async () => {
       process.env.ARCHVERSE_DAILY_FACTORY_TOKENS = "500";
 
-      const author1 = createStudioActor("author1@archverse.local", "Author 1");
-      const author2 = createStudioActor("author2@archverse.local", "Author 2");
+      const author1 = await createStudioActor("author1@archverse.local", "Author 1");
+      const author2 = await createStudioActor("author2@archverse.local", "Author 2");
       const nowIso = new Date().toISOString();
       const staleIso = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
       // An older job (>24h ago) with 10,000 tokens must NOT block today's budget
-      const oldJob = createFactoryJob(author1, {
+      const oldJob = (await createFactoryJob(author1, {
         brief: createSampleBrief({ topic: "Old Token Job" }),
-      }).job;
-      updateFactoryJobState(oldJob.id, {
+      })).job;
+      await updateFactoryJobState(oldJob.id, {
         status: "awaiting-review",
         usage: {
           available: true,
@@ -456,10 +457,10 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       });
 
       // Recent job consuming 600 tokens (>= 500 budget)
-      const recentJob = createFactoryJob(author1, {
+      const recentJob = (await createFactoryJob(author1, {
         brief: createSampleBrief({ topic: "Recent Heavy Job" }),
-      }).job;
-      updateFactoryJobState(recentJob.id, {
+      })).job;
+      await updateFactoryJobState(recentJob.id, {
         status: "awaiting-review",
         usage: {
           available: true,
@@ -472,16 +473,14 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       });
 
       // Creating or executing another job for author1 is blocked with 429
-      expect(() =>
+      await expect(
         createFactoryJob(author1, {
           brief: createSampleBrief({ topic: "Blocked By Token Budget" }),
         })
-      ).toThrowError(
-        expect.objectContaining({
-          status: 429,
-          code: "FACTORY_QUOTA_EXCEEDED",
-        })
-      );
+      ).rejects.toMatchObject({
+        status: 429,
+        code: "FACTORY_QUOTA_EXCEEDED",
+      });
 
       await expect(executeFactoryJob(oldJob.id, author1)).rejects.toMatchObject({
         status: 429,
@@ -489,16 +488,16 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       });
 
       // author2 still has full token budget
-      const author2Job = createFactoryJob(author2, {
+      const author2Job = (await createFactoryJob(author2, {
         brief: createSampleBrief({ topic: "Author 2 Within Token Budget" }),
-      }).job;
+      })).job;
       expect(author2Job.status).toBe("queued");
     });
   });
 
   describe("2. Startup Orphan Job Recovery", () => {
     it("recovers stale running/validating jobs into retryable failed state without touching healthy recent jobs", async () => {
-      const author = createStudioActor("author1@archverse.local", "Author 1");
+      const author = await createStudioActor("author1@archverse.local", "Author 1");
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const stale20mIso = new Date(nowMs - 20 * 60 * 1000).toISOString();
@@ -506,20 +505,20 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
 
       // Job B: execute first so its startup orphan-recovery guard does not pre-recover Job A,
       // then move Job B to stale validating (20m old) with existing v1 version
-      const jobB = createFactoryJob(author, {
+      const jobB = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Orphan Validating Job" }),
-      }).job;
+      })).job;
       const v1B = await executeFactoryJob(jobB.id, author);
-      updateFactoryJobState(jobB.id, {
+      await updateFactoryJobState(jobB.id, {
         status: "validating",
         currentStage: "validation",
         updatedAtIso: stale20mIso,
       });
 
       // Job A: stale running (20m old)
-      const jobA = createFactoryJob(author, {
+      const jobA = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Orphan Running Job" }),
-      }).job;
+      })).job;
       const runningStagesA = jobA.stages.map((s, idx) =>
         idx === 0
           ? { ...s, status: "completed" as const, completedAtIso: stale20mIso }
@@ -527,7 +526,7 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
             ? { ...s, status: "running" as const, startedAtIso: stale20mIso }
             : s
       );
-      updateFactoryJobState(jobA.id, {
+      await updateFactoryJobState(jobA.id, {
         status: "running",
         currentStage: "curriculum-planning",
         stages: runningStagesA,
@@ -535,16 +534,16 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       });
 
       // Job C: healthy recent running job (1m old)
-      const jobC = createFactoryJob(author, {
+      const jobC = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Healthy Recent Job" }),
-      }).job;
-      updateFactoryJobState(jobC.id, {
+      })).job;
+      await updateFactoryJobState(jobC.id, {
         status: "running",
         currentStage: "hld-architecture",
         updatedAtIso: recent1mIso,
       });
 
-      const recovery = recoverOrphanedFactoryJobs({
+      const recovery = await recoverOrphanedFactoryJobs({
         staleThresholdMs: 15 * 60 * 1000,
         nowIso,
       });
@@ -554,7 +553,7 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
         [jobA.id, jobB.id].sort()
       );
 
-      const detailsA = getFactoryJobDetails(jobA.id, author);
+      const detailsA = await getFactoryJobDetails(jobA.id, author);
       expect(detailsA.job.status).toBe("failed");
       expect(detailsA.job.errorMessage).toBe(ORPHAN_RECOVERY_ERROR_MESSAGE);
       expect(
@@ -564,12 +563,12 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
         detailsA.auditLogs.some((log) => log.action === "job.orphan_recovered")
       ).toBe(true);
 
-      const detailsB = getFactoryJobDetails(jobB.id, author);
+      const detailsB = await getFactoryJobDetails(jobB.id, author);
       expect(detailsB.job.status).toBe("failed");
       expect(detailsB.job.activeVersionId).toBe(v1B.version.id);
 
       // Healthy recent job was untouched
-      const detailsC = getFactoryJobDetails(jobC.id, author);
+      const detailsC = await getFactoryJobDetails(jobC.id, author);
       expect(detailsC.job.status).toBe("running");
 
       // Recovered job A can be retried cleanly
@@ -579,13 +578,13 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
     });
 
     it("triggers orphan recovery idempotently once per process when factory job listing/claiming runs", async () => {
-      const author = createStudioActor("author1@archverse.local", "Author 1");
+      const author = await createStudioActor("author1@archverse.local", "Author 1");
       const staleIso = new Date(Date.now() - 25 * 60 * 1000).toISOString();
 
-      const staleJob = createFactoryJob(author, {
+      const staleJob = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Startup Crash Job" }),
-      }).job;
-      updateFactoryJobState(staleJob.id, {
+      })).job;
+      await updateFactoryJobState(staleJob.id, {
         status: "running",
         currentStage: "hld-architecture",
         updatedAtIso: staleIso,
@@ -593,21 +592,21 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
 
       // Reset process-level recovery guard to simulate server startup before listing
       resetOrphanRecoveryForTests();
-      const listed = listFactoryJobsForStudioActor(author);
+      const listed = await listFactoryJobsForStudioActor(author);
       const recovered = listed.find((j) => j.id === staleJob.id);
       expect(recovered?.status).toBe("failed");
       expect(recovered?.errorMessage).toBe(ORPHAN_RECOVERY_ERROR_MESSAGE);
 
       // Subsequent stale job inserted after initial startup recovery is NOT touched
       // automatically until next restart/explicit recovery (once-per-process guard).
-      const secondJob = createFactoryJob(author, {
+      const secondJob = (await createFactoryJob(author, {
         brief: createSampleBrief({ topic: "Second Job" }),
-      }).job;
-      updateFactoryJobState(secondJob.id, {
+      })).job;
+      await updateFactoryJobState(secondJob.id, {
         status: "running",
         updatedAtIso: staleIso,
       });
-      const listedAgain = listFactoryJobsForStudioActor(author);
+      const listedAgain = await listFactoryJobsForStudioActor(author);
       expect(listedAgain.find((j) => j.id === secondJob.id)?.status).toBe("running");
 
       // Simulating process restart via resetOrphanRecoveryForTests triggers recovery on claim
@@ -742,27 +741,27 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
 
     it("isolates provider failures and stage timeouts in background execution without crashing or polluting published paths", async () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-      const reviewer = createStudioActor("reviewer@archverse.local", "Reviewer");
+      const reviewer = await createStudioActor("reviewer@archverse.local", "Reviewer");
 
       // 1. Publish a healthy lesson first to ensure failing jobs never affect published catalog
-      const healthyJob = createFactoryJob(reviewer, {
+      const healthyJob = (await createFactoryJob(reviewer, {
         brief: createSampleBrief({ topic: "Healthy Published Service Mesh" }),
-      }).job;
+      })).job;
       const healthyExec = await executeFactoryJob(healthyJob.id, reviewer);
-      submitReviewDecision(healthyJob.id, reviewer, {
+      await submitReviewDecision(healthyJob.id, reviewer, {
         versionId: healthyExec.version.id,
         decision: "approved",
         notes: "Approved healthy baseline.",
       });
-      const published = publishApprovedVersion(healthyJob.id, reviewer);
+      const published = await publishApprovedVersion(healthyJob.id, reviewer);
       expect(published.publication.status).toBe("published");
 
-      const publishedPathsBefore = listPublishedCatalogPaths();
+      const publishedPathsBefore = await listPublishedCatalogPaths();
 
       // 2. Background job failing at stage 3 with a secret-bearing ProviderError
-      const failingJob = createFactoryJob(reviewer, {
+      const failingJob = (await createFactoryJob(reviewer, {
         brief: createSampleBrief({ topic: "Failing Mid Pipeline Job" }),
-      }).job;
+      })).job;
       let stageCall = 0;
       const secretLeakingProvider: ContentModelProvider = {
         id: "gemini",
@@ -786,14 +785,14 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
         },
       };
 
-      const startedFail = startFactoryJobInBackground(failingJob.id, reviewer, {
+      const startedFail = await startFactoryJobInBackground(failingJob.id, reviewer, {
         providerOverride: secretLeakingProvider,
       });
       expect(startedFail.status).toBe("running");
 
       await waitForBackgroundFactoryJob(failingJob.id);
 
-      const failedDetails = getFactoryJobDetails(failingJob.id, reviewer);
+      const failedDetails = await getFactoryJobDetails(failingJob.id, reviewer);
       expect(failedDetails.job.status).toBe("failed");
       expect(failedDetails.job.errorMessage).not.toContain(
         "AIzaSySuperSecretLeak9876543210abcdef"
@@ -826,17 +825,17 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
         },
       };
 
-      const timeoutJob = createFactoryJob(reviewer, {
+      const timeoutJob = (await createFactoryJob(reviewer, {
         brief: createSampleBrief({ topic: "Timeout Isolation Job" }),
-      }).job;
+      })).job;
 
-      startFactoryJobInBackground(timeoutJob.id, reviewer, {
+      await startFactoryJobInBackground(timeoutJob.id, reviewer, {
         providerOverride: hangingProvider,
         stageTimeoutMs: 40,
       });
       await waitForBackgroundFactoryJob(timeoutJob.id);
 
-      const timeoutDetails = getFactoryJobDetails(timeoutJob.id, reviewer);
+      const timeoutDetails = await getFactoryJobDetails(timeoutJob.id, reviewer);
       expect(timeoutDetails.job.status).toBe("failed");
       expect(timeoutDetails.job.errorMessage).toContain("timed out");
       expect(
@@ -848,8 +847,8 @@ describe("Phase 9 AI Content Factory Reliability, Quotas, Recovery & Prompt Hard
       ).toBe(true);
 
       // Healthy published catalog & metrics verified
-      expect(listPublishedCatalogPaths()).toEqual(publishedPathsBefore);
-      expect(getFactoryJobDetails(healthyJob.id, reviewer).job.status).toBe(
+      expect(await listPublishedCatalogPaths()).toEqual(publishedPathsBefore);
+      expect((await getFactoryJobDetails(healthyJob.id, reviewer)).job.status).toBe(
         "published"
       );
 

@@ -86,11 +86,11 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     return dir;
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.ARCHVERSE_DB_PATH = ":memory:";
     process.env.ARCHVERSE_SESSION_SECRET =
       "phase9-test-secret-0123456789abcdef0123456789";
-    resetDatabaseForTests(":memory:");
+    await resetDatabaseForTests(":memory:");
   });
 
   afterEach(() => {
@@ -110,7 +110,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     }
   });
 
-  it("applies Migrations 1->2->3 idempotently, configures busy_timeout=5000, foreign keys, and Phase 9 indexes", () => {
+  it("applies Migrations 1->2->3->4 idempotently, configures busy_timeout=5000, foreign keys, and Phase 9 indexes", () => {
     const tmpDir = makeTempDir();
     const dbPath = path.join(tmpDir, "migrations.db");
 
@@ -119,11 +119,12 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     runLearningMigrations(db);
 
     const migrations = listAppliedMigrations(dbPath);
-    expect(migrations).toHaveLength(3);
+    expect(migrations).toHaveLength(4);
     expect(migrations.map((m) => [m.version, m.name])).toEqual([
       [1, "001_initial_learning_schema"],
       [2, "002_phase8_ai_content_factory"],
       [3, "003_phase9_production_indexes_and_integrity"],
+      [4, "004_phase9_worker_leases_and_postgres_readiness"],
     ]);
 
     const timeoutRow = db.prepare("PRAGMA busy_timeout;").get() as {
@@ -164,7 +165,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     }
 
     const diagnostics = getDatabaseDiagnostics(dbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(3);
+    expect(diagnostics.appliedMigrations).toHaveLength(4);
     expect(diagnostics.journalMode).toBe("wal");
     expect(diagnostics.foreignKeysEnabled).toBe(true);
     expect(diagnostics.busyTimeoutMs).toBe(5000);
@@ -172,10 +173,10 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     for (const table of ARCHVERSE_PERSISTED_TABLES) {
       expect(typeof diagnostics.tableRowCounts[table]).toBe("number");
     }
-    expect(diagnostics.tableRowCounts.schema_migrations).toBe(3);
+    expect(diagnostics.tableRowCounts.schema_migrations).toBe(4);
   });
 
-  it("upgrades an existing v1+v2 database cleanly to Migration 3 without data loss", () => {
+  it("upgrades an existing v1+v2 database cleanly to Migration 4 without data loss", () => {
     const tmpDir = makeTempDir();
     const legacyDbPath = path.join(tmpDir, "legacy-v2.db");
 
@@ -211,22 +212,25 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const upgradedDb = getDatabase(legacyDbPath);
     expect(upgradedDb.isOpen).toBe(true);
     const diagnostics = getDatabaseDiagnostics(legacyDbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(3);
+    expect(diagnostics.appliedMigrations).toHaveLength(4);
     expect(diagnostics.appliedMigrations[2]?.name).toBe(
       "003_phase9_production_indexes_and_integrity"
+    );
+    expect(diagnostics.appliedMigrations[3]?.name).toBe(
+      "004_phase9_worker_leases_and_postgres_readiness"
     );
     expect(diagnostics.tableRowCounts.learners).toBe(1);
     expect(diagnostics.integrityCheckOk).toBe(true);
   });
 
-  it("performs online WAL-safe backup and full end-to-end recovery across Phase 7 & Phase 8 tables", () => {
+  it("performs online WAL-safe backup and full end-to-end recovery across Phase 7 & Phase 8 tables", async () => {
     const tmpDir = makeTempDir();
     const sourceDbPath = path.join(tmpDir, "source", "archverse-learning.db");
     const backupPath = path.join(tmpDir, "backups", "archverse-backup.db");
     const restoredDbPath = path.join(tmpDir, "restored", "archverse-restored.db");
 
     // 1. Populate Phase 7 tables (learner, session, enrollment, lesson progress, resume, assessment attempt)
-    const authResult = registerAccount(
+    const authResult = await registerAccount(
       {
         email: "recovery.author@archverse.dev",
         password: "RecoveryPassword123!",
@@ -242,7 +246,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       .prepare("UPDATE learners SET role = 'admin' WHERE id = ?")
       .run(learnerId);
 
-    upsertEnrollment(
+    await upsertEnrollment(
       learnerId,
       {
         pathId: "path-distributed-systems",
@@ -252,7 +256,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       sourceDbPath
     );
 
-    upsertLessonProgress(
+    await upsertLessonProgress(
       learnerId,
       {
         lessonId: "lesson-ds-request-journey",
@@ -273,7 +277,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       sourceDbPath
     );
 
-    upsertResumeState(
+    await upsertResumeState(
       learnerId,
       {
         pathId: "path-distributed-systems",
@@ -287,7 +291,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       sourceDbPath
     );
 
-    insertAssessmentAttempt(
+    await insertAssessmentAttempt(
       learnerId,
       {
         attemptId: "attempt-p9-1",
@@ -344,7 +348,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const validationReport = validateGeneratedBundle(bundle);
     expect(validationReport.publicationBlocked).toBe(false);
 
-    insertFactoryJob(
+    await insertFactoryJob(
       {
         id: jobId,
         ownerLearnerId: learnerId,
@@ -381,7 +385,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       { dbPath: sourceDbPath }
     );
 
-    insertFactoryVersion(
+    await insertFactoryVersion(
       {
         id: versionId,
         jobId,
@@ -395,7 +399,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       { dbPath: sourceDbPath }
     );
 
-    insertReviewDecision(
+    await insertReviewDecision(
       {
         id: decisionId,
         jobId,
@@ -408,7 +412,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       { dbPath: sourceDbPath }
     );
 
-    insertPublishedContent(
+    await insertPublishedContent(
       {
         id: publishedId,
         jobId,
@@ -423,7 +427,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       { dbPath: sourceDbPath }
     );
 
-    insertFactoryAuditLog(
+    await insertFactoryAuditLog(
       {
         id: auditId,
         actorLearnerId: learnerId,
@@ -450,7 +454,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       factory_review_decisions: 1,
       factory_published_content: 1,
       factory_audit_logs: 1,
-      schema_migrations: 3,
+      schema_migrations: 4,
     });
     const diagSerialized = JSON.stringify(sourceDiag);
     expect(diagSerialized).not.toContain("recovery.author@archverse.dev");
@@ -460,7 +464,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const backupResult = backupSqliteDatabase(backupPath, { sourceDbPath });
     expect(backupResult.valid).toBe(true);
     expect(backupResult.integrityCheckOk).toBe(true);
-    expect(backupResult.schemaVersion).toBe(3);
+    expect(backupResult.schemaVersion).toBe(4);
     expect(backupResult.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(backupResult.sha256).toBe(sha256Hex(backupPath));
     expect(backupResult.tableRowCounts).toEqual(sourceDiag.tableRowCounts);
@@ -479,7 +483,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     expect(restoreResult.tableRowCounts).toEqual(sourceDiag.tableRowCounts);
 
     // 5. Verify EVERY persisted record across Phase 7 & Phase 8 in restored DB
-    const restoredProgress = getPersistedProgressState(
+    const restoredProgress = await getPersistedProgressState(
       learnerId,
       restoredDbPath
     );
@@ -501,30 +505,30 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     expect(sessionRow?.learner_id).toBe(learnerId);
     expect(sessionRow?.revoked_at).toBeNull();
 
-    const restoredJob = getFactoryJobById(jobId, { dbPath: restoredDbPath });
+    const restoredJob = await getFactoryJobById(jobId, { dbPath: restoredDbPath });
     expect(restoredJob?.status).toBe("published");
     expect(restoredJob?.activeVersionId).toBe(versionId);
 
-    const restoredVersion = getFactoryVersionById(versionId, {
+    const restoredVersion = await getFactoryVersionById(versionId, {
       dbPath: restoredDbPath,
     });
     expect(restoredVersion?.bundle.slug).toBe(bundle.slug);
     expect(restoredVersion?.validationReport.publicationBlocked).toBe(false);
 
-    const restoredDecisions = listReviewDecisionsForJob(jobId, {
+    const restoredDecisions = await listReviewDecisionsForJob(jobId, {
       dbPath: restoredDbPath,
     });
     expect(restoredDecisions).toHaveLength(1);
     expect(restoredDecisions[0]?.decision).toBe("approved");
 
-    const restoredPublished = getActivePublishedContentByLessonId(
+    const restoredPublished = await getActivePublishedContentByLessonId(
       bundle.lessonDefinition.id,
       { dbPath: restoredDbPath }
     );
     expect(restoredPublished?.publication.id).toBe(publishedId);
     expect(restoredPublished?.version.id).toBe(versionId);
 
-    const restoredAuditLogs = listFactoryAuditLogsForJob(jobId, {
+    const restoredAuditLogs = await listFactoryAuditLogsForJob(jobId, {
       dbPath: restoredDbPath,
     });
     expect(restoredAuditLogs).toHaveLength(1);
@@ -534,7 +538,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     expect(fkViolations).toHaveLength(0);
   });
 
-  it("safely rejects missing, corrupt, and under-migrated backup files without overwriting existing DB", () => {
+  it("safely rejects missing, corrupt, and under-migrated backup files without overwriting existing DB", async () => {
     const tmpDir = makeTempDir();
     const missingPath = path.join(tmpDir, "does-not-exist.db");
     const corruptTextPath = path.join(tmpDir, "corrupt-text.db");
@@ -543,7 +547,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const liveDbPath = path.join(tmpDir, "live-protected.db");
 
     // Seed live target DB that must remain intact when restore fails
-    const reg = registerAccount(
+    const reg = await registerAccount(
       {
         email: "protected@archverse.dev",
         password: "ProtectedPassword123!",
@@ -566,7 +570,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
 
     // 3. Valid SQLite file truncated / byte-corrupted in B-tree payload
     const validDbPath = path.join(tmpDir, "valid-source.db");
-    registerAccount(
+    await registerAccount(
       {
         email: "temp@archverse.dev",
         password: "TempPassword123!",
@@ -622,14 +626,14 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     expect(row?.email).toBe("protected@archverse.dev");
   });
 
-  it("runs scripts/db-backup-restore.mjs CLI end-to-end (backup, verify, restore) with zero build step", () => {
+  it("runs scripts/db-backup-restore.mjs CLI end-to-end (backup, verify, restore) with zero build step", async () => {
     const tmpDir = makeTempDir();
     const sourceDbPath = path.join(tmpDir, "cli-source.db");
     const backupPath = path.join(tmpDir, "cli-backup.db");
     const restoredDbPath = path.join(tmpDir, "cli-restored.db");
     const cliPath = path.resolve(process.cwd(), "scripts", "db-backup-restore.mjs");
 
-    const reg = registerAccount(
+    const reg = await registerAccount(
       {
         email: "cli.operator@archverse.dev",
         password: "CliPassword123!",
@@ -637,7 +641,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       },
       { dbPath: sourceDbPath }
     );
-    upsertEnrollment(
+    await upsertEnrollment(
       reg.learner.id,
       {
         pathId: "path-distributed-systems",
@@ -660,7 +664,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       tableRowCounts: Record<string, number>;
     };
     expect(backupJson.valid).toBe(true);
-    expect(backupJson.schemaVersion).toBe(3);
+    expect(backupJson.schemaVersion).toBe(4);
     expect(backupJson.tableRowCounts.learners).toBe(1);
     expect(backupJson.tableRowCounts.enrollments).toBe(1);
 
@@ -694,7 +698,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     expect(restoreJson.tableRowCounts.enrollments).toBe(1);
 
     // Verify restored DB via TypeScript repository
-    const restoredProgress = getPersistedProgressState(
+    const restoredProgress = await getPersistedProgressState(
       reg.learner.id,
       restoredDbPath
     );

@@ -55,9 +55,9 @@ export async function POST(
     }
 
     const cookieStore = await cookies();
-    const { learner, isNewAnonymous } = getOrCreateLearnerForWrite(cookieStore);
+    const { learner, isNewAnonymous } = await getOrCreateLearnerForWrite(cookieStore);
 
-    const result = submitLearnerAssessment(learner.id, {
+    const result = await submitLearnerAssessment(learner.id, {
       ...bodyRecord,
       assessmentId,
     });

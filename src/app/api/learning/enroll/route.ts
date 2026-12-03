@@ -34,9 +34,9 @@ export async function POST(request: Request) {
     const parsed = EnrollRequestSchema.parse(body);
 
     const cookieStore = await cookies();
-    const { learner, isNewAnonymous } = getOrCreateLearnerForWrite(cookieStore);
+    const { learner, isNewAnonymous } = await getOrCreateLearnerForWrite(cookieStore);
 
-    const result = enrollLearnerInPath(learner.id, parsed.pathId, {
+    const result = await enrollLearnerInPath(learner.id, parsed.pathId, {
       timestampIso: new Date().toISOString(),
     });
 

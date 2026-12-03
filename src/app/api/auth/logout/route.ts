@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       maxRequests: getAuthRateLimitMax(),
     });
     const cookieStore = await cookies();
-    logoutSession(cookieStore);
+    await logoutSession(cookieStore);
 
     const response = jsonNoStore({
       authenticated: false,

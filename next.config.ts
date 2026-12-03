@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 import { getNextSecurityHeaderRules } from "./src/server/security/headers";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  ...(process.env.VERCEL !== "1" ? { output: "standalone" as const } : {}),
   reactStrictMode: true,
-  serverExternalPackages: ["node:sqlite"],
+  serverExternalPackages: ["postgres", "node:sqlite"],
   async headers() {
     return getNextSecurityHeaderRules();
   },

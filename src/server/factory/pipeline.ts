@@ -25,8 +25,8 @@ import type {
 } from "@/engine/factory";
 import { LEARNING_PATHS } from "@/engine/learning";
 import { LLD_BLUEPRINT_CATALOGUE } from "@/engine/lld/lldCatalog";
+import { getDatabaseAdapter } from "@/server/database";
 import { AuthError, type LearnerProfileDTO } from "@/server/learning/auth";
-import { getDatabase, withTransaction } from "@/server/learning/db";
 import {
   handleRouteError,
   jsonNoStore,
@@ -62,10 +62,12 @@ import {
   markPublishedContentRolledBack,
   recoverOrphanedFactoryJobs,
   recoverOrphanedFactoryJobsOnce,
+  renewFactoryJobLease,
   resetOrphanRecoveryForTests,
   sumUserFactoryTokensSince,
   updateFactoryJobState,
   type FactoryAuditLogRecord,
+  type FactoryRepositoryOptions,
   type OrphanRecoveryResult,
   type RecoverOrphanedFactoryJobsOptions,
 } from "./factoryRepository";
@@ -104,14 +106,31 @@ export const DEFAULT_DAILY_FACTORY_JOBS_PER_USER = 25;
 export const DEFAULT_MAX_CONCURRENT_FACTORY_JOBS = 2;
 export const DEFAULT_FACTORY_STAGE_TIMEOUT_MS = 120_000;
 
+export type FactoryExecutionMode = "in-process" | "worker";
+
+export function resolveFactoryExecutionMode(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): FactoryExecutionMode {
+  const explicit = env.ARCHVERSE_FACTORY_EXECUTION_MODE?.trim().toLowerCase();
+  if (explicit === "worker") {
+    return "worker";
+  }
+  if (explicit === "in-process") {
+    return "in-process";
+  }
+  if (env.VERCEL === "1") {
+    return "worker";
+  }
+  return "in-process";
+}
+
 export interface FactoryQuotaConfig {
   readonly dailyJobsPerUser: number | null;
   readonly maxConcurrentJobs: number | null;
   readonly dailyTokenBudget: number | null;
 }
 
-export interface FactoryPipelineOptions {
-  readonly dbPath?: string;
+export interface FactoryPipelineOptions extends FactoryRepositoryOptions {
   readonly nowIso?: string;
   readonly providerOverride?: ContentModelProvider;
   readonly providerOptions?: ProviderResolutionOptions;
@@ -551,16 +570,16 @@ function compute24hWindowStartIso(nowIso?: string): string {
   return new Date(effectiveNowMs - 24 * 60 * 60 * 1000).toISOString();
 }
 
-function assertDailyTokenBudget(
+async function assertDailyTokenBudget(
   actorId: string,
   sinceIso: string,
   dailyTokenBudget: number | null,
   options?: FactoryPipelineOptions
-): void {
+): Promise<void> {
   if (dailyTokenBudget === null) {
     return;
   }
-  const usedTokens = sumUserFactoryTokensSince(actorId, sinceIso, options);
+  const usedTokens = await sumUserFactoryTokensSince(actorId, sinceIso, options);
   if (usedTokens >= dailyTokenBudget) {
     recordRateLimitHit({
       scope: "factory_token_budget",
@@ -579,15 +598,15 @@ function assertDailyTokenBudget(
   }
 }
 
-function assertFactoryConcurrencyLimit(
+async function assertFactoryConcurrencyLimit(
   actorId: string,
   maxConcurrentJobs: number | null,
   options?: FactoryPipelineOptions
-): void {
+): Promise<void> {
   if (maxConcurrentJobs === null) {
     return;
   }
-  const activeCount = countActiveFactoryJobs(options);
+  const activeCount = await countActiveFactoryJobs(options);
   if (activeCount >= maxConcurrentJobs) {
     recordRateLimitHit({
       scope: "factory_concurrency",
@@ -606,16 +625,16 @@ function assertFactoryConcurrencyLimit(
   }
 }
 
-function assertFactoryCreationQuotas(
+async function assertFactoryCreationQuotas(
   actorId: string,
   checkConcurrency: boolean,
   options?: FactoryPipelineOptions
-): void {
+): Promise<void> {
   const quotas = resolveFactoryQuotaConfig(options);
   const sinceIso = compute24hWindowStartIso(options?.nowIso);
 
   if (quotas.dailyJobsPerUser !== null) {
-    const createdCount = countFactoryJobsByOwnerSince(
+    const createdCount = await countFactoryJobsByOwnerSince(
       actorId,
       sinceIso,
       options
@@ -638,27 +657,29 @@ function assertFactoryCreationQuotas(
     }
   }
 
-  assertDailyTokenBudget(actorId, sinceIso, quotas.dailyTokenBudget, options);
+  await assertDailyTokenBudget(actorId, sinceIso, quotas.dailyTokenBudget, options);
 
   if (checkConcurrency) {
-    recoverOrphanedFactoryJobsOnce(options);
-    assertFactoryConcurrencyLimit(actorId, quotas.maxConcurrentJobs, options);
+    await recoverOrphanedFactoryJobsOnce(options);
+    await assertFactoryConcurrencyLimit(actorId, quotas.maxConcurrentJobs, options);
   }
 }
 
-function assertFactoryExecutionQuotas(
+async function assertFactoryExecutionQuotas(
   actorId: string,
   options?: FactoryPipelineOptions
-): void {
+): Promise<void> {
   const quotas = resolveFactoryQuotaConfig(options);
   const sinceIso = compute24hWindowStartIso(options?.nowIso);
 
-  assertFactoryConcurrencyLimit(actorId, quotas.maxConcurrentJobs, options);
+  await assertFactoryConcurrencyLimit(actorId, quotas.maxConcurrentJobs, options);
 
   if (quotas.dailyJobsPerUser !== null) {
-    const executionCount =
-      countFactoryJobExecutionsByActorSince(actorId, sinceIso, options) +
-      countActiveFactoryJobsForOwner(actorId, options);
+    const [executedSince, activeForOwner] = await Promise.all([
+      countFactoryJobExecutionsByActorSince(actorId, sinceIso, options),
+      countActiveFactoryJobsForOwner(actorId, options),
+    ]);
+    const executionCount = executedSince + activeForOwner;
     if (executionCount >= quotas.dailyJobsPerUser) {
       recordRateLimitHit({
         scope: "factory_daily_jobs",
@@ -677,18 +698,18 @@ function assertFactoryExecutionQuotas(
     }
   }
 
-  assertDailyTokenBudget(actorId, sinceIso, quotas.dailyTokenBudget, options);
+  await assertDailyTokenBudget(actorId, sinceIso, quotas.dailyTokenBudget, options);
 }
 
 /**
  * Creates a new queued AI content factory job with 11 pending stages,
  * enforcing idempotency per `(ownerLearnerId, idempotencyKey)` and quotas.
  */
-export function createFactoryJob(
+export async function createFactoryJob(
   actor: LearnerProfileDTO,
   input: unknown,
   options?: FactoryPipelineOptions
-): CreateFactoryJobResult {
+): Promise<CreateFactoryJobResult> {
   assertStudioActor(actor);
 
   const parsedInput = CreateJobInputSchema.parse(input);
@@ -701,10 +722,10 @@ export function createFactoryJob(
   const nowIso = options?.nowIso ?? new Date().toISOString();
   const jobId = `job_${randomUUID()}`;
 
-  const db = getDatabase(options?.dbPath);
-  return withTransaction(db, () => {
+  const adapter = getDatabaseAdapter(options);
+  return adapter.transaction(async () => {
     if (parsedInput.idempotencyKey) {
-      const existing = findFactoryJobByIdempotencyKey(
+      const existing = await findFactoryJobByIdempotencyKey(
         actor.id,
         parsedInput.idempotencyKey,
         options
@@ -717,7 +738,11 @@ export function createFactoryJob(
       }
     }
 
-    assertFactoryCreationQuotas(actor.id, Boolean(parsedInput.autoRun), options);
+    await assertFactoryCreationQuotas(
+      actor.id,
+      Boolean(parsedInput.autoRun),
+      options
+    );
 
     const job: GenerationJobRecord = {
       id: jobId,
@@ -740,8 +765,8 @@ export function createFactoryJob(
       updatedAtIso: nowIso,
     };
 
-    insertFactoryJob(job, options);
-    insertFactoryAuditLog(
+    await insertFactoryJob(job, options);
+    await insertFactoryAuditLog(
       {
         id: `audit_${randomUUID()}`,
         actorLearnerId: actor.id,
@@ -854,6 +879,26 @@ interface RunPipelineStagesParams {
   readonly retryCount: number;
   readonly options?: FactoryPipelineOptions;
   readonly auditAction: "job.executed" | "job.stages_regenerated";
+  readonly workerId?: string;
+  readonly leaseDurationMs?: number;
+  readonly onHeartbeat?: () => Promise<void>;
+}
+
+async function emitPipelineHeartbeat(
+  params: RunPipelineStagesParams
+): Promise<void> {
+  if (params.onHeartbeat) {
+    await params.onHeartbeat();
+    return;
+  }
+  if (params.workerId) {
+    await renewFactoryJobLease(
+      params.job.id,
+      params.workerId,
+      params.leaseDurationMs ?? 60_000,
+      params.options
+    );
+  }
 }
 
 async function runPipelineStages(
@@ -887,7 +932,7 @@ async function runPipelineStages(
   try {
     for (const stageId of GENERATION_STAGE_ORDER) {
       // Respect external cancellation between stages without corrupting prior versions.
-      const freshJob = getFactoryJobById(job.id, options);
+      const freshJob = await getFactoryJobById(job.id, options);
       if (freshJob?.status === "cancelled") {
         throw new ServiceError(
           "Job execution halted because the job was cancelled.",
@@ -895,6 +940,8 @@ async function runPipelineStages(
           "JOB_CANCELLED"
         );
       }
+
+      await emitPipelineHeartbeat(params);
 
       if (!stagesToRun.has(stageId)) {
         continue;
@@ -951,7 +998,7 @@ async function runPipelineStages(
           errorMessage: undefined,
           artifactIds: [],
         }));
-        updateFactoryJobState(
+        await updateFactoryJobState(
           job.id,
           {
             currentStage: stageId,
@@ -970,7 +1017,7 @@ async function runPipelineStages(
         startedAtIso: stageStartIso,
         errorMessage: undefined,
       }));
-      updateFactoryJobState(
+      await updateFactoryJobState(
         job.id,
         {
           status:
@@ -1002,7 +1049,7 @@ async function runPipelineStages(
           durationMs: Math.max(0, Date.now() - stageStartedMs),
           artifactIds: [assembledBundle!.bundleId],
         }));
-        updateFactoryJobState(
+        await updateFactoryJobState(
           job.id,
           {
             currentStage: stageId,
@@ -1035,7 +1082,7 @@ async function runPipelineStages(
           durationMs: Math.max(0, Date.now() - stageStartedMs),
           artifactIds: [assembledBundle!.bundleId],
         }));
-        updateFactoryJobState(
+        await updateFactoryJobState(
           job.id,
           {
             currentStage: stageId,
@@ -1066,7 +1113,7 @@ async function runPipelineStages(
       );
 
       // Guard against writing stage results after cancellation while LLM call was in flight.
-      const postStageJob = getFactoryJobById(job.id, options);
+      const postStageJob = await getFactoryJobById(job.id, options);
       if (postStageJob?.status === "cancelled" || jobController.signal.aborted) {
         throw new ServiceError(
           "Job execution halted because the job was cancelled.",
@@ -1089,7 +1136,7 @@ async function runPipelineStages(
         durationMs: Math.max(0, Date.now() - stageStartedMs),
         artifactIds: stageResult.artifactIds,
       }));
-      updateFactoryJobState(
+      await updateFactoryJobState(
         job.id,
         {
           currentStage: stageId,
@@ -1127,10 +1174,10 @@ async function runPipelineStages(
       createdAtIso: finishedIso,
     };
 
-    const db = getDatabase(options?.dbPath);
-    const updatedJob = withTransaction(db, () => {
-      insertFactoryVersion(newVersion, options);
-      const nextJob = updateFactoryJobState(
+    const adapter = getDatabaseAdapter(options);
+    const updatedJob = await adapter.transaction(async () => {
+      await insertFactoryVersion(newVersion, options);
+      const nextJob = await updateFactoryJobState(
         job.id,
         {
           providerId,
@@ -1142,11 +1189,15 @@ async function runPipelineStages(
           errorMessage: null,
           usage: totalUsage,
           activeVersionId: newVersion.id,
+          workerId: null,
+          leaseExpiresAtIso: null,
+          heartbeatAtIso: null,
+          nextRetryAtIso: null,
           updatedAtIso: finishedIso,
         },
         options
       );
-      insertFactoryAuditLog(
+      await insertFactoryAuditLog(
         {
           id: `audit_${randomUUID()}`,
           actorLearnerId: actor.id,
@@ -1197,7 +1248,7 @@ async function runPipelineStages(
         ? error.code
         : "PIPELINE_FAILED";
 
-    const currentJob = getFactoryJobById(job.id, options);
+    const currentJob = await getFactoryJobById(job.id, options);
     if (currentJob && currentJob.status === "cancelled") {
       recordFactoryJobOutcome({
         status: "cancelled",
@@ -1213,7 +1264,7 @@ async function runPipelineStages(
       }));
 
       // Preserve any existing activeVersionId so prior valid versions are never corrupted.
-      updateFactoryJobState(
+      await updateFactoryJobState(
         job.id,
         {
           status: "failed",
@@ -1222,12 +1273,15 @@ async function runPipelineStages(
           retryCount: params.retryCount,
           errorMessage: safeMessage,
           usage: totalUsage,
+          workerId: null,
+          leaseExpiresAtIso: null,
+          heartbeatAtIso: null,
           updatedAtIso: failedIso,
         },
         options
       );
 
-      insertFactoryAuditLog(
+      await insertFactoryAuditLog(
         {
           id: `audit_${randomUUID()}`,
           actorLearnerId: actor.id,
@@ -1313,22 +1367,25 @@ function schedulePipelineStagesInBackground(
     .then(async () => {
       await runPipelineStages(stageParams);
     })
-    .catch((error) => {
+    .catch(async (error) => {
       // runPipelineStages already transitions the job to 'failed' and emits
       // telemetry; catch here so background errors are isolated and never
       // crash Node.js with an unhandled rejection.
       try {
-        const current = getFactoryJobById(jobId, options);
+        const current = await getFactoryJobById(jobId, options);
         if (current && current.status !== "failed" && current.status !== "cancelled") {
           const failedIso = options?.nowIso ?? new Date().toISOString();
           const safeErr = redactSensitiveString(
             error instanceof Error ? error.message : String(error)
           ).slice(0, 600);
-          updateFactoryJobState(
+          await updateFactoryJobState(
             jobId,
             {
               status: "failed",
               errorMessage: safeErr,
+              workerId: null,
+              leaseExpiresAtIso: null,
+              heartbeatAtIso: null,
               updatedAtIso: failedIso,
             },
             options
@@ -1358,16 +1415,16 @@ function schedulePipelineStagesInBackground(
   return stageParams.job;
 }
 
-function prepareFactoryJobExecution(
+async function prepareFactoryJobExecution(
   jobId: string,
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): RunPipelineStagesParams {
-  recoverOrphanedFactoryJobsOnce(options);
+): Promise<RunPipelineStagesParams> {
+  await recoverOrphanedFactoryJobsOnce(options);
 
-  const db = getDatabase(options?.dbPath);
-  return withTransaction(db, () => {
-    const job = getFactoryJobById(jobId, options);
+  const adapter = getDatabaseAdapter(options);
+  return adapter.transaction(async () => {
+    const job = await getFactoryJobById(jobId, options);
     if (!job) {
       throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
     }
@@ -1395,7 +1452,7 @@ function prepareFactoryJobExecution(
       );
     }
 
-    assertFactoryExecutionQuotas(actor.id, options);
+    await assertFactoryExecutionQuotas(actor.id, options);
 
     const provider =
       options?.providerOverride ??
@@ -1405,10 +1462,10 @@ function prepareFactoryJobExecution(
       job.status === "failed" || job.activeVersionId !== undefined
         ? job.retryCount + 1
         : job.retryCount;
-    const versionNumber = getNextVersionNumber(job.id, options);
+    const versionNumber = await getNextVersionNumber(job.id, options);
     const startedIso = options?.nowIso ?? new Date().toISOString();
 
-    const runningJob = claimFactoryJobRunning(
+    const runningJob = await claimFactoryJobRunning(
       job.id,
       {
         providerId: provider.id,
@@ -1449,6 +1506,94 @@ function prepareFactoryJobExecution(
 }
 
 /**
+ * Queues a job for asynchronous pickup by an external worker process
+ * (`executionMode === "worker"`), verifying permissions and quotas first.
+ */
+export async function queueFactoryJobForWorker(
+  jobId: string,
+  actor: LearnerProfileDTO,
+  options?: FactoryPipelineOptions
+): Promise<GenerationJobRecord> {
+  await recoverOrphanedFactoryJobsOnce(options);
+
+  const adapter = getDatabaseAdapter(options);
+  return adapter.transaction(async () => {
+    const job = await getFactoryJobById(jobId, options);
+    if (!job) {
+      throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
+    }
+    assertCanAccessJob(job, actor);
+
+    if (job.status === "running" || job.status === "validating") {
+      throw new ServiceError(
+        `Factory job "${jobId}" is already running.`,
+        409,
+        "JOB_ALREADY_RUNNING"
+      );
+    }
+    if (job.status === "cancelled") {
+      throw new ServiceError(
+        `Factory job "${jobId}" was cancelled and cannot be executed.`,
+        409,
+        "JOB_CANCELLED"
+      );
+    }
+    if (job.status === "published") {
+      throw new ServiceError(
+        `Factory job "${jobId}" is already published. Create a new job or regenerate draft stages explicitly.`,
+        409,
+        "JOB_ALREADY_PUBLISHED"
+      );
+    }
+
+    await assertFactoryExecutionQuotas(actor.id, options);
+
+    const provider =
+      options?.providerOverride ??
+      resolveModelProvider(job.providerId, options?.providerOptions);
+    const modelId = job.modelId || provider.defaultModel;
+    const nowIso = options?.nowIso ?? new Date().toISOString();
+
+    const queuedJob = await updateFactoryJobState(
+      job.id,
+      {
+        providerId: provider.id,
+        modelId,
+        status: "queued",
+        currentStage: "brief-analysis",
+        stages: createInitialStages(),
+        errorMessage: null,
+        workerId: null,
+        leaseExpiresAtIso: null,
+        heartbeatAtIso: null,
+        nextRetryAtIso: null,
+        updatedAtIso: nowIso,
+      },
+      options
+    );
+
+    await insertFactoryAuditLog(
+      {
+        id: `audit_${randomUUID()}`,
+        actorLearnerId: actor.id,
+        action: "job.queued_for_worker",
+        jobId: job.id,
+        versionId: job.activeVersionId,
+        details: {
+          previousStatus: job.status,
+          providerId: provider.id,
+          modelId,
+        },
+        createdAtIso: nowIso,
+      },
+      options
+    );
+
+    return queuedJob;
+  });
+}
+
+/**
  * Executes the full 11-stage generation + 4-gate validation pipeline for a
  * queued or failed factory job, producing a new immutable `ContentVersionRecord`.
  */
@@ -1457,7 +1602,7 @@ export async function executeFactoryJob(
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
 ): Promise<ExecuteFactoryJobResult> {
-  const stageParams = prepareFactoryJobExecution(jobId, actor, options);
+  const stageParams = await prepareFactoryJobExecution(jobId, actor, options);
   return runPipelineStages(stageParams);
 }
 
@@ -1466,28 +1611,203 @@ export async function executeFactoryJob(
  * 11-stage pipeline asynchronously in the background, and returns immediately
  * for HTTP `202 Accepted` non-blocking execution.
  */
-export function startFactoryJobInBackground(
+export async function startFactoryJobInBackground(
   jobId: string,
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): GenerationJobRecord {
-  const stageParams = prepareFactoryJobExecution(jobId, actor, options);
+): Promise<GenerationJobRecord> {
+  const stageParams = await prepareFactoryJobExecution(jobId, actor, options);
   return schedulePipelineStagesInBackground(stageParams);
 }
 
-function prepareFactoryStageRegeneration(
+/**
+ * Executes a job previously claimed by a background worker (e.g. via
+ * `claimNextQueuedFactoryJob`) through the 11-stage pipeline with optional
+ * stage-boundary lease heartbeats.
+ */
+export async function executeClaimedFactoryJobForWorker(
+  jobId: string,
+  options?: FactoryPipelineOptions & {
+    readonly workerId?: string;
+    readonly leaseDurationMs?: number;
+    readonly onHeartbeat?: () => Promise<void>;
+  }
+): Promise<ExecuteFactoryJobResult> {
+  const job = await getFactoryJobById(jobId, options);
+  if (!job) {
+    throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
+  }
+  if (job.status === "cancelled") {
+    throw new ServiceError(
+      `Factory job "${jobId}" was cancelled and cannot be executed.`,
+      409,
+      "JOB_CANCELLED"
+    );
+  }
+  if (job.status === "published") {
+    throw new ServiceError(
+      `Factory job "${jobId}" is already published.`,
+      409,
+      "JOB_ALREADY_PUBLISHED"
+    );
+  }
+  if (job.status !== "running" && job.status !== "queued") {
+    throw new ServiceError(
+      `Factory job "${jobId}" cannot be executed by worker in status "${job.status}".`,
+      409,
+      "JOB_NOT_RUNNABLE"
+    );
+  }
+
+  const adapter = getDatabaseAdapter(options);
+  const ownerRow = await adapter.queryOne<{
+    readonly id: string;
+    readonly kind: "anonymous" | "account";
+    readonly email: string | null;
+    readonly display_name: string;
+    readonly role: string | null;
+  }>(
+    `SELECT id, kind, email, display_name, COALESCE(role, 'learner') as role
+     FROM learners
+     WHERE id = ?`,
+    [job.ownerLearnerId]
+  );
+
+  const actor: LearnerProfileDTO = ownerRow
+    ? {
+        id: ownerRow.id,
+        kind: ownerRow.kind,
+        displayName: ownerRow.display_name,
+        ...(ownerRow.kind === "account" && ownerRow.email
+          ? { email: ownerRow.email }
+          : {}),
+        role:
+          ownerRow.role === "author" ||
+          ownerRow.role === "reviewer" ||
+          ownerRow.role === "admin"
+            ? ownerRow.role
+            : "learner",
+      }
+    : {
+        id: job.ownerLearnerId,
+        kind: "account",
+        displayName: "Factory Worker",
+        role: "author",
+      };
+
+  const staleStageIds = job.stages
+    .filter((stage) => stage.status === "stale")
+    .map((stage) => stage.stageId);
+
+  let stagesToRun: Set<GenerationStageId>;
+  let initialStages: StageExecutionRecord[];
+  let initialBundle: Partial<GeneratedContentBundle>;
+  let auditAction: "job.executed" | "job.stages_regenerated";
+  let retryCount: number;
+
+  if (staleStageIds.length > 0) {
+    const baseVersion =
+      (job.activeVersionId
+        ? await getFactoryVersionById(job.activeVersionId, options)
+        : null) ?? (await getLatestFactoryVersionForJob(job.id, options));
+    if (!baseVersion) {
+      throw new ServiceError(
+        `Factory job "${jobId}" has stale stages but no existing version to regenerate.`,
+        409,
+        "NO_ACTIVE_VERSION"
+      );
+    }
+    stagesToRun = new Set<GenerationStageId>([
+      ...staleStageIds,
+      "validation",
+      "quality-review",
+    ]);
+    initialStages = [...job.stages];
+    initialBundle = baseVersion.bundle;
+    auditAction = "job.stages_regenerated";
+    retryCount = job.retryCount + 1;
+  } else {
+    stagesToRun = new Set(GENERATION_STAGE_ORDER);
+    initialStages = createInitialStages();
+    initialBundle = {};
+    auditAction = "job.executed";
+    retryCount =
+      job.activeVersionId !== undefined ? job.retryCount + 1 : job.retryCount;
+  }
+
+  const provider =
+    options?.providerOverride ??
+    resolveModelProvider(job.providerId, options?.providerOptions);
+  const modelId = job.modelId || provider.defaultModel;
+  const versionNumber = await getNextVersionNumber(job.id, options);
+
+  let activeJob = job;
+  if (job.status === "queued") {
+    const startedIso = options?.nowIso ?? new Date().toISOString();
+    const leaseDurationMs = options?.leaseDurationMs ?? 60_000;
+    const leaseExpiresAtIso = options?.workerId
+      ? new Date(Date.parse(startedIso) + leaseDurationMs).toISOString()
+      : null;
+    const claimed = await claimFactoryJobRunning(
+      job.id,
+      {
+        providerId: provider.id,
+        modelId,
+        currentStage: staleStageIds[0] ?? "brief-analysis",
+        stages: initialStages,
+        retryCount,
+        errorMessage: null,
+        workerId: options?.workerId ?? null,
+        leaseExpiresAtIso,
+        heartbeatAtIso: options?.workerId ? startedIso : null,
+        updatedAtIso: startedIso,
+        disallowedStatuses: ["running", "validating", "cancelled", "published"],
+      },
+      options
+    );
+    if (!claimed) {
+      throw new ServiceError(
+        `Factory job "${jobId}" cannot start worker execution in its current state.`,
+        409,
+        "JOB_ALREADY_RUNNING"
+      );
+    }
+    activeJob = claimed;
+  }
+
+  return runPipelineStages({
+    job: activeJob,
+    actor,
+    stagesToRun,
+    initialStages,
+    initialBundle,
+    initialUsage: activeJob.usage,
+    providerId: provider.id,
+    modelId,
+    provider,
+    versionNumber,
+    retryCount,
+    options,
+    auditAction,
+    workerId: options?.workerId,
+    leaseDurationMs: options?.leaseDurationMs,
+    onHeartbeat: options?.onHeartbeat,
+  });
+}
+
+async function prepareFactoryStageRegeneration(
   jobId: string,
   actor: LearnerProfileDTO,
   input: unknown,
   options?: FactoryPipelineOptions
-): RunPipelineStagesParams {
-  recoverOrphanedFactoryJobsOnce(options);
+): Promise<RunPipelineStagesParams> {
+  await recoverOrphanedFactoryJobsOnce(options);
 
   const parsed = RegenerateStagesInputSchema.parse(input);
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
-    const job = getFactoryJobById(jobId, options);
+  return adapter.transaction(async () => {
+    const job = await getFactoryJobById(jobId, options);
     if (!job) {
       throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
     }
@@ -1510,8 +1830,8 @@ function prepareFactoryStageRegeneration(
 
     const baseVersion =
       (job.activeVersionId
-        ? getFactoryVersionById(job.activeVersionId, options)
-        : null) ?? getLatestFactoryVersionForJob(job.id, options);
+        ? await getFactoryVersionById(job.activeVersionId, options)
+        : null) ?? (await getLatestFactoryVersionForJob(job.id, options));
 
     if (!baseVersion) {
       throw new ServiceError(
@@ -1521,7 +1841,7 @@ function prepareFactoryStageRegeneration(
       );
     }
 
-    assertFactoryExecutionQuotas(actor.id, options);
+    await assertFactoryExecutionQuotas(actor.id, options);
 
     const targetProviderId = parsed.preferredProvider ?? job.providerId;
     const provider =
@@ -1548,10 +1868,10 @@ function prepareFactoryStageRegeneration(
     );
 
     const retryCount = job.retryCount + 1;
-    const versionNumber = getNextVersionNumber(job.id, options);
+    const versionNumber = await getNextVersionNumber(job.id, options);
     const startedIso = options?.nowIso ?? new Date().toISOString();
 
-    const runningJob = claimFactoryJobRunning(
+    const runningJob = await claimFactoryJobRunning(
       job.id,
       {
         providerId: provider.id,
@@ -1591,6 +1911,121 @@ function prepareFactoryStageRegeneration(
 }
 
 /**
+ * Marks target stages as `'stale'` and queues the job in `'queued'` status so
+ * an external worker picks up the partial regeneration cleanly.
+ */
+export async function queueFactoryRegenerationForWorker(
+  jobId: string,
+  actor: LearnerProfileDTO,
+  input: unknown,
+  options?: FactoryPipelineOptions
+): Promise<GenerationJobRecord> {
+  await recoverOrphanedFactoryJobsOnce(options);
+
+  const parsed = RegenerateStagesInputSchema.parse(input);
+  const adapter = getDatabaseAdapter(options);
+
+  return adapter.transaction(async () => {
+    const job = await getFactoryJobById(jobId, options);
+    if (!job) {
+      throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
+    }
+    assertCanAccessJob(job, actor);
+
+    if (job.status === "running" || job.status === "validating") {
+      throw new ServiceError(
+        `Factory job "${jobId}" is currently running.`,
+        409,
+        "JOB_ALREADY_RUNNING"
+      );
+    }
+    if (job.status === "cancelled") {
+      throw new ServiceError(
+        `Factory job "${jobId}" is cancelled.`,
+        409,
+        "JOB_CANCELLED"
+      );
+    }
+
+    const baseVersion =
+      (job.activeVersionId
+        ? await getFactoryVersionById(job.activeVersionId, options)
+        : null) ?? (await getLatestFactoryVersionForJob(job.id, options));
+
+    if (!baseVersion) {
+      throw new ServiceError(
+        `Factory job "${jobId}" has no existing version to partially regenerate. Run the job first.`,
+        409,
+        "NO_ACTIVE_VERSION"
+      );
+    }
+
+    await assertFactoryExecutionQuotas(actor.id, options);
+
+    const targetProviderId = parsed.preferredProvider ?? job.providerId;
+    const provider =
+      options?.providerOverride ??
+      resolveModelProvider(targetProviderId, options?.providerOptions);
+    const modelId =
+      parsed.preferredModel?.trim() ||
+      (parsed.preferredProvider ? provider.defaultModel : job.modelId);
+
+    const stagesToRun = new Set<GenerationStageId>([
+      ...parsed.stages,
+      "validation",
+      "quality-review",
+    ]);
+
+    const staleStages: StageExecutionRecord[] = job.stages.map((stage) =>
+      stagesToRun.has(stage.stageId)
+        ? {
+            ...stage,
+            status: "stale",
+            errorMessage: undefined,
+          }
+        : stage
+    );
+
+    const nowIso = options?.nowIso ?? new Date().toISOString();
+    const queuedJob = await updateFactoryJobState(
+      job.id,
+      {
+        providerId: provider.id,
+        modelId,
+        status: "queued",
+        stages: staleStages,
+        errorMessage: null,
+        workerId: null,
+        leaseExpiresAtIso: null,
+        heartbeatAtIso: null,
+        nextRetryAtIso: null,
+        updatedAtIso: nowIso,
+      },
+      options
+    );
+
+    await insertFactoryAuditLog(
+      {
+        id: `audit_${randomUUID()}`,
+        actorLearnerId: actor.id,
+        action: "job.regeneration_queued_for_worker",
+        jobId: job.id,
+        versionId: baseVersion.id,
+        details: {
+          stagesRequested: parsed.stages,
+          providerId: provider.id,
+          modelId,
+        },
+        createdAtIso: nowIso,
+      },
+      options
+    );
+
+    return queuedJob;
+  });
+}
+
+/**
  * Regenerates specific stages of an existing job while keeping upstream valid
  * artifacts intact, invalidating and rerunning downstream validation and
  * quality-review, and saving a new immutable `ContentVersionRecord`.
@@ -1601,7 +2036,7 @@ export async function regenerateJobStages(
   input: unknown,
   options?: FactoryPipelineOptions
 ): Promise<ExecuteFactoryJobResult> {
-  const stageParams = prepareFactoryStageRegeneration(
+  const stageParams = await prepareFactoryStageRegeneration(
     jobId,
     actor,
     input,
@@ -1614,13 +2049,13 @@ export async function regenerateJobStages(
  * Claims the job for targeted stage regeneration, schedules execution in the
  * background, and returns immediately for HTTP `202 Accepted` execution.
  */
-export function startFactoryRegenerationInBackground(
+export async function startFactoryRegenerationInBackground(
   jobId: string,
   actor: LearnerProfileDTO,
   input: unknown,
   options?: FactoryPipelineOptions
-): GenerationJobRecord {
-  const stageParams = prepareFactoryStageRegeneration(
+): Promise<GenerationJobRecord> {
+  const stageParams = await prepareFactoryStageRegeneration(
     jobId,
     actor,
     input,
@@ -1633,12 +2068,12 @@ export function startFactoryRegenerationInBackground(
  * Cancels a queued, running, or draft job without disturbing prior immutable
  * versions or published content.
  */
-export function cancelFactoryJob(
+export async function cancelFactoryJob(
   jobId: string,
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): GenerationJobRecord {
-  const job = getFactoryJobById(jobId, options);
+): Promise<GenerationJobRecord> {
+  const job = await getFactoryJobById(jobId, options);
   if (!job) {
     throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
   }
@@ -1668,19 +2103,23 @@ export function cancelFactoryJob(
       : stage
   );
 
-  const db = getDatabase(options?.dbPath);
-  const cancelledJob = withTransaction(db, () => {
-    const updatedJob = updateFactoryJobState(
+  const adapter = getDatabaseAdapter(options);
+  const cancelledJob = await adapter.transaction(async () => {
+    const updatedJob = await updateFactoryJobState(
       job.id,
       {
         status: "cancelled",
         stages: updatedStages,
         errorMessage: "Cancelled by user.",
+        workerId: null,
+        leaseExpiresAtIso: null,
+        heartbeatAtIso: null,
+        nextRetryAtIso: null,
         updatedAtIso: nowIso,
       },
       options
     );
-    insertFactoryAuditLog(
+    await insertFactoryAuditLog(
       {
         id: `audit_${randomUUID()}`,
         actorLearnerId: actor.id,
@@ -1704,16 +2143,16 @@ export function cancelFactoryJob(
  * Records a governance review decision (`approved | rejected | changes-requested`).
  * Strictly requires `'reviewer'` or `'admin'` role.
  */
-export function submitReviewDecision(
+export async function submitReviewDecision(
   jobId: string,
   reviewer: LearnerProfileDTO,
   input: unknown,
   options?: FactoryPipelineOptions
-): SubmitReviewDecisionResult {
+): Promise<SubmitReviewDecisionResult> {
   assertReviewerRole(reviewer);
 
   const parsed = ReviewDecisionInputSchema.parse(input);
-  const job = getFactoryJobById(jobId, options);
+  const job = await getFactoryJobById(jobId, options);
   if (!job) {
     throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
   }
@@ -1735,10 +2174,10 @@ export function submitReviewDecision(
 
   const targetVersion =
     (parsed.versionId
-      ? getFactoryVersionById(parsed.versionId, options)
+      ? await getFactoryVersionById(parsed.versionId, options)
       : job.activeVersionId
-        ? getFactoryVersionById(job.activeVersionId, options)
-        : getLatestFactoryVersionForJob(job.id, options)) ?? null;
+        ? await getFactoryVersionById(job.activeVersionId, options)
+        : await getLatestFactoryVersionForJob(job.id, options)) ?? null;
 
   if (!targetVersion || targetVersion.jobId !== job.id) {
     throw new ServiceError(
@@ -1766,10 +2205,10 @@ export function submitReviewDecision(
         ? "rejected"
         : "awaiting-review";
 
-  const db = getDatabase(options?.dbPath);
-  const updatedJob = withTransaction(db, () => {
-    insertReviewDecision(decisionRecord, options);
-    const savedJob = updateFactoryJobState(
+  const adapter = getDatabaseAdapter(options);
+  const updatedJob = await adapter.transaction(async () => {
+    await insertReviewDecision(decisionRecord, options);
+    const savedJob = await updateFactoryJobState(
       job.id,
       {
         status: nextStatus,
@@ -1778,7 +2217,7 @@ export function submitReviewDecision(
       },
       options
     );
-    insertFactoryAuditLog(
+    await insertFactoryAuditLog(
       {
         id: `audit_${randomUUID()}`,
         actorLearnerId: reviewer.id,
@@ -1808,26 +2247,26 @@ export function submitReviewDecision(
  * `factory_published_content` without modifying static Phase 7 paths or Phase 5
  * `lesson-ds-request-journey`.
  */
-export function publishApprovedVersion(
+export async function publishApprovedVersion(
   jobId: string,
   reviewer: LearnerProfileDTO,
   input: unknown = {},
   options?: FactoryPipelineOptions
-): PublishApprovedVersionResult {
+): Promise<PublishApprovedVersionResult> {
   assertReviewerRole(reviewer);
 
   const parsed = PublishVersionInputSchema.parse(input ?? {});
-  const job = getFactoryJobById(jobId, options);
+  const job = await getFactoryJobById(jobId, options);
   if (!job) {
     throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
   }
 
   const targetVersion =
     (parsed.versionId
-      ? getFactoryVersionById(parsed.versionId, options)
+      ? await getFactoryVersionById(parsed.versionId, options)
       : job.activeVersionId
-        ? getFactoryVersionById(job.activeVersionId, options)
-        : getLatestFactoryVersionForJob(job.id, options)) ?? null;
+        ? await getFactoryVersionById(job.activeVersionId, options)
+        : await getLatestFactoryVersionForJob(job.id, options)) ?? null;
 
   if (!targetVersion || targetVersion.jobId !== job.id) {
     throw new ServiceError(
@@ -1837,7 +2276,7 @@ export function publishApprovedVersion(
     );
   }
 
-  const latestDecision = getLatestReviewDecisionForVersion(
+  const latestDecision = await getLatestReviewDecisionForVersion(
     targetVersion.id,
     options
   );
@@ -1879,16 +2318,16 @@ export function publishApprovedVersion(
     publishedAtIso: nowIso,
   };
 
-  const db = getDatabase(options?.dbPath);
-  const updatedJob = withTransaction(db, () => {
-    markActivePublicationsForLessonRolledBack(
+  const adapter = getDatabaseAdapter(options);
+  const updatedJob = await adapter.transaction(async () => {
+    await markActivePublicationsForLessonRolledBack(
       targetLessonId,
       nowIso,
       undefined,
       options
     );
-    insertPublishedContent(publication, options);
-    const nextJob = updateFactoryJobState(
+    await insertPublishedContent(publication, options);
+    const nextJob = await updateFactoryJobState(
       job.id,
       {
         status: "published",
@@ -1897,7 +2336,7 @@ export function publishApprovedVersion(
       },
       options
     );
-    insertFactoryAuditLog(
+    await insertFactoryAuditLog(
       {
         id: `audit_${randomUUID()}`,
         actorLearnerId: reviewer.id,
@@ -1930,14 +2369,14 @@ export function publishApprovedVersion(
  * snapshot), optionally promoting an approved prior version if `promoteVersionId`
  * is provided.
  */
-export function rollbackPublishedVersion(
+export async function rollbackPublishedVersion(
   publishedId: string,
   reviewer: LearnerProfileDTO,
   options?: FactoryPipelineOptions & { readonly promoteVersionId?: string }
-): RollbackPublishedVersionResult {
+): Promise<RollbackPublishedVersionResult> {
   assertReviewerRole(reviewer);
 
-  const publication = getPublishedContentById(publishedId, options);
+  const publication = await getPublishedContentById(publishedId, options);
   if (!publication) {
     throw new ServiceError(
       `Published content "${publishedId}" not found.`,
@@ -1953,7 +2392,7 @@ export function rollbackPublishedVersion(
     );
   }
 
-  const job = getFactoryJobById(publication.jobId, options);
+  const job = await getFactoryJobById(publication.jobId, options);
   if (!job) {
     throw new ServiceError(
       `Parent factory job "${publication.jobId}" not found.`,
@@ -1964,7 +2403,10 @@ export function rollbackPublishedVersion(
 
   let promotedVersion: ContentVersionRecord | null = null;
   if (options?.promoteVersionId) {
-    const candidate = getFactoryVersionById(options.promoteVersionId, options);
+    const candidate = await getFactoryVersionById(
+      options.promoteVersionId,
+      options
+    );
     if (!candidate || candidate.jobId !== job.id) {
       throw new ServiceError(
         `Promotion version "${options.promoteVersionId}" not found for job "${job.id}".`,
@@ -1972,7 +2414,7 @@ export function rollbackPublishedVersion(
         "VERSION_NOT_FOUND"
       );
     }
-    const candidateDecision = getLatestReviewDecisionForVersion(
+    const candidateDecision = await getLatestReviewDecisionForVersion(
       candidate.id,
       options
     );
@@ -2002,10 +2444,10 @@ export function rollbackPublishedVersion(
   }
 
   const nowIso = options?.nowIso ?? new Date().toISOString();
-  const db = getDatabase(options?.dbPath);
+  const adapter = getDatabaseAdapter(options);
 
-  return withTransaction(db, () => {
-    const rolledBack = markPublishedContentRolledBack(
+  return adapter.transaction(async () => {
+    const rolledBack = await markPublishedContentRolledBack(
       publication.id,
       nowIso,
       options
@@ -2020,13 +2462,13 @@ export function rollbackPublishedVersion(
 
     let promotedPublication: PublishedContentRecord | undefined;
     if (promotedVersion) {
-      markActivePublicationsForLessonRolledBack(
+      await markActivePublicationsForLessonRolledBack(
         promotedVersion.bundle.curriculumPlan.curriculumLesson.id,
         nowIso,
         undefined,
         options
       );
-      promotedPublication = insertPublishedContent(
+      promotedPublication = await insertPublishedContent(
         {
           id: `pub_${randomUUID()}`,
           jobId: job.id,
@@ -2043,7 +2485,7 @@ export function rollbackPublishedVersion(
       );
     }
 
-    const updatedJob = updateFactoryJobState(
+    const updatedJob = await updateFactoryJobState(
       job.id,
       {
         status: promotedPublication ? "published" : "approved",
@@ -2053,7 +2495,7 @@ export function rollbackPublishedVersion(
       options
     );
 
-    insertFactoryAuditLog(
+    await insertFactoryAuditLog(
       {
         id: `audit_${randomUUID()}`,
         actorLearnerId: reviewer.id,
@@ -2081,18 +2523,18 @@ export function rollbackPublishedVersion(
 /**
  * Convenience wrapper for rolling back the currently active publication of a job.
  */
-export function rollbackLatestPublishedForJob(
+export async function rollbackLatestPublishedForJob(
   jobId: string,
   reviewer: LearnerProfileDTO,
   options?: FactoryPipelineOptions & {
     readonly publishedId?: string;
     readonly promoteVersionId?: string;
   }
-): RollbackPublishedVersionResult {
+): Promise<RollbackPublishedVersionResult> {
   assertReviewerRole(reviewer);
 
   if (options?.publishedId) {
-    const target = getPublishedContentById(options.publishedId, options);
+    const target = await getPublishedContentById(options.publishedId, options);
     if (!target || target.jobId !== jobId) {
       throw new ServiceError(
         `Published content "${options.publishedId}" not found for job "${jobId}".`,
@@ -2103,7 +2545,7 @@ export function rollbackLatestPublishedForJob(
     return rollbackPublishedVersion(target.id, reviewer, options);
   }
 
-  const publications = listPublishedContentForJob(jobId, options);
+  const publications = await listPublishedContentForJob(jobId, options);
   const active = publications.find((p) => p.status === "published");
   if (!active) {
     throw new ServiceError(
@@ -2120,10 +2562,10 @@ export function rollbackLatestPublishedForJob(
  * Lists jobs scoped to the calling studio actor (own jobs for `'author'`, all
  * jobs for `'reviewer'` / `'admin'`).
  */
-export function listFactoryJobsForStudioActor(
+export async function listFactoryJobsForStudioActor(
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): GenerationJobRecord[] {
+): Promise<GenerationJobRecord[]> {
   assertStudioActor(actor);
   return listFactoryJobsForActor(actor, options);
 }
@@ -2132,22 +2574,28 @@ export function listFactoryJobsForStudioActor(
  * Retrieves full job inspection details (job + versions + decisions +
  * publications + audit logs) after enforcing owner/reviewer scoping.
  */
-export function getFactoryJobDetails(
+export async function getFactoryJobDetails(
   jobId: string,
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): JobDetailsBundle {
-  const job = getFactoryJobById(jobId, options);
+): Promise<JobDetailsBundle> {
+  const job = await getFactoryJobById(jobId, options);
   if (!job) {
     throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
   }
   assertCanAccessJob(job, actor);
 
-  const versions = listFactoryVersionsForJob(job.id, options);
+  const [versions, decisions, publications, auditLogs] = await Promise.all([
+    listFactoryVersionsForJob(job.id, options),
+    listReviewDecisionsForJob(job.id, options),
+    listPublishedContentForJob(job.id, options),
+    listFactoryAuditLogsForJob(job.id, options),
+  ]);
+
   const activeVersion =
     (job.activeVersionId
       ? versions.find((v) => v.id === job.activeVersionId) ??
-        getFactoryVersionById(job.activeVersionId, options)
+        (await getFactoryVersionById(job.activeVersionId, options))
       : null) ??
     versions[0] ??
     null;
@@ -2156,21 +2604,21 @@ export function getFactoryJobDetails(
     job,
     activeVersion,
     versions,
-    decisions: listReviewDecisionsForJob(job.id, options),
-    publications: listPublishedContentForJob(job.id, options),
-    auditLogs: listFactoryAuditLogsForJob(job.id, options),
+    decisions,
+    publications,
+    auditLogs,
   };
 }
 
 /**
  * Lists all immutable versions for a job after enforcing owner/reviewer scoping.
  */
-export function listFactoryVersionsForStudioActor(
+export async function listFactoryVersionsForStudioActor(
   jobId: string,
   actor: LearnerProfileDTO,
   options?: FactoryPipelineOptions
-): ContentVersionRecord[] {
-  const job = getFactoryJobById(jobId, options);
+): Promise<ContentVersionRecord[]> {
+  const job = await getFactoryJobById(jobId, options);
   if (!job) {
     throw new ServiceError(`Factory job "${jobId}" not found.`, 404, "JOB_NOT_FOUND");
   }
