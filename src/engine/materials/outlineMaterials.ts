@@ -7,6 +7,7 @@ export interface OutlineConfig {
   edgeThresholdDeg?: number | false;
   silhouette?: boolean;
   strokePx?: number;
+  instanced?: boolean;
 }
 
 export interface OutlinedMeshGroupOptions extends OutlineConfig {
@@ -18,12 +19,32 @@ export interface OutlinedMeshGroupOptions extends OutlineConfig {
   name?: string;
 }
 
+export interface InstancedOutlinedGroupOptions extends OutlineConfig {
+  colors?: readonly THREE.Color[];
+  outlineMaterial?: THREE.ShaderMaterial;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  name?: string;
+}
+
 const OUTLINE_VERTEX_SHADER = /* glsl */ `
 uniform float uPx;
 
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vec3 rawNormal = normalMatrix * normal;
+  vec4 localPos = vec4(position, 1.0);
+  vec3 localNormal = normal;
+  #ifdef USE_INSTANCING
+    mat3 im = mat3(instanceMatrix);
+    localNormal /= vec3(
+      max(dot(im[0], im[0]), 1e-6),
+      max(dot(im[1], im[1]), 1e-6),
+      max(dot(im[2], im[2]), 1e-6)
+    );
+    localNormal = im * localNormal;
+    localPos = instanceMatrix * localPos;
+  #endif
+  vec4 mv = modelViewMatrix * localPos;
+  vec3 rawNormal = normalMatrix * localNormal;
   float normalLen = length(rawNormal);
   vec3 viewNormal = normalLen > 1e-6 ? rawNormal / normalLen : vec3(0.0);
   mv.xyz += viewNormal * uPx * max(-mv.z, 0.1);
@@ -44,8 +65,9 @@ void main() {
 /**
  * Creates a back-face inverted-hull silhouette shader material that extrudes
  * view-space vertices by a constant screen-space pixel width (`uPx`).
- * Includes Three.js `0.187.0` tone-mapping and colorspace output chunks so
- * linear `THREE.Color` values such as `#161b26` render accurately.
+ * Includes `#ifdef USE_INSTANCING` support for `THREE.InstancedMesh` as well
+ * as Three.js `0.187.0` tone-mapping and colorspace output chunks so linear
+ * `THREE.Color` values such as `#161b26` render accurately.
  */
 export function createOutlineMaterial(
   resources: IResourceManager,
@@ -64,6 +86,9 @@ export function createOutlineMaterial(
 
   if (config.strokePx !== undefined) {
     material.userData.strokePx = config.strokePx;
+  }
+  if (config.instanced !== undefined) {
+    material.userData.instanced = config.instanced;
   }
 
   return resources.track(material, "scene");
@@ -168,12 +193,85 @@ export function createOutlinedMeshGroup(
       createOutlineMaterial(resources, {
         inkColor,
         strokePx: options.strokePx,
+        instanced: options.instanced,
       });
     const silhouetteMesh = new THREE.Mesh(geometry, outlineMaterial);
     silhouetteMesh.castShadow = false;
     silhouetteMesh.receiveShadow = false;
     silhouetteMesh.userData.inkRole = "silhouette";
     group.add(silhouetteMesh);
+  }
+
+  return group;
+}
+
+/**
+ * Builds a batched `InstancedMesh` group with optional per-instance colors
+ * and a single `USE_INSTANCING`-aware inverted-hull silhouette `InstancedMesh`.
+ */
+export function createInstancedOutlinedGroup(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  matrices: readonly THREE.Matrix4[],
+  resources: IResourceManager,
+  options: InstancedOutlinedGroupOptions = {}
+): THREE.Group {
+  const group = new THREE.Group();
+  if (options.name) {
+    group.name = options.name;
+  }
+
+  if (matrices.length === 0) {
+    return group;
+  }
+
+  const primary = new THREE.InstancedMesh(geometry, material, matrices.length);
+  for (let i = 0; i < matrices.length; i++) {
+    const matrix = matrices[i];
+    if (matrix) {
+      primary.setMatrixAt(i, matrix);
+    }
+    const color = options.colors?.[i];
+    if (color) {
+      primary.setColorAt(i, color);
+    }
+  }
+  primary.instanceMatrix.needsUpdate = true;
+  if (primary.instanceColor) {
+    primary.instanceColor.needsUpdate = true;
+  }
+  primary.castShadow = options.castShadow ?? !material.transparent;
+  primary.receiveShadow = options.receiveShadow ?? !material.transparent;
+  primary.userData.inkRole = "solid";
+  primary.computeBoundingSphere();
+  group.add(primary);
+
+  const includeSilhouette = options.silhouette ?? true;
+  if (includeSilhouette) {
+    const outlineMaterial =
+      options.outlineMaterial ??
+      createOutlineMaterial(resources, {
+        inkColor: options.inkColor ?? INK_HEX,
+        strokePx: options.strokePx,
+        instanced: true,
+      });
+    const silhouette = new THREE.InstancedMesh(
+      geometry,
+      outlineMaterial,
+      matrices.length
+    );
+    for (let i = 0; i < matrices.length; i++) {
+      const matrix = matrices[i];
+      if (matrix) {
+        silhouette.setMatrixAt(i, matrix);
+      }
+    }
+    silhouette.instanceMatrix.needsUpdate = true;
+    silhouette.castShadow = false;
+    silhouette.receiveShadow = false;
+    silhouette.userData.inkRole = "silhouette";
+    silhouette.computeBoundingSphere();
+    group.add(silhouette);
   }
 
   return group;

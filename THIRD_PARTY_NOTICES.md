@@ -21,14 +21,14 @@ ArchVerse follows a strict `REUSE > ADAPT > REFERENCE > BUILD` engineering polic
 
 1. **`Moh4696/inkworks-skill`** (`https://github.com/Moh4696/inkworks-skill`)  
    - **License:** MIT License (`Copyright (c) 2026 exploraX`)  
-   - **Used For:** Engineering drafting-sheet aesthetic, 3-step `DataTexture` toon shading, `EdgesGeometry` + `BackSide` view-space silhouette shader, and 3D-to-2D column callout layout (`src/engine/materials/*`, `src/engine/viewport/annotationProjector.ts`).
+   - **Used For:** Engineering drafting-sheet aesthetic, paper/ink/brightness-floor tokens (`#f8f9fb`, `#161b26`, `>= #8f98a7`), `Instrument Serif` / `Geist` / `Geist Mono` typographic hierarchy, double-border zone frame (`1–8`, `A–E`), open datasheet block rules, 3-step `DataTexture` toon shading, `EdgesGeometry` + `BackSide` view-space silhouette shader, dashed hidden-line ghosts/pipe rings, driver-synced normal-blended stream particles, and free-region 3D-to-2D column callout layout (`src/app/{layout.tsx,globals.css}`, `src/engine/materials/*`, `src/engine/viewport/annotationProjector.ts`, `src/components/{shell,viewport}/*`).
 
 2. **`Moh4696/open-3d-skills`** (`https://github.com/Moh4696/open-3d-skills`)  
    - **License:** MIT License (`Copyright (c) 2026 exploraX`)  
    - **Used For:**
-     - `skills/exploded-view/assets/explode.js` (`Exploder` staged smoothstep easing, `Xray` reversible shell translucency, `Picker` opacity-filtered raycasting) adapted into `src/engine/primitives/explodeController.ts`, `src/engine/primitives/xrayController.ts`, and `src/engine/viewport/interactionPicker.ts`.
-     - `skills/threejs-scene/assets/starter/{kit.js,main.js}` (`fitFov` portrait adjustment, cubic `flyTo`, `prefers-reduced-motion`, instancing helpers) adapted into `src/engine/camera/*` and `src/engine/primitives/geometryFactory.ts`.
-     - `skills/site-check/scripts/check.py` Playwright `renderer.info` / blank-canvas verification patterns adapted into `tests/e2e/visualEngine.spec.ts` and `tests/e2e/phase4VisualQA.spec.ts`.
+     - `skills/exploded-view/assets/explode.js` (`Exploder` staged smoothstep easing, `Xray` reversible shell translucency, `Picker` opacity-filtered raycasting, and `Section` reference) adapted into `src/engine/primitives/explodeController.ts`, `src/engine/primitives/xrayController.ts`, and `src/engine/viewport/interactionPicker.ts`.
+     - `skills/threejs-scene/assets/starter/{kit.js,main.js}` (`fitFov` portrait adjustment, cubic `flyTo`, `prefers-reduced-motion`, `lathe`, `sweep`, `arc`, `canvasTex`, and `Kit` `InstancedMesh` batching helpers; excluding outdoor `Sky`/`PMREMGenerator`/`GTAOPass`/`UnrealBloomPass`) adapted into `src/engine/camera/*` and `src/engine/primitives/geometryFactory.ts`.
+     - `skills/site-check/scripts/check.py` (and `skills/frame-capture/SKILL.md` deterministic readiness reference) Playwright `renderer.info` / blank-canvas / overflow / multi-breakpoint verification patterns adapted into TypeScript Playwright specs (`tests/e2e/visualEngine.spec.ts`, `tests/e2e/phase4VisualQA.spec.ts`, and Phase 10 visual QA specs).
 
 3. **`lhlGitHub/threejs-architecture-effects`** (`https://github.com/lhlGitHub/threejs-architecture-effects`)  
    - **License:** MIT License (`Copyright (c) 2026 Hailey`)  

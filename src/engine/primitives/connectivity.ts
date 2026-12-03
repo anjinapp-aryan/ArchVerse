@@ -26,9 +26,13 @@ const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const HIT_TUBE_RADIUS = 0.14;
 const HIT_TUBE_RADIAL_SEGMENTS = 6;
-const CHEVRON_RADIUS = 0.065;
-const CHEVRON_HEIGHT = 0.17;
-const CHEVRON_RADIAL_SEGMENTS = 8;
+const RAIL_RADIUS = 0.022;
+const RAIL_RADIAL_SEGMENTS = 6;
+const CHEVRON_RADIUS = 0.088;
+const CHEVRON_HEIGHT = 0.24;
+const CHEVRON_RADIAL_SEGMENTS = 6;
+const SECONDARY_CHEVRON_MIN_LENGTH = 7.5;
+const SECONDARY_CHEVRON_SCALE = 0.84;
 
 const DEFAULT_LEAD_MIN = 0.08;
 const DEFAULT_LEAD_MAX = 0.45;
@@ -96,8 +100,11 @@ export class ConnectionValidationError extends Error {
 export interface ManagedConnectionInstance extends ConnectionInstance {
   readonly line: THREE.Line;
   readonly chevronMesh: THREE.Mesh;
+  readonly railMesh?: THREE.Mesh;
+  readonly secondaryChevronMesh?: THREE.Mesh | null;
   getLabelAnchor(): Vec3Tuple;
   setSelected(selected: boolean): void;
+  refreshVisualState?(): void;
 }
 
 export interface ConnectionManagerOptions {
@@ -357,16 +364,20 @@ export function computeConduitRoute(
   );
 }
 
-function samplePolylineMidpointAndTangent(points: readonly Vec3Tuple[]): {
+function samplePolylineAtFraction(
+  points: readonly Vec3Tuple[],
+  fraction: number
+): {
   readonly position: Vec3Tuple;
   readonly tangent: Vec3Tuple;
+  readonly totalLength: number;
 } {
   if (points.length === 0) {
-    return { position: [0, 0, 0], tangent: [0, 0, 1] };
+    return { position: [0, 0, 0], tangent: [0, 0, 1], totalLength: 0 };
   }
   const first = points[0]!;
   if (points.length === 1) {
-    return { position: cloneTuple(first), tangent: [0, 0, 1] };
+    return { position: cloneTuple(first), tangent: [0, 0, 1], totalLength: 0 };
   }
 
   const segLengths: number[] = [];
@@ -378,10 +389,11 @@ function samplePolylineMidpointAndTangent(points: readonly Vec3Tuple[]): {
   }
 
   if (totalLength <= 1e-6) {
-    return { position: cloneTuple(first), tangent: [0, 0, 1] };
+    return { position: cloneTuple(first), tangent: [0, 0, 1], totalLength: 0 };
   }
 
-  const targetDistance = totalLength * 0.5;
+  const clamped = Math.min(1, Math.max(0, fraction));
+  const targetDistance = totalLength * clamped;
   let traversed = 0;
 
   for (let i = 0; i < segLengths.length; i++) {
@@ -407,14 +419,93 @@ function samplePolylineMidpointAndTangent(points: readonly Vec3Tuple[]): {
         b[1] - a[1],
         b[2] - a[2],
       ]);
-      return { position, tangent };
+      return { position, tangent, totalLength };
     }
 
     traversed += segLen;
   }
 
   const last = points[points.length - 1]!;
-  return { position: cloneTuple(last), tangent: [0, 0, 1] };
+  return { position: cloneTuple(last), tangent: [0, 0, 1], totalLength };
+}
+
+function buildFlowRailGeometry(
+  points: readonly Vec3Tuple[],
+  resources: IResourceManager
+): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const startVec = new THREE.Vector3();
+  const endVec = new THREE.Vector3();
+  const dirVec = new THREE.Vector3();
+  const midVec = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const matrix = new THREE.Matrix4();
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i]!;
+    const p1 = points[i + 1]!;
+    startVec.set(p0[0], p0[1], p0[2]);
+    endVec.set(p1[0], p1[1], p1[2]);
+    dirVec.subVectors(endVec, startVec);
+
+    const segLen = dirVec.length();
+    if (segLen <= 1e-4) {
+      continue;
+    }
+
+    dirVec.divideScalar(segLen);
+    midVec.addVectors(startVec, endVec).multiplyScalar(0.5);
+    quat.setFromUnitVectors(UP_VECTOR, dirVec);
+    matrix.compose(midVec, quat, UNIT_SCALE);
+
+    const cyl = new THREE.CylinderGeometry(
+      RAIL_RADIUS,
+      RAIL_RADIUS,
+      segLen,
+      RAIL_RADIAL_SEGMENTS,
+      1
+    );
+    cyl.applyMatrix4(matrix);
+    parts.push(cyl);
+  }
+
+  // Add chamfered bend knuckles at interior polyline vertices so orthogonal elbows join cleanly.
+  for (let i = 1; i < points.length - 1; i++) {
+    const v = points[i]!;
+    const prev = points[i - 1]!;
+    const next = points[i + 1]!;
+    if (distance3(prev, v) <= 1e-4 || distance3(v, next) <= 1e-4) {
+      continue;
+    }
+    const knuckle = new THREE.SphereGeometry(RAIL_RADIUS * 1.12, 6, 4);
+    knuckle.translate(v[0], v[1], v[2]);
+    parts.push(knuckle);
+  }
+
+  if (parts.length === 0) {
+    const anchor = points[0] ?? [0, 0, 0];
+    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    fallback.translate(anchor[0], anchor[1], anchor[2]);
+    return resources.track(fallback, "scene");
+  }
+
+  if (parts.length === 1) {
+    return resources.track(parts[0]!, "scene");
+  }
+
+  const merged = mergeGeometries(parts, false);
+  for (const tempGeo of parts) {
+    tempGeo.dispose();
+  }
+
+  if (!merged) {
+    const anchor = points[0] ?? [0, 0, 0];
+    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    fallback.translate(anchor[0], anchor[1], anchor[2]);
+    return resources.track(fallback, "scene");
+  }
+
+  return resources.track(merged, "scene");
 }
 
 function buildHitMeshGeometry(
@@ -540,6 +631,15 @@ export class ConnectionManager {
     THREE.MeshBasicMaterial
   >();
   private sharedSelectedChevronMaterial: THREE.MeshBasicMaterial | null = null;
+  private readonly sharedBaseRailMaterials = new Map<
+    PortType,
+    THREE.MeshBasicMaterial
+  >();
+  private readonly sharedConnectedRailMaterials = new Map<
+    PortType,
+    THREE.MeshBasicMaterial
+  >();
+  private sharedSelectedRailMaterial: THREE.MeshBasicMaterial | null = null;
 
   constructor(
     resources: IResourceManager,
@@ -850,6 +950,19 @@ export class ConnectionManager {
     this.sharedSelectedChevronMaterial?.dispose();
     this.sharedSelectedChevronMaterial = null;
 
+    for (const mat of this.sharedBaseRailMaterials.values()) {
+      mat.dispose();
+    }
+    this.sharedBaseRailMaterials.clear();
+
+    for (const mat of this.sharedConnectedRailMaterials.values()) {
+      mat.dispose();
+    }
+    this.sharedConnectedRailMaterials.clear();
+
+    this.sharedSelectedRailMaterial?.dispose();
+    this.sharedSelectedRailMaterial = null;
+
     this.primitives.clear();
   }
 
@@ -893,6 +1006,59 @@ export class ConnectionManager {
       );
     }
     return this.sharedSelectedChevronMaterial;
+  }
+
+  private getSharedBaseRailMaterial(
+    portType: PortType
+  ): THREE.MeshBasicMaterial {
+    let mat = this.sharedBaseRailMaterials.get(portType);
+    if (!mat) {
+      mat = this.resources.track(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
+          transparent: true,
+          opacity: 0.3,
+          depthWrite: false,
+        }),
+        "scene"
+      );
+      this.sharedBaseRailMaterials.set(portType, mat);
+    }
+    return mat;
+  }
+
+  private getSharedConnectedRailMaterial(
+    portType: PortType
+  ): THREE.MeshBasicMaterial {
+    let mat = this.sharedConnectedRailMaterials.get(portType);
+    if (!mat) {
+      mat = this.resources.track(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
+          transparent: true,
+          opacity: 0.62,
+          depthWrite: false,
+        }),
+        "scene"
+      );
+      this.sharedConnectedRailMaterials.set(portType, mat);
+    }
+    return mat;
+  }
+
+  private getSharedSelectedRailMaterial(): THREE.MeshBasicMaterial {
+    if (!this.sharedSelectedRailMaterial) {
+      this.sharedSelectedRailMaterial = this.resources.track(
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(CONDUIT_SELECTED_COLOR),
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        }),
+        "scene"
+      );
+    }
+    return this.sharedSelectedRailMaterial;
   }
 
   private resolvePrimitivesForDef(
@@ -993,9 +1159,18 @@ export class ConnectionManager {
       new THREE.LineDashedMaterial({
         color: new THREE.Color(baseColor),
         transparent: true,
-        opacity: 0.88,
-        dashSize: 0.16,
-        gapSize: 0.08,
+        opacity: 0.94,
+        dashSize: 0.18,
+        gapSize: 0.07,
+      }),
+      "scene"
+    );
+
+    const connectedLineMaterial = this.resources.track(
+      new THREE.LineBasicMaterial({
+        color: new THREE.Color(baseColor),
+        transparent: false,
+        opacity: 1,
       }),
       "scene"
     );
@@ -1009,17 +1184,38 @@ export class ConnectionManager {
       "scene"
     );
 
+    const railGeometry = buildFlowRailGeometry(points, this.resources);
+    const baseRailMaterial = this.getSharedBaseRailMaterial(
+      sourcePort.portType
+    );
+    const connectedRailMaterial = this.getSharedConnectedRailMaterial(
+      sourcePort.portType
+    );
+    const selectedRailMaterial = this.getSharedSelectedRailMaterial();
+
+    const railMesh = new THREE.Mesh(railGeometry, baseRailMaterial);
+    railMesh.name = `connection-rail-${def.id}`;
+    railMesh.castShadow = false;
+    railMesh.receiveShadow = false;
+    railMesh.renderOrder = 1;
+    railMesh.userData.connectionId = def.id;
+    root.add(railMesh);
+
     const line: THREE.Line = createDashedConduit(
       points,
       baseLineMaterial,
       this.resources,
       `connection-line-${def.id}`
     );
+    line.renderOrder = 2;
     line.userData.connectionId = def.id;
     root.add(line);
 
-    const { position: midpoint, tangent } =
-      samplePolylineMidpointAndTangent(points);
+    const {
+      position: midpoint,
+      tangent,
+      totalLength,
+    } = samplePolylineAtFraction(points, 0.5);
 
     const chevronGeometry = this.getSharedChevronGeometry();
     const baseChevronMaterial = this.getSharedBaseChevronMaterial(
@@ -1036,8 +1232,38 @@ export class ConnectionManager {
     );
     chevronMesh.castShadow = false;
     chevronMesh.receiveShadow = false;
+    chevronMesh.renderOrder = 3;
     chevronMesh.userData.connectionId = def.id;
     root.add(chevronMesh);
+
+    let secondaryChevronMesh: THREE.Mesh | null = null;
+    if (totalLength >= SECONDARY_CHEVRON_MIN_LENGTH) {
+      const tailSample = samplePolylineAtFraction(points, 0.8);
+      secondaryChevronMesh = new THREE.Mesh(
+        chevronGeometry,
+        baseChevronMaterial
+      );
+      secondaryChevronMesh.name = `connection-chevron-tail-${def.id}`;
+      secondaryChevronMesh.position.set(
+        tailSample.position[0],
+        tailSample.position[1],
+        tailSample.position[2]
+      );
+      secondaryChevronMesh.quaternion.setFromUnitVectors(
+        UP_VECTOR,
+        new THREE.Vector3(
+          tailSample.tangent[0],
+          tailSample.tangent[1],
+          tailSample.tangent[2]
+        ).normalize()
+      );
+      secondaryChevronMesh.scale.setScalar(SECONDARY_CHEVRON_SCALE);
+      secondaryChevronMesh.castShadow = false;
+      secondaryChevronMesh.receiveShadow = false;
+      secondaryChevronMesh.renderOrder = 3;
+      secondaryChevronMesh.userData.connectionId = def.id;
+      root.add(secondaryChevronMesh);
+    }
 
     const hitGeometry = buildHitMeshGeometry(points, this.resources);
     const hitMaterial = this.resources.track(
@@ -1062,6 +1288,59 @@ export class ConnectionManager {
     const labelAnchor: Vec3Tuple = cloneTuple(midpoint);
     let disposed = false;
 
+    const syncHighlightAndDimState = (): void => {
+      if (disposed) {
+        return;
+      }
+      const isSelected = root.userData.selected === true;
+      const isConnected = root.userData.highlightConnected === true;
+      const isDimmed = root.userData.dimmed === true;
+
+      if (isSelected) {
+        line.material = selectedLineMaterial;
+        railMesh.material = selectedRailMaterial;
+        chevronMesh.material = selectedChevronMaterial;
+        chevronMesh.scale.setScalar(1.24);
+        if (secondaryChevronMesh) {
+          secondaryChevronMesh.material = selectedChevronMaterial;
+          secondaryChevronMesh.scale.setScalar(SECONDARY_CHEVRON_SCALE * 1.18);
+        }
+        return;
+      }
+
+      if (isDimmed) {
+        // SelectionFocusController swaps dimmed materials onto line/meshes; keep scale understated.
+        chevronMesh.scale.setScalar(0.88);
+        if (secondaryChevronMesh) {
+          secondaryChevronMesh.scale.setScalar(SECONDARY_CHEVRON_SCALE * 0.86);
+        }
+        return;
+      }
+
+      if (isConnected) {
+        line.material = connectedLineMaterial;
+        railMesh.material = connectedRailMaterial;
+        chevronMesh.material = baseChevronMaterial;
+        chevronMesh.scale.setScalar(1.16);
+        if (secondaryChevronMesh) {
+          secondaryChevronMesh.material = baseChevronMaterial;
+          secondaryChevronMesh.scale.setScalar(SECONDARY_CHEVRON_SCALE * 1.12);
+        }
+        return;
+      }
+
+      line.material = baseLineMaterial;
+      railMesh.material = baseRailMaterial;
+      chevronMesh.material = baseChevronMaterial;
+      chevronMesh.scale.setScalar(1);
+      if (secondaryChevronMesh) {
+        secondaryChevronMesh.material = baseChevronMaterial;
+        secondaryChevronMesh.scale.setScalar(SECONDARY_CHEVRON_SCALE);
+      }
+    };
+
+    railMesh.onBeforeRender = syncHighlightAndDimState;
+
     root.updateMatrixWorld(true);
 
     return {
@@ -1073,6 +1352,8 @@ export class ConnectionManager {
       points,
       line,
       chevronMesh,
+      railMesh,
+      secondaryChevronMesh,
       hitMesh,
       getLabelAnchor(): Vec3Tuple {
         return [labelAnchor[0], labelAnchor[1], labelAnchor[2]];
@@ -1081,21 +1362,24 @@ export class ConnectionManager {
         if (disposed) {
           return;
         }
-        line.material = selected ? selectedLineMaterial : baseLineMaterial;
-        chevronMesh.material = selected
-          ? selectedChevronMaterial
-          : baseChevronMaterial;
         root.userData.selected = selected;
+        syncHighlightAndDimState();
+      },
+      refreshVisualState(): void {
+        syncHighlightAndDimState();
       },
       dispose(): void {
         if (disposed) {
           return;
         }
         disposed = true;
+        railMesh.onBeforeRender = () => {};
         root.removeFromParent();
         line.geometry.dispose();
         baseLineMaterial.dispose();
+        connectedLineMaterial.dispose();
         selectedLineMaterial.dispose();
+        railGeometry.dispose();
         hitGeometry.dispose();
         hitMaterial.dispose();
       },

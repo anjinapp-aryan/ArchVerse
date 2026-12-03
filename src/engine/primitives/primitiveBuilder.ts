@@ -5,6 +5,7 @@ import {
   COPLANAR_SEPARATION_EPSILON,
   PRIMITIVE_PAD_HEIGHT,
   type PrimitiveAssetCache,
+  joinGeometries,
 } from "./geometryFactory";
 import type {
   PortDefinition,
@@ -29,6 +30,7 @@ export interface OutlinedPartOptions {
   readonly name?: string;
   readonly isShell?: boolean;
   readonly silhouette?: boolean;
+  readonly includeEdges?: boolean;
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
   readonly edgeThresholdDeg?: number;
@@ -215,8 +217,14 @@ export function buildPrimitiveInstance(
   const padDepth = dimensions.depth + 0.24;
   const bodyBaseY = PRIMITIVE_PAD_HEIGHT + COPLANAR_SEPARATION_EPSILON;
 
-  // 1. Subtle grounded footprint pad (y in [0, PRIMITIVE_PAD_HEIGHT])
-  const padGeo = assets.getBoxGeometry(padWidth, PRIMITIVE_PAD_HEIGHT, padDepth);
+  // 1. Subtle grounded beveled footprint pad (y in [0, PRIMITIVE_PAD_HEIGHT])
+  const padGeo = assets.getBeveledBoxGeometry(
+    padWidth,
+    PRIMITIVE_PAD_HEIGHT,
+    padDepth,
+    0.014,
+    1
+  );
   const padEdges = assets.getEdgesGeometry(padGeo);
   const padGroup = new THREE.Group();
   padGroup.name = "footprint-pad";
@@ -252,31 +260,51 @@ export function buildPrimitiveInstance(
   selectionFrame.userData.nonPickable = true;
   root.add(selectionFrame);
 
-  // 3. Simulation health status beacon bar along front edge of footprint pad
+  // 3. Simulation health status beacon bar & utilization meter along front edge of footprint pad
   const beaconW = Math.min(dimensions.width * 0.44, 0.72);
   const beaconH = 0.036;
   const beaconD = 0.065;
-  const beaconGeo = assets.getBoxGeometry(beaconW, beaconH, beaconD);
-  const beaconEdges = assets.getEdgesGeometry(beaconGeo);
+  const beaconZ = padDepth * 0.5 - beaconD * 0.5 - 0.025;
+  const beaconY =
+    PRIMITIVE_PAD_HEIGHT + beaconH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+
+  const beaconGeo = assets.getBeveledBoxGeometry(
+    beaconW,
+    beaconH,
+    beaconD,
+    0.008,
+    1
+  );
   const healthIndicatorMesh = new THREE.Mesh(
     beaconGeo,
     assets.getHealthMaterial("healthy")
   );
   healthIndicatorMesh.name = "health-indicator-beacon";
-  healthIndicatorMesh.position.set(
-    0,
-    PRIMITIVE_PAD_HEIGHT + beaconH * 0.5 + COPLANAR_SEPARATION_EPSILON,
-    padDepth * 0.5 - beaconD * 0.5 - 0.025
-  );
+  healthIndicatorMesh.position.set(0, beaconY, beaconZ);
   healthIndicatorMesh.castShadow = false;
   healthIndicatorMesh.receiveShadow = false;
   healthIndicatorMesh.userData.primitiveId = config.id;
   healthIndicatorMesh.userData.inkRole = "health-beacon";
-
-  const beaconOutline = new THREE.LineSegments(beaconEdges, assets.edgeMaterial);
-  beaconOutline.userData.inkRole = "edges";
-  healthIndicatorMesh.add(beaconOutline);
   root.add(healthIndicatorMesh);
+
+  const meterH = 0.014;
+  const meterGeo = assets.getBoxGeometry(beaconW * 0.82, meterH, 0.022);
+  const utilizationMeterMesh = new THREE.Mesh(
+    meterGeo,
+    assets.getToonMaterial("ledStandby")
+  );
+  utilizationMeterMesh.name = "utilization-meter-bar";
+  utilizationMeterMesh.position.set(
+    0,
+    PRIMITIVE_PAD_HEIGHT + beaconH + meterH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
+    beaconZ
+  );
+  utilizationMeterMesh.scale.set(0.18, 1, 1);
+  utilizationMeterMesh.castShadow = false;
+  utilizationMeterMesh.receiveShadow = false;
+  utilizationMeterMesh.userData.primitiveId = config.id;
+  utilizationMeterMesh.userData.inkRole = "utilization-meter";
+  root.add(utilizationMeterMesh);
 
   // 4. Ports & local port marker nubs
   const portDefs = options.portOverrides ?? spec.createPorts(dimensions);
@@ -287,11 +315,12 @@ export function buildPrimitiveInstance(
   }
 
   if (!options.omitPortMeshes) {
-    const portNubGeo = assets.getCylinderGeometry(
-      DEFAULT_PORT_RADIUS,
-      DEFAULT_PORT_RADIUS,
+    const portNubGeo = assets.getChamferedCylinderGeometry(
+      DEFAULT_PORT_RADIUS * 0.9,
+      DEFAULT_PORT_RADIUS * 1.15,
       DEFAULT_PORT_LENGTH,
-      12
+      12,
+      0.012
     );
     const portNubEdges = assets.getEdgesGeometry(portNubGeo);
     const portGroup = new THREE.Group();
@@ -357,15 +386,17 @@ export function buildPrimitiveInstance(
         xrayShellMeshes.push(primaryMesh);
       }
 
-      const edges = assets.getEdgesGeometry(
-        geometry,
-        options.edgeThresholdDeg ?? 30
-      );
-      const edgeLines = new THREE.LineSegments(edges, assets.edgeMaterial);
-      edgeLines.userData.inkRole = "edges";
-      group.add(edgeLines);
+      if (options.includeEdges ?? true) {
+        const edges = assets.getEdgesGeometry(
+          geometry,
+          options.edgeThresholdDeg ?? 30
+        );
+        const edgeLines = new THREE.LineSegments(edges, assets.edgeMaterial);
+        edgeLines.userData.inkRole = "edges";
+        group.add(edgeLines);
+      }
 
-      if (options.silhouette ?? true) {
+      if (options.silhouette ?? (options.isShell === true || !spec.hasInternalAssembly)) {
         const silhouetteMesh = new THREE.Mesh(geometry, assets.outlineMaterial);
         silhouetteMesh.castShadow = false;
         silhouetteMesh.receiveShadow = false;
@@ -526,6 +557,19 @@ export function buildPrimitiveInstance(
         return;
       }
       healthIndicatorMesh.material = assets.getHealthMaterial(binding.health);
+      if (binding.health === "offline") {
+        utilizationMeterMesh.material = assets.getToonMaterial("accentRed");
+        utilizationMeterMesh.scale.x = 0.2;
+      } else if (binding.activeCount > 0 || binding.utilization > 0.08) {
+        utilizationMeterMesh.material = assets.getToonMaterial("ledActive");
+        utilizationMeterMesh.scale.x = Math.min(
+          1,
+          Math.max(0.22, binding.utilization)
+        );
+      } else {
+        utilizationMeterMesh.material = assets.getToonMaterial("ledStandby");
+        utilizationMeterMesh.scale.x = 0.18;
+      }
       root.userData.lastSimulationBinding = binding;
     },
     setSelected(selected: boolean) {
@@ -606,11 +650,12 @@ export function createInstancedPortMarkers(
     return group;
   }
 
-  const portNubGeo = assets.getCylinderGeometry(
-    DEFAULT_PORT_RADIUS,
-    DEFAULT_PORT_RADIUS,
+  const portNubGeo = assets.getChamferedCylinderGeometry(
+    DEFAULT_PORT_RADIUS * 0.9,
+    DEFAULT_PORT_RADIUS * 1.15,
     DEFAULT_PORT_LENGTH,
-    12
+    12,
+    0.012
   );
 
   for (const direction of PORT_DIRECTIONS) {
@@ -642,6 +687,109 @@ export function createInstancedPortMarkers(
     instanced.computeBoundingSphere();
 
     group.add(instanced);
+  }
+
+  return group;
+}
+
+export interface OpenBayEnclosureOptions {
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly depth: number;
+  readonly postSize?: number;
+  readonly plinthHeight?: number;
+  readonly topFrameHeight?: number;
+  readonly topFrameThickness?: number;
+  readonly includeGlassSidePanels?: boolean;
+}
+
+/**
+ * Builds an open-bay architectural chassis enclosure (beveled plinth, 4 corner
+ * stanchions, and hollow rounded top bezel frame) using `ctx.shellMaterial`
+ * (`isShell: true`) so internal components remain immediately legible in the
+ * default isometric view while preserving full X-Ray support.
+ */
+export function assembleOpenBayEnclosure(
+  ctx: PrimitiveAssemblyContext,
+  options: OpenBayEnclosureOptions
+): THREE.Group {
+  const { assets, shellMaterial, bodyBaseY } = ctx;
+  const w = options.width;
+  const h = options.height;
+  const d = options.depth;
+  const postSize = options.postSize ?? 0.11;
+  const plinthH = options.plinthHeight ?? 0.11;
+  const topH = options.topFrameHeight ?? 0.1;
+  const topT = options.topFrameThickness ?? Math.min(0.15, w * 0.16, d * 0.16);
+  const postH = Math.max(0.12, h - plinthH - topH - COPLANAR_SEPARATION_EPSILON * 2);
+
+  const group = new THREE.Group();
+  group.name = options.name;
+
+  // Batch plinth + 4 stanchions + hollow top frame into one merged shell mesh
+  // to preserve open-bay architecture while keeping HLD/LLD draw calls low.
+  const plinthGeo = assets.getBeveledBoxGeometry(w, plinthH, d, 0.02, 2);
+  const postGeo = assets.getBeveledBoxGeometry(postSize, postH, postSize, 0.014, 1);
+  const topFrameGeo = assets.getRoundedFrameGeometry(w, d, topH, topT);
+  const px = w * 0.5 - postSize * 0.55;
+  const pz = d * 0.5 - postSize * 0.55;
+  const postY = bodyBaseY + plinthH + postH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+  const topY =
+    bodyBaseY + plinthH + postH + topH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2;
+
+  const mergedCageGeo = joinGeometries(
+    [
+      {
+        geometry: plinthGeo,
+        position: [0, bodyBaseY + plinthH * 0.5, 0],
+      },
+      { geometry: postGeo, position: [-px, postY, -pz] },
+      { geometry: postGeo, position: [px, postY, -pz] },
+      { geometry: postGeo, position: [-px, postY, pz] },
+      { geometry: postGeo, position: [px, postY, pz] },
+      {
+        geometry: topFrameGeo,
+        position: [0, topY, 0],
+        rotation: [Math.PI * 0.5, 0, 0],
+      },
+    ],
+    ctx.resources,
+    { groundToZero: false, layerSeparation: 0 }
+  );
+
+  const cagePart = ctx.createOutlinedPart(mergedCageGeo, shellMaterial, {
+    name: `${options.name}-cage`,
+    isShell: true,
+    silhouette: true,
+  });
+  group.add(cagePart);
+
+  if (options.includeGlassSidePanels) {
+    const glassMat = assets.getToonMaterial("panelGlass");
+    const sideGlassGeo = assets.getBoxGeometry(0.018, postH * 0.72, d * 0.56);
+    const mergedGlassGeo = joinGeometries(
+      [
+        {
+          geometry: sideGlassGeo,
+          position: [-(w * 0.5 - postSize * 0.5), postY, 0],
+        },
+        {
+          geometry: sideGlassGeo,
+          position: [w * 0.5 - postSize * 0.5, postY, 0],
+        },
+      ],
+      ctx.resources,
+      { groundToZero: false, layerSeparation: 0 }
+    );
+    const glassPane = ctx.createOutlinedPart(mergedGlassGeo, glassMat, {
+      name: `${options.name}-glass-panels`,
+      includeEdges: false,
+      silhouette: false,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    group.add(glassPane);
   }
 
   return group;

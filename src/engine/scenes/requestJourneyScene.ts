@@ -5,6 +5,10 @@ import type {
   SceneAnnotationAnchor,
 } from "@/engine/core/engineTypes";
 import { ConnectionManager } from "@/engine/primitives/connectivity";
+import {
+  type ArchitecturalZonePlateOptions,
+  createArchitecturalZonePlate,
+} from "@/engine/geometry/draftingGrid";
 import { ExplodeController } from "@/engine/primitives/explodeController";
 import { PrimitiveAssetCache } from "@/engine/primitives/geometryFactory";
 import { createInstancedPortMarkers } from "@/engine/primitives/primitiveBuilder";
@@ -32,26 +36,80 @@ export {
 
 export const REQUEST_JOURNEY_CAMERA_PRESETS: CameraPresetMap = {
   isometric: {
-    position: [18.4, 17.8, 26.8],
-    target: [0.4, 0.7, -0.2],
+    position: [20.5, 20.2, 30.2],
+    target: [-0.2, 0.7, -0.7],
     fov: 44,
   },
   "top-blueprint": {
-    position: [0.2, 33.5, -0.5],
-    target: [0.2, 0.5, -0.5],
+    position: [-0.2, 39.0, -0.76],
+    target: [-0.2, 0.4, -0.8],
     fov: 44,
   },
   "front-elevation": {
-    position: [-0.2, 4.8, 28.2],
+    position: [-0.2, 5.4, 37.2],
     target: [-0.2, 1.0, -0.8],
     fov: 44,
   },
   "side-elevation": {
-    position: [28.8, 5.2, -0.8],
+    position: [31.5, 5.4, -0.8],
     target: [-0.2, 1.0, -0.8],
     fov: 44,
   },
 };
+
+const REQUEST_JOURNEY_ZONE_PLATES: readonly ArchitecturalZonePlateOptions[] = [
+  {
+    name: "zone-plate-rj-edge",
+    tier: "edge",
+    label: "Zone 01 · Edge & Ingress",
+    x: -12.15,
+    z: -2.38,
+    y: 0.002,
+    width: 7.8,
+    depth: 7.95,
+  },
+  {
+    name: "zone-plate-rj-gateway",
+    tier: "gateway",
+    label: "Zone 02 · Gateway & Routing",
+    x: -2.88,
+    z: 0.0,
+    y: 0.002,
+    width: 8.0,
+    depth: 3.6,
+  },
+  {
+    name: "zone-plate-rj-compute",
+    tier: "compute",
+    label: "Zone 03 · Microservices Compute",
+    x: 4.0,
+    z: 0.0,
+    y: 0.002,
+    width: 3.5,
+    depth: 12.6,
+  },
+  {
+    name: "zone-plate-rj-data",
+    tier: "data",
+    label: "Zone 04 · Cache & Primary Data",
+    x: 11.3,
+    z: -4.325,
+    y: 0.002,
+    width: 8.7,
+    depth: 7.25,
+  },
+  {
+    name: "zone-plate-rj-async",
+    tier: "async",
+    label: "Zone 05 · Async Messaging & Workers",
+    labelPlacement: "bottom-left",
+    x: 11.3,
+    z: 2.835,
+    y: 0.002,
+    width: 8.7,
+    depth: 7.03,
+  },
+];
 
 export const REQUEST_JOURNEY_PRIMITIVES: readonly PrimitiveConfig[] = [
   // Tier 1: Entry & Edge Resolution
@@ -531,6 +589,19 @@ export const REQUEST_JOURNEY_SCENE: BlueprintSceneDefinition =
         edgeMaterial,
         outlineMaterial,
       });
+
+      const zonePlatesGroup = new THREE.Group();
+      zonePlatesGroup.name = "request-journey-zone-plates";
+      zonePlatesGroup.userData.nonPickable = true;
+      for (const zoneOpts of REQUEST_JOURNEY_ZONE_PLATES) {
+        const plate = createArchitecturalZonePlate(resources, zoneOpts);
+        plate.userData.nonPickable = true;
+        plate.traverse((obj) => {
+          obj.userData.nonPickable = true;
+        });
+        zonePlatesGroup.add(plate);
+      }
+      contentGroup.add(zonePlatesGroup);
 
       const primitivesGroup = new THREE.Group();
       primitivesGroup.name = "request-journey-primitives";

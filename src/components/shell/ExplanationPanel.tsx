@@ -1,39 +1,43 @@
 "use client";
 
-import React from "react";
-import { SHELL_BLUEPRINT_PLACEHOLDER } from "@/engines/content/shellSchema";
+import React, { useMemo } from "react";
+import { resolveComponentLearningEntry } from "@/engine/lessons";
+import { resolveLldBlueprintForHldComponent } from "@/engine/lld/lldCatalog";
 import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
+import { SHELL_BLUEPRINT_PLACEHOLDER } from "@/engines/content/shellSchema";
 import {
   isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { LldContextPanel } from "../lld/LldContextPanel";
 import { LessonPlayer } from "./LessonPlayer";
+import { StructuredLearningGuide } from "./StructuredLearningGuide";
+
+const PHASE_DEFAULT_COMPONENT: Readonly<Record<number, string>> = {
+  1: "api-gateway",
+  2: "load-balancer",
+  3: "cache-cluster",
+  4: "database-node",
+};
 
 export function ExplanationPanel() {
   const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
+  const activeScenario = useWorkspaceStore((s) => s.activeScenario);
+  const selectedTarget = useWorkspaceStore((s) => s.selectedTarget);
+  const inspectionCatalog = useWorkspaceStore((s) => s.inspectionCatalog);
   const scrubTo = useWorkspaceStore((s) => s.scrubTo);
   const startRequestJourneyLesson = useWorkspaceStore(
     (s) => s.startRequestJourneyLesson
+  );
+  const enterLldForHldComponent = useWorkspaceStore(
+    (s) => s.enterLldForHldComponent
   );
   const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
 
   const isInsideLld =
     lldNavigation !== null &&
     getLldNavigationCurrent(lldNavigation).level === "lld";
-
-  if (isInsideLld || isInteractiveLessonSceneId(activeSceneId)) {
-    return (
-      <section
-        data-testid="explanation-panel"
-        aria-label="Synchronized Technical Explanation"
-        className="border-b border-slate-300 bg-white p-4"
-      >
-        {isInsideLld ? <LldContextPanel /> : <LessonPlayer />}
-      </section>
-    );
-  }
 
   const phases = SHELL_BLUEPRINT_PLACEHOLDER.phases;
   const activePhase =
@@ -43,35 +47,88 @@ export function ExplanationPanel() {
         (currentTimeMs < p.endMs || p.order === phases.length)
     ) ?? phases[0]!;
 
+  const selectedPrimitive = useMemo(() => {
+    if (selectedTarget?.kind !== "primitive") {
+      return null;
+    }
+    return (
+      inspectionCatalog?.primitives.find((p) => p.id === selectedTarget.id) ??
+      null
+    );
+  }, [inspectionCatalog, selectedTarget]);
+
+  const phaseComponentId =
+    selectedPrimitive?.id ??
+    PHASE_DEFAULT_COMPONENT[activePhase.order] ??
+    "api-gateway";
+
+  const learningEntry = useMemo(
+    () =>
+      resolveComponentLearningEntry({
+        primitiveType: selectedPrimitive?.type,
+        componentId: phaseComponentId,
+      }),
+    [selectedPrimitive?.type, phaseComponentId]
+  );
+
+  const lldResolution = useMemo(() => {
+    if (activeSceneId !== "demo-distributed-web-platform") {
+      return null;
+    }
+    return resolveLldBlueprintForHldComponent(
+      phaseComponentId,
+      selectedPrimitive?.type
+    );
+  }, [activeSceneId, phaseComponentId, selectedPrimitive?.type]);
+
+  if (isInsideLld || isInteractiveLessonSceneId(activeSceneId)) {
+    return (
+      <section
+        data-testid="explanation-panel"
+        aria-label="Synchronized Technical Explanation"
+        className="border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
+      >
+        {isInsideLld ? <LldContextPanel /> : <LessonPlayer />}
+      </section>
+    );
+  }
+
   return (
     <section
       data-testid="explanation-panel"
       aria-label="Synchronized Technical Explanation"
-      className="border-b border-slate-300 bg-white p-4"
+      className="space-y-3 border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-          Synchronized Explanation
-        </span>
-        <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-blue-800">
+      {/* Datasheet Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <span className="atlas-phase-num text-[38px] text-[var(--ink)]">
+            0{activePhase.order}
+          </span>
+          <div className="min-w-0">
+            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+              Synchronized Explanation
+            </span>
+            <h2 className="atlas-serif-title text-[21px] leading-tight text-[var(--ink)]">
+              {activePhase.title}
+            </h2>
+          </div>
+        </div>
+        <span className="shrink-0 border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[#1e40af]">
           PHASE {String(activePhase.order).padStart(2, "0")} /{" "}
           {String(phases.length).padStart(2, "0")}
         </span>
       </div>
 
-      <h2 className="mt-2 text-sm font-semibold text-slate-950">
-        {activePhase.title}
-      </h2>
-
-      <p className="mt-1 font-mono text-[11px] text-slate-500">
+      <p className="font-mono text-[10.5px] text-[var(--ink-3)]">
         Focus: {activePhase.focusArea}
       </p>
 
-      <p className="mt-2 text-xs leading-relaxed text-slate-700">
+      <p className="text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
         {activePhase.summary}
       </p>
 
-      <div className="mt-3 space-y-1">
+      <div className="space-y-1">
         {phases.map((phase) => {
           const isCurrent = phase.id === activePhase.id;
           return (
@@ -79,19 +136,19 @@ export function ExplanationPanel() {
               key={phase.id}
               type="button"
               onClick={() => scrubTo(phase.startMs)}
-              className={`flex w-full items-center justify-between border px-2.5 py-1.5 text-left text-xs transition-colors ${
+              className={`flex w-full items-center justify-between border px-2 py-1 text-left text-[11.5px] transition-colors ${
                 isCurrent
-                  ? "border-slate-900 bg-slate-50 font-medium text-slate-950"
-                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                  ? "border-[var(--ink)] bg-[var(--desk)] font-semibold text-[var(--ink)]"
+                  : "border-[var(--rule-soft)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--rule)] hover:text-[var(--ink)]"
               }`}
             >
               <span className="truncate">
-                <span className="mr-1.5 font-mono text-[10px] text-slate-500">
+                <span className="mr-1.5 font-mono text-[9.5px] text-[var(--ink-3)]">
                   0{phase.order}
                 </span>
                 {phase.title}
               </span>
-              <span className="ml-2 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
+              <span className="ml-2 shrink-0 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
                 {(phase.startMs / 1000).toFixed(0)}s
               </span>
             </button>
@@ -99,16 +156,25 @@ export function ExplanationPanel() {
         })}
       </div>
 
-      <div className="mt-3 border-t border-slate-200 pt-2.5">
-        <button
-          type="button"
-          data-testid="launch-request-journey-lesson"
-          onClick={startRequestJourneyLesson}
-          className="w-full border border-blue-700 bg-blue-50 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-700 hover:text-white"
-        >
-          Open Lesson 01: Request Journey
-        </button>
-      </div>
+      <button
+        type="button"
+        data-testid="launch-request-journey-lesson"
+        onClick={startRequestJourneyLesson}
+        className="w-full border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+      >
+        Open Lesson 01: Request Journey
+      </button>
+
+      {/* Synchronized A-J Component Atlas Guide */}
+      <StructuredLearningGuide
+        entry={learningEntry}
+        activeScenario={activeScenario}
+        overrideTitle={selectedPrimitive?.displayName}
+        overrideLldResolution={lldResolution}
+        onDrillToLld={() =>
+          enterLldForHldComponent(phaseComponentId, selectedPrimitive?.type)
+        }
+      />
     </section>
   );
 }

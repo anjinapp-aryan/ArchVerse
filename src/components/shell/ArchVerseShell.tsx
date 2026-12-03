@@ -27,8 +27,10 @@ export interface ArchVerseShellProps {
 }
 
 /**
- * Responsive Drafting-Sheet Workspace Shell.
- * Keeps the PersistentViewportHost mounted stably across layout breakpoints.
+ * Responsive Engineering Atlas Workspace Shell.
+ * Keeps the PersistentViewportHost mounted stably across layout breakpoints
+ * while prioritizing the 3D viewport (>= 65% desktop area) and putting the A–J
+ * Explanation & Learning hero first in the inspector rail.
  */
 export function ArchVerseShell({
   initialSceneId = "demo-server-rack",
@@ -78,22 +80,22 @@ export function ArchVerseShell({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900 lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen flex-col bg-[var(--paper)] text-[var(--ink)] lg:h-screen lg:overflow-hidden">
       <DraftingHeader />
       <LessonPersistenceSync initialSceneId={initialSceneId} />
 
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Primary Drafting Column: Persistent WebGL Viewport + Timeline Dock */}
+        {/* Primary Drafting Column: Persistent WebGL Viewport + Slim Timeline Dock */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <LldNavigationBar />
           <PersistentViewportHost initialSceneId={initialSceneId} />
           <TimelineTransport />
         </div>
 
-        {/* Unified Responsive Inspector Rail: Desktop Side Rail & Mobile Tabbed Panel */}
+        {/* Unified Responsive Inspector Rail: Learning Hero First -> Inspection -> Telemetry */}
         <aside
           aria-label="Blueprint Inspector Side Rail"
-          className={`min-h-0 flex-col border-t border-slate-300 bg-white lg:w-80 lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-96 ${
+          className={`min-h-0 flex-col border-t border-[var(--rule)] bg-[var(--paper)] lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[376px] ${
             isSideRailOpen ? "flex" : "flex lg:hidden"
           }`}
         >
@@ -118,7 +120,7 @@ export function ArchVerseShell({
                 activateMobileTab(MOBILE_TABS.length - 1);
               }
             }}
-            className="grid grid-cols-3 border-b border-slate-300 bg-slate-50 font-mono text-[11px] lg:hidden"
+            className="grid grid-cols-3 border-b border-[var(--rule)] bg-[var(--desk)] font-mono text-[10.5px] lg:hidden"
           >
             <button
               ref={(el) => {
@@ -131,10 +133,10 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "explanation"}
               aria-controls="panel-explanation"
               onClick={() => setMobilePanelTab("explanation")}
-              className={`border-r border-slate-300 px-1.5 py-2 font-medium ${
+              className={`border-r border-[var(--rule)] px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "explanation"
-                  ? "bg-white text-slate-950"
-                  : "text-slate-600"
+                  ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                  : "text-[var(--ink-2)]"
               }`}
             >
               Explanation
@@ -150,10 +152,10 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "inspection"}
               aria-controls="panel-inspection"
               onClick={() => setMobilePanelTab("inspection")}
-              className={`border-r border-slate-300 px-1.5 py-2 font-medium ${
+              className={`border-r border-[var(--rule)] px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "inspection"
-                  ? "bg-white text-slate-950"
-                  : "text-slate-600"
+                  ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                  : "text-[var(--ink-2)]"
               }`}
             >
               Inspection
@@ -169,26 +171,16 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "telemetry"}
               aria-controls="panel-telemetry"
               onClick={() => setMobilePanelTab("telemetry")}
-              className={`px-1.5 py-2 font-medium ${
+              className={`px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "telemetry"
-                  ? "bg-white text-slate-950"
-                  : "text-slate-600"
+                  ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
+                  : "text-[var(--ink-2)]"
               }`}
             >
               Telemetry &amp; Scenarios
             </button>
           </div>
 
-          <div
-            id="panel-inspection"
-            role="tabpanel"
-            aria-labelledby="tab-inspection"
-            className={
-              mobilePanelTab === "inspection" ? "block" : "hidden lg:block"
-            }
-          >
-            <InspectionPanel />
-          </div>
           <div
             id="panel-explanation"
             role="tabpanel"
@@ -198,6 +190,16 @@ export function ArchVerseShell({
             }
           >
             <ExplanationPanel />
+          </div>
+          <div
+            id="panel-inspection"
+            role="tabpanel"
+            aria-labelledby="tab-inspection"
+            className={
+              mobilePanelTab === "inspection" ? "block" : "hidden lg:block"
+            }
+          >
+            <InspectionPanel />
           </div>
           <div
             id="panel-telemetry"

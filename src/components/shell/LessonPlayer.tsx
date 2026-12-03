@@ -5,33 +5,36 @@ import Link from "next/link";
 import {
   type FlowKind,
   deriveLessonState,
+  resolveComponentLearningEntry,
 } from "@/engine/lessons";
 import { getDynamicBundleBySceneId } from "@/engine/factory/dynamicBundleStore";
 import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
+import { resolveLldBlueprintForHldComponent } from "@/engine/lld/lldCatalog";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import {
   getActiveLessonDefinition,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
+import { StructuredLearningGuide } from "./StructuredLearningGuide";
 
 const FLOW_KIND_META: Readonly<
   Record<FlowKind, { readonly label: string; readonly className: string }>
 > = {
   "synchronous-request": {
     label: "SYNC REQUEST",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]",
   },
   "synchronous-response": {
     label: "SYNC RESPONSE",
-    className: "border-emerald-700 bg-emerald-50 text-emerald-800",
+    className: "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]",
   },
   "asynchronous-background": {
     label: "ASYNC BACKGROUND",
-    className: "border-violet-700 bg-violet-50 text-violet-800",
+    className: "border-[var(--flow-async)] bg-[#f5f3ff] text-[#5b21b6]",
   },
   mixed: {
     label: "MIXED",
-    className: "border-slate-700 bg-slate-100 text-slate-800",
+    className: "border-[var(--ink-2)] bg-[var(--desk)] text-[var(--ink)]",
   },
 };
 
@@ -52,6 +55,8 @@ export function LessonPlayer() {
     (s) => s.knowledgeCheckAnswers
   );
   const showLessonDetails = useWorkspaceStore((s) => s.showLessonDetails);
+  const selectedTarget = useWorkspaceStore((s) => s.selectedTarget);
+  const inspectionCatalog = useWorkspaceStore((s) => s.inspectionCatalog);
 
   const jumpToLessonTime = useWorkspaceStore((s) => s.jumpToLessonTime);
   const nextLessonStep = useWorkspaceStore((s) => s.nextLessonStep);
@@ -62,6 +67,9 @@ export function LessonPlayer() {
   const requestCameraFocus = useWorkspaceStore((s) => s.requestCameraFocus);
   const returnToGuidedMode = useWorkspaceStore((s) => s.returnToGuidedMode);
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
+  const enterLldForHldComponent = useWorkspaceStore(
+    (s) => s.enterLldForHldComponent
+  );
 
   const activeLesson = useMemo(
     () => getActiveLessonDefinition(activeSceneId),
@@ -126,35 +134,65 @@ export function LessonPlayer() {
   const isChapterCompleted = completedSet.has(activeChapter.id);
   const primaryConnectionId = activeStep.highlightConnectionIds[0];
 
+  const syncedComponentId =
+    selectedTarget?.kind === "primitive"
+      ? selectedTarget.id
+      : activeStep.primaryComponentId;
+
+  const syncedPrimitiveMeta = useMemo(
+    () =>
+      inspectionCatalog?.primitives.find((p) => p.id === syncedComponentId) ??
+      null,
+    [inspectionCatalog, syncedComponentId]
+  );
+
+  const componentGuideEntry = useMemo(
+    () =>
+      resolveComponentLearningEntry({
+        primitiveType: syncedPrimitiveMeta?.type,
+        componentId: syncedComponentId,
+      }),
+    [syncedPrimitiveMeta?.type, syncedComponentId]
+  );
+
+  const lldResolution = useMemo(
+    () =>
+      resolveLldBlueprintForHldComponent(
+        syncedComponentId,
+        syncedPrimitiveMeta?.type
+      ),
+    [syncedComponentId, syncedPrimitiveMeta?.type]
+  );
+
   return (
     <div data-testid="lesson-player" className="space-y-3">
       {/* Header Progress & Mode Badges */}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           <span
             data-testid="lesson-chapter-badge"
-            className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-blue-800"
+            className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[#1e40af]"
           >
             CH {String(activeChapter.order).padStart(2, "0")} /{" "}
             {String(totalChapters).padStart(2, "0")}
           </span>
           <span
             data-testid="lesson-step-badge"
-            className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-slate-700"
+            className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[var(--ink)]"
           >
             STEP {String(globalStepIndex + 1).padStart(2, "0")} /{" "}
             {String(totalSteps).padStart(2, "0")}
           </span>
           <span
             data-testid="lesson-completion-progress"
-            className="font-mono text-[10px] tabular-nums text-slate-500"
+            className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]"
           >
             {completedChapterIds.length} / {totalChapters} chapters
           </span>
           {lessonState.isLessonCompleted && (
             <span
               data-testid="lesson-complete-badge"
-              className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-800"
+              className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#065f46]"
             >
               COMPLETE
             </span>
@@ -163,10 +201,10 @@ export function LessonPlayer() {
 
         <span
           data-testid="lesson-mode-badge"
-          className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+          className={`border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${
             lessonMode === "guided"
-              ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-              : "border-amber-700 bg-amber-50 text-amber-800"
+              ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
+              : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
           }`}
         >
           {lessonMode === "guided" ? "GUIDED" : "EXPLORATION"}
@@ -175,25 +213,25 @@ export function LessonPlayer() {
 
       {/* Explicit Return to Guided Mode Banner */}
       {lessonMode === "exploration" && (
-        <div className="flex items-center justify-between gap-2 border border-amber-300 bg-amber-50/80 px-2.5 py-1.5">
-          <span className="font-mono text-[10px] text-amber-900">
+        <div className="flex items-center justify-between gap-2 border border-[var(--flow-alert)] bg-[#fffbeb] px-2.5 py-1.5">
+          <span className="font-mono text-[10px] text-[#92400e]">
             Free camera exploration active
           </span>
           <button
             type="button"
             data-testid="return-to-guided-btn"
             onClick={returnToGuidedMode}
-            className="shrink-0 border border-amber-800 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900 hover:bg-amber-900 hover:text-white"
+            className="shrink-0 border border-[#92400e] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#92400e] hover:bg-[#92400e] hover:text-white"
           >
             Return to Guided Mode
           </button>
         </div>
       )}
 
-      {/* Active Chapter & Step Card */}
-      <div className="border border-slate-200 bg-slate-50/60 p-2.5">
+      {/* Editorial Chapter & Active Step Hero Block */}
+      <div className="border border-[var(--rule)] bg-[var(--desk)] p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
             {activeChapter.order}. {activeChapter.title}
           </span>
           <span
@@ -204,28 +242,33 @@ export function LessonPlayer() {
           </span>
         </div>
 
-        <h2 className="mt-1 text-sm font-semibold text-slate-950">
-          {activeStep.title}
-        </h2>
+        <div className="mt-1 flex items-baseline gap-2.5">
+          <span className="atlas-phase-num text-[34px] text-[var(--ink)]">
+            {String(activeChapter.order).padStart(2, "0")}
+          </span>
+          <h2 className="atlas-serif-title text-[22px] leading-[1.1] text-[var(--ink)]">
+            {activeStep.title}
+          </h2>
+        </div>
 
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+        <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
           {activeStep.summary}
         </p>
 
         {activeStep.inspectHint && (
-          <p className="mt-1.5 border-l-2 border-blue-600 pl-2 font-mono text-[10px] text-slate-600">
+          <p className="mt-1.5 border-l-2 border-[var(--flow-sync)] pl-2 font-mono text-[10px] text-[var(--ink-2)]">
             {activeStep.inspectHint}
           </p>
         )}
 
         {/* Step Navigation Controls */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200 pt-2">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--rule)] pt-2">
           <button
             type="button"
             aria-label="Previous Lesson Step"
             disabled={!lessonState.prevStep}
             onClick={prevLessonStep}
-            className="border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] font-medium text-slate-800 hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10.5px] font-medium text-[var(--ink)] hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             ← Prev Step
           </button>
@@ -234,7 +277,7 @@ export function LessonPlayer() {
             aria-label="Next Lesson Step"
             disabled={!lessonState.nextStep}
             onClick={nextLessonStep}
-            className="border border-slate-900 bg-slate-900 px-2.5 py-1 font-mono text-[11px] font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 font-mono text-[10.5px] font-medium text-white hover:bg-[#232938] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next Step →
           </button>
@@ -242,7 +285,7 @@ export function LessonPlayer() {
             type="button"
             aria-label="Restart Lesson"
             onClick={restartLesson}
-            className="ml-auto border border-slate-300 bg-white px-2 py-1 font-mono text-[10px] text-slate-700 hover:border-slate-900"
+            className="ml-auto border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
           >
             Restart
           </button>
@@ -259,7 +302,7 @@ export function LessonPlayer() {
             onClick={() =>
               requestCameraFocus("focus-component", activeStep.primaryComponentId)
             }
-            className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-700 hover:border-blue-700 hover:text-blue-800"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
           >
             Focus Component
           </button>
@@ -271,14 +314,14 @@ export function LessonPlayer() {
                 requestCameraFocus("focus-connection", primaryConnectionId);
               }
             }}
-            className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-700 hover:border-blue-700 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Focus Path
           </button>
           <button
             type="button"
             onClick={() => requestCameraFocus("overview")}
-            className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-700 hover:border-blue-700 hover:text-blue-800"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
           >
             Fit Architecture
           </button>
@@ -286,21 +329,21 @@ export function LessonPlayer() {
       </div>
 
       {/* Progressive Disclosure: Deep Dive + Takeaways + Matched Simulation Events */}
-      <div className="border border-slate-200 bg-white">
+      <div className="border border-[var(--rule)] bg-[var(--paper)]">
         <button
           type="button"
           data-testid="lesson-deep-dive-toggle"
           aria-expanded={showLessonDetails}
           aria-controls="lesson-deep-dive-content"
           onClick={toggleLessonDetails}
-          className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[11px] font-medium text-slate-800 hover:bg-slate-50"
+          className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[10.5px] font-medium text-[var(--ink)] hover:bg-[var(--desk)]"
         >
           <span>
             {showLessonDetails
               ? "Hide Technical Deep Dive"
               : "Show Technical Deep Dive"}
           </span>
-          <span className="text-[10px] text-slate-500">
+          <span className="text-[10px] text-[var(--ink-3)]">
             {showLessonDetails ? "▲" : "▼"}
           </span>
         </button>
@@ -309,18 +352,18 @@ export function LessonPlayer() {
           <div
             id="lesson-deep-dive-content"
             data-testid="lesson-deep-dive-content"
-            className="space-y-2.5 border-t border-slate-200 p-2.5 text-xs"
+            className="space-y-2.5 border-t border-[var(--rule)] p-2.5 text-xs"
           >
-            <p className="leading-relaxed text-slate-700">
+            <p className="leading-relaxed text-[var(--ink-2)]">
               {activeStep.deepDive}
             </p>
 
             {activeStep.keyTakeaways.length > 0 && (
               <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                   Key Takeaways
                 </div>
-                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[var(--ink-2)]">
                   {activeStep.keyTakeaways.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -328,10 +371,10 @@ export function LessonPlayer() {
               </div>
             )}
 
-            <div className="flex items-center justify-between border-t border-slate-100 pt-2">
-              <span className="font-mono text-[10px] text-slate-500">
+            <div className="flex items-center justify-between border-t border-[var(--rule-soft)] pt-2">
+              <span className="font-mono text-[10px] text-[var(--ink-3)]">
                 Primary Node:{" "}
-                <strong className="text-slate-800">
+                <strong className="text-[var(--ink)]">
                   {activeStep.primaryComponentId}
                 </strong>
               </span>
@@ -343,30 +386,30 @@ export function LessonPlayer() {
                     id: activeStep.primaryComponentId,
                   })
                 }
-                className="border border-slate-300 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-800 hover:border-blue-700 hover:text-blue-800"
+                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 Inspect Node
               </button>
             </div>
 
             {lessonState.matchedEvents.length > 0 && (
-              <div className="border-t border-slate-100 pt-2">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="border-t border-[var(--rule-soft)] pt-2">
+                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                   Live Step Events ({lessonState.matchedEvents.length})
                 </div>
                 <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto font-mono text-[10px]">
                   {lessonState.matchedEvents.map((ev) => (
                     <li
                       key={ev.id}
-                      className="flex items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700"
+                      className="flex items-center justify-between gap-2 border border-[var(--rule-soft)] bg-[var(--desk)] px-1.5 py-0.5 text-[var(--ink-2)]"
                     >
                       <span className="truncate">
-                        <span className="font-semibold text-slate-900">
+                        <span className="font-semibold text-[var(--ink)]">
                           {ev.type}
                         </span>{" "}
                         · {ev.nodeId}
                       </span>
-                      <span className="shrink-0 tabular-nums text-slate-500">
+                      <span className="shrink-0 tabular-nums text-[var(--ink-3)]">
                         {formatEventTime(ev.timestampMs)}
                       </span>
                     </li>
@@ -378,102 +421,57 @@ export function LessonPlayer() {
         )}
       </div>
 
-      {/* Interactive Knowledge Check Card */}
-      {quiz && (
-        <div
-          data-testid="lesson-knowledge-check"
-          className="border border-slate-300 bg-slate-50/70 p-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
-              Knowledge Check
+      {/* Sync Indicator when User Inspects a Different Node */}
+      {selectedTarget?.kind === "primitive" &&
+        selectedTarget.id !== activeStep.primaryComponentId && (
+          <div className="flex items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1 font-mono text-[10px] text-[#1e40af]">
+            <span className="truncate">
+              Atlas synced to selected node:{" "}
+              <strong>
+                {syncedPrimitiveMeta?.displayName ?? selectedTarget.id}
+              </strong>
             </span>
-            {isChapterCompleted && (
-              <span className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-emerald-800">
-                ✓ Chapter Completed
-              </span>
-            )}
-          </div>
-
-          <p className="mt-1.5 text-xs font-medium text-slate-900">
-            {quiz.question}
-          </p>
-
-          <div
-            role="group"
-            aria-label="Knowledge Check Options"
-            className="mt-2 space-y-1"
-          >
-            {quiz.options.map((opt, optIdx) => {
-              const isSelected = quizAnswer?.selectedOptionId === opt.id;
-              const isCorrectOption = opt.id === quiz.correctOptionId;
-              const optionBadge =
-                opt.id.length <= 3
-                  ? opt.id
-                  : String.fromCharCode(65 + (optIdx % 26));
-              let optionStyle =
-                "border-slate-300 bg-white text-slate-700 hover:border-slate-500";
-              if (isSelected) {
-                optionStyle = isCorrectOption
-                  ? "border-emerald-700 bg-emerald-50 font-medium text-emerald-950"
-                  : "border-red-700 bg-red-50 font-medium text-red-950";
-              }
-
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-option-id={opt.id}
-                  aria-pressed={isSelected}
-                  onClick={() => answerKnowledgeCheck(activeChapter.id, opt.id)}
-                  className={`flex w-full items-start gap-2 border px-2 py-1.5 text-left text-[11px] transition-colors ${optionStyle}`}
-                >
-                  <span className="font-mono text-[10px] font-semibold uppercase">
-                    {optionBadge}.
-                  </span>
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {quizAnswer && (
-            <div
-              data-testid="knowledge-check-feedback"
-              aria-live="polite"
-              className={`mt-2 border px-2 py-1.5 text-[11px] leading-relaxed ${
-                quizAnswer.isCorrect
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                  : "border-amber-300 bg-amber-50 text-amber-900"
-              }`}
+            <button
+              type="button"
+              onClick={() => setSelectedTarget(null)}
+              className="shrink-0 underline hover:text-[var(--ink)]"
             >
-              <div className="font-semibold">
-                {
-                  quiz.options.find(
-                    (opt) => opt.id === quizAnswer.selectedOptionId
-                  )?.feedback
-                }
-              </div>
-              <p className="mt-1 text-slate-700">{quiz.explanation}</p>
-            </div>
-          )}
-        </div>
-      )}
+              Sync to Step
+            </button>
+          </div>
+        )}
+
+      {/* Structured A–J Component Learning Guide + Chapter Knowledge Check (Section J) */}
+      <StructuredLearningGuide
+        entry={componentGuideEntry}
+        activeScenario={activeScenario}
+        overrideTitle={syncedPrimitiveMeta?.displayName}
+        overrideLldResolution={lldResolution}
+        onDrillToLld={() =>
+          enterLldForHldComponent(syncedComponentId, syncedPrimitiveMeta?.type)
+        }
+        chapterQuiz={quiz}
+        chapterQuizAnswer={quizAnswer}
+        isChapterCompleted={isChapterCompleted}
+        onAnswerChapterQuiz={(optionId) =>
+          answerKnowledgeCheck(activeChapter.id, optionId)
+        }
+      />
 
       {/* Chapter Syllabus Strip */}
-      <div>
+      <div className="border-t border-[var(--rule)] pt-2.5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
             {totalChapters}-Chapter Syllabus
           </span>
-          <span className="font-mono text-[10px] text-slate-500">
+          <span className="font-mono text-[9.5px] text-[var(--ink-3)]">
             {activeLesson.sheetCode}
           </span>
         </div>
 
         <div
           data-testid="lesson-syllabus-list"
-          className="mt-1.5 max-h-48 space-y-1 overflow-y-auto pr-0.5"
+          className="mt-1.5 max-h-44 space-y-1 overflow-y-auto pr-0.5"
         >
           {activeLesson.chapters.map((chapter) => {
             const isCurrent = chapter.id === activeChapter.id;
@@ -495,26 +493,26 @@ export function LessonPlayer() {
                 }
                 className={`flex w-full items-center justify-between border px-2 py-1 text-left text-[11px] transition-colors ${
                   isCurrent
-                    ? "border-slate-900 bg-slate-100 font-semibold text-slate-950"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                    ? "border-[var(--ink)] bg-[var(--desk)] font-semibold text-[var(--ink)]"
+                    : "border-[var(--rule-soft)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--rule)]"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5 truncate">
-                  <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                  <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
                     {String(chapter.order).padStart(2, "0")}
                   </span>
                   <span className="truncate">{chapter.title}</span>
                 </span>
-                <span className="ml-2 flex shrink-0 items-center gap-1.5 font-mono text-[10px]">
+                <span className="ml-2 flex shrink-0 items-center gap-1.5 font-mono text-[9.5px]">
                   {completed && (
                     <span
                       aria-label={`Chapter ${chapter.order} completed`}
-                      className="text-emerald-700"
+                      className="text-[var(--flow-response)]"
                     >
                       ✓
                     </span>
                   )}
-                  <span className="tabular-nums text-slate-500">
+                  <span className="tabular-nums text-[var(--ink-3)]">
                     {(chapter.startMs / 1000).toFixed(1)}s
                   </span>
                 </span>
@@ -524,19 +522,19 @@ export function LessonPlayer() {
         </div>
       </div>
 
-      {/* Subtle Curriculum & Dashboard Return Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 font-mono text-[10px] text-slate-600">
+      {/* Curriculum & Dashboard Return Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule-soft)] pt-2 font-mono text-[10px] text-[var(--ink-2)]">
         <Link
           href={curriculumHref}
           data-testid="lesson-curriculum-link"
-          className="font-medium text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          className="font-medium text-[#1e40af] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
         >
           Save / Resume in Curriculum
         </Link>
         <Link
           href="/dashboard"
           data-testid="lesson-dashboard-link"
-          className="hover:text-slate-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          className="hover:text-[var(--ink)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
         >
           Dashboard →
         </Link>

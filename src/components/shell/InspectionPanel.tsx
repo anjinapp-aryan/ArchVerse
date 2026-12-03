@@ -14,9 +14,9 @@ import {
 } from "@/state/useWorkspaceStore";
 
 const HEALTH_BADGE_STYLES: Readonly<Record<SimulationHealth, string>> = {
-  healthy: "border-emerald-700 bg-emerald-50 text-emerald-800",
-  degraded: "border-amber-700 bg-amber-50 text-amber-800",
-  offline: "border-red-700 bg-red-50 text-red-800",
+  healthy: "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]",
+  degraded: "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]",
+  offline: "border-[var(--flow-critical)] bg-[#fef2f2] text-[#991b1b]",
 };
 
 function encodeSelectionValue(target: SelectionTarget): string {
@@ -192,13 +192,16 @@ export function InspectionPanel() {
     <section
       data-testid="inspection-panel"
       aria-label="Blueprint Component Inspection"
-      className="border-b border-slate-300 bg-white p-4"
+      className="border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-600">
-          3D Inspection &amp; Cutaway
-        </span>
-        <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-700">
+      <div className="atlas-datasheet flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="atlas-section-index">B</span>
+          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            3D Inspection &amp; Cutaway
+          </span>
+        </div>
+        <span className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[var(--ink)]">
           {hasCatalogItems
             ? `${primitives.length}P · ${connections.length}L`
             : "STATIC"}
@@ -206,16 +209,16 @@ export function InspectionPanel() {
       </div>
 
       {/* Assembly Explode Progress Slider & X-Ray Mode Switch */}
-      <div className="mt-3 space-y-2.5 border border-slate-200 bg-slate-50/70 p-2.5">
+      <div className="mt-2.5 space-y-2 border border-[var(--rule)] bg-[var(--desk)] p-2.5">
         <div>
-          <div className="flex items-center justify-between font-mono text-[11px]">
+          <div className="flex items-center justify-between font-mono text-[10.5px]">
             <label
               htmlFor="assembly-explode-slider"
-              className="text-slate-700"
+              className="text-[var(--ink-2)]"
             >
               Explode Progress
             </label>
-            <span className="font-semibold tabular-nums text-slate-900">
+            <span className="font-semibold tabular-nums text-[var(--ink)]">
               {explodePct}%
             </span>
           </div>
@@ -230,12 +233,12 @@ export function InspectionPanel() {
             onChange={(e) =>
               setExplodeProgress(Number(e.target.value) / 100)
             }
-            className="mt-1.5 h-1.5 w-full cursor-pointer accent-blue-700"
+            className="mt-1.5 h-1.5 w-full cursor-pointer accent-[var(--flow-sync)]"
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
-          <span className="font-mono text-[11px] text-slate-700">
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--rule-soft)] pt-2">
+          <span className="font-mono text-[10.5px] text-[var(--ink-2)]">
             Shell Cutaway
           </span>
           <button
@@ -244,10 +247,10 @@ export function InspectionPanel() {
             aria-checked={xrayMode}
             data-testid="inspection-xray-toggle"
             onClick={toggleXrayMode}
-            className={`border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+            className={`border px-2.5 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
               xrayMode
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-300 bg-white text-slate-700 hover:border-slate-500"
+                ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
             }`}
           >
             X-Ray Mode
@@ -257,11 +260,11 @@ export function InspectionPanel() {
 
       {/* Component / Connection Quick-Select */}
       {hasCatalogItems ? (
-        <div className="mt-3">
+        <div className="mt-2.5">
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="inspect-target-select"
-              className="font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500"
+              className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]"
             >
               Pick or Select Target
             </label>
@@ -269,7 +272,7 @@ export function InspectionPanel() {
               <button
                 type="button"
                 onClick={() => setSelectedTarget(null)}
-                className="font-mono text-[10px] text-blue-700 hover:underline"
+                className="font-mono text-[10px] text-[#1e40af] hover:underline"
               >
                 Clear
               </button>
@@ -282,7 +285,7 @@ export function InspectionPanel() {
             onChange={(e) =>
               setSelectedTarget(decodeSelectionValue(e.target.value))
             }
-            className="mt-1.5 h-8 w-full border border-slate-300 bg-white px-2 font-mono text-xs text-slate-800 focus:border-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-1"
+            className="mt-1 h-8 w-full border border-[var(--rule)] bg-[var(--paper)] px-2 font-mono text-[11px] text-[var(--ink)] focus:border-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
           >
             <option value="">— Click 3D object or choose target —</option>
             {primitives.length > 0 && (
@@ -316,7 +319,7 @@ export function InspectionPanel() {
                   onClick={() =>
                     setSelectedTarget({ kind: "primitive", id: prim.id })
                   }
-                  className="border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 hover:border-slate-400 hover:bg-white"
+                  className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--ink)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
                 >
                   {prim.displayName}
                 </button>
@@ -325,10 +328,10 @@ export function InspectionPanel() {
           )}
         </div>
       ) : (
-        <div className="mt-3 border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-600">
+        <div className="mt-2.5 border border-[var(--rule)] bg-[var(--desk)] p-2.5 text-xs text-[var(--ink-2)]">
           <p className="leading-relaxed">
             Switch to the modular{" "}
-            <strong className="font-semibold text-slate-800">
+            <strong className="font-semibold text-[var(--ink)]">
               Distributed Web Platform
             </strong>{" "}
             blueprint to inspect 16 interactive primitives, internal cores, and
@@ -337,7 +340,7 @@ export function InspectionPanel() {
           <button
             type="button"
             onClick={() => setActiveSceneId("demo-distributed-web-platform")}
-            className="mt-2 border border-slate-900 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-slate-900 hover:bg-slate-900 hover:text-white"
+            className="mt-2 border border-[var(--ink)] bg-[var(--paper)] px-2.5 py-1 font-mono text-[10.5px] font-medium text-[var(--ink)] hover:bg-[var(--ink)] hover:text-white"
           >
             Load Distributed Web Platform
           </button>
@@ -348,14 +351,14 @@ export function InspectionPanel() {
       {selectedPrimitive && (
         <div
           data-testid="inspected-primitive-details"
-          className="mt-3 space-y-3 border border-slate-300 bg-slate-50/50 p-3"
+          className="mt-2.5 space-y-2.5 border border-[var(--ink)] bg-[var(--desk)]/60 p-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-blue-700">
+              <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#1e40af]">
                 {selectedPrimitive.category} · {selectedPrimitive.type}
               </div>
-              <h3 className="truncate text-sm font-semibold text-slate-950">
+              <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
                 {selectedPrimitive.displayName}
               </h3>
             </div>
@@ -366,7 +369,7 @@ export function InspectionPanel() {
                 onClick={() =>
                   requestCameraFocus("focus-component", selectedPrimitive.id)
                 }
-                className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-800 hover:border-blue-700 hover:text-blue-800"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 Focus Camera
               </button>
@@ -383,7 +386,7 @@ export function InspectionPanel() {
           </div>
 
           {selectedInternalPart && (
-            <div className="border border-blue-200 bg-blue-50 px-2 py-1 font-mono text-[10px] text-blue-900">
+            <div className="border border-[var(--flow-sync)] bg-[#eff6ff] px-2 py-1 font-mono text-[10px] text-[#1e40af]">
               Picked Part: <strong>{selectedInternalPart.label}</strong> (
               {selectedInternalPart.role})
             </div>
@@ -400,7 +403,7 @@ export function InspectionPanel() {
                     selectedPrimitive.type
                   )
                 }
-                className="w-full border border-blue-700 bg-blue-50 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-700 hover:text-white"
+                className="w-full border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 font-mono text-[10.5px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
               >
                 Explore LLD: {lldDrilldownResolution.blueprint.title}
               </button>
@@ -408,26 +411,26 @@ export function InspectionPanel() {
               <div
                 data-testid="lld-unavailable-inline"
                 title={lldDrilldownResolution.message}
-                className="border border-dashed border-slate-300 bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-slate-500"
+                className="border border-dashed border-[var(--rule)] bg-[var(--paper)] px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-[var(--ink-3)]"
               >
                 LLD blueprint not available for this component
               </div>
             ))}
 
-          <p className="text-xs leading-relaxed text-slate-700">
+          <p className="text-xs leading-relaxed text-[var(--ink-2)]">
             {selectedPrimitive.architecturalPurpose}
           </p>
 
           {selectedPrimitive.domainTags.length > 0 && (
-            <div className="border-t border-slate-200 pt-2">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                 Important Concepts
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1">
+              <div className="mt-1 flex flex-wrap gap-1">
                 {selectedPrimitive.domainTags.map((tag) => (
                   <span
                     key={tag}
-                    className="border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
+                    className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)]"
                   >
                     {tag}
                   </span>
@@ -438,22 +441,22 @@ export function InspectionPanel() {
 
           {selectedPrimitive.hasInternalAssembly &&
             selectedPrimitive.internalSummary && (
-              <div className="border-t border-slate-200 pt-2">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="border-t border-[var(--rule-soft)] pt-2">
+                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                   Internal Assembly
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-slate-700">
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">
                   {selectedPrimitive.internalSummary}
                 </p>
               </div>
             )}
 
           {selectedPrimitive.scalingNotes && (
-            <div className="border-t border-slate-200 pt-2">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                 Scaling Notes
               </div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-700">
+              <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">
                 {selectedPrimitive.scalingNotes}
               </p>
             </div>
@@ -461,16 +464,16 @@ export function InspectionPanel() {
 
           {/* Individual Explode & Isolate X-Ray (only when internal assembly exists) */}
           {selectedPrimitive.hasInternalAssembly && (
-            <div className="space-y-2 border-t border-slate-200 pt-2">
+            <div className="space-y-2 border-t border-[var(--rule-soft)] pt-2">
               <div>
-                <div className="flex items-center justify-between font-mono text-[11px]">
+                <div className="flex items-center justify-between font-mono text-[10.5px]">
                   <label
                     htmlFor="component-explode-slider"
-                    className="text-slate-700"
+                    className="text-[var(--ink-2)]"
                   >
                     Component Explode
                   </label>
-                  <span className="font-semibold tabular-nums text-slate-900">
+                  <span className="font-semibold tabular-nums text-[var(--ink)]">
                     {primitiveExplodePct}%
                   </span>
                 </div>
@@ -488,12 +491,12 @@ export function InspectionPanel() {
                       Number(e.target.value) / 100
                     )
                   }
-                  className="mt-1 h-1.5 w-full cursor-pointer accent-blue-700"
+                  className="mt-1 h-1.5 w-full cursor-pointer accent-[var(--flow-sync)]"
                 />
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-slate-700">
+                <span className="font-mono text-[10.5px] text-[var(--ink-2)]">
                   Scoped Cutaway
                 </span>
                 <button
@@ -506,10 +509,10 @@ export function InspectionPanel() {
                       isScopedXray ? null : selectedPrimitive.id
                     )
                   }
-                  className={`border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                  className={`border px-2.5 py-0.5 font-mono text-[10.5px] font-medium transition-colors ${
                     isScopedXray
-                      ? "border-blue-800 bg-blue-700 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-slate-500"
+                      ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
+                      : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                   }`}
                 >
                   Isolate X-Ray
@@ -520,21 +523,21 @@ export function InspectionPanel() {
 
           {/* Live Simulation Metrics */}
           {selectedNodeTelemetry && (
-            <div className="border-t border-slate-200 pt-2">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                 Live Node Telemetry
               </div>
               <dl className="mt-1.5 grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-                <div className="border border-slate-200 bg-white px-2 py-1">
-                  <dt className="text-slate-500">Queue Depth</dt>
-                  <dd className="font-semibold tabular-nums text-slate-900">
+                <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
+                  <dt className="text-[var(--ink-3)]">Queue Depth</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--ink)]">
                     {selectedNodeTelemetry.metrics.queueDepth} /{" "}
                     {selectedNodeTelemetry.metrics.maxQueueCapacity}
                   </dd>
                 </div>
-                <div className="border border-slate-200 bg-white px-2 py-1">
-                  <dt className="text-slate-500">Active / Util</dt>
-                  <dd className="font-semibold tabular-nums text-slate-900">
+                <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
+                  <dt className="text-[var(--ink-3)]">Active / Util</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--ink)]">
                     {selectedNodeTelemetry.metrics.activeCount} ·{" "}
                     {(selectedNodeTelemetry.metrics.utilization * 100).toFixed(
                       0
@@ -542,9 +545,9 @@ export function InspectionPanel() {
                     %
                   </dd>
                 </div>
-                <div className="col-span-2 flex justify-between border border-slate-200 bg-white px-2 py-1">
-                  <dt className="text-slate-500">Processing Latency</dt>
-                  <dd className="font-semibold tabular-nums text-slate-900">
+                <div className="col-span-2 flex justify-between border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
+                  <dt className="text-[var(--ink-3)]">Processing Latency</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--ink)]">
                     {selectedNodeTelemetry.metrics.processingLatencyMs.toFixed(
                       1
                     )}{" "}
@@ -557,25 +560,25 @@ export function InspectionPanel() {
 
           {/* Ports List: Separated into Inputs vs Outputs / Bidir */}
           {selectedPrimitive.ports.length > 0 && (
-            <div className="space-y-2 border-t border-slate-200 pt-2">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="space-y-2 border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                 Ports ({selectedPrimitive.ports.length})
               </div>
               {inputPorts.length > 0 && (
                 <div>
-                  <div className="font-mono text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                     Inputs ({inputPorts.length})
                   </div>
                   <ul className="mt-1 space-y-1 font-mono text-[10px]">
                     {inputPorts.map((port) => (
                       <li
                         key={port.id}
-                        className="flex items-center justify-between gap-2 border border-slate-200 bg-white px-2 py-1 text-slate-700"
+                        className="flex items-center justify-between gap-2 border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 text-[var(--ink-2)]"
                       >
-                        <span className="truncate font-medium text-slate-900">
+                        <span className="truncate font-medium text-[var(--ink)]">
                           {port.id}
                         </span>
-                        <span className="shrink-0 text-slate-500">
+                        <span className="shrink-0 text-[var(--ink-3)]">
                           {port.portType} · {port.direction} · cap{" "}
                           {port.capacity}
                         </span>
@@ -586,19 +589,19 @@ export function InspectionPanel() {
               )}
               {outputAndBidirPorts.length > 0 && (
                 <div>
-                  <div className="font-mono text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                     Outputs / Bidir ({outputAndBidirPorts.length})
                   </div>
                   <ul className="mt-1 space-y-1 font-mono text-[10px]">
                     {outputAndBidirPorts.map((port) => (
                       <li
                         key={port.id}
-                        className="flex items-center justify-between gap-2 border border-slate-200 bg-white px-2 py-1 text-slate-700"
+                        className="flex items-center justify-between gap-2 border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 text-[var(--ink-2)]"
                       >
-                        <span className="truncate font-medium text-slate-900">
+                        <span className="truncate font-medium text-[var(--ink)]">
                           {port.id}
                         </span>
-                        <span className="shrink-0 text-slate-500">
+                        <span className="shrink-0 text-[var(--ink-3)]">
                           {port.portType} · {port.direction} · cap{" "}
                           {port.capacity}
                         </span>
@@ -612,8 +615,8 @@ export function InspectionPanel() {
 
           {/* Connected Links */}
           {connectedLinks.length > 0 && (
-            <div className="border-t border-slate-200 pt-2">
-              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                 Connected Links ({connectedLinks.length})
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1">
@@ -624,7 +627,7 @@ export function InspectionPanel() {
                     onClick={() =>
                       setSelectedTarget({ kind: "connection", id: conn.id })
                     }
-                    className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-800 hover:border-blue-700 hover:text-blue-800"
+                    className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
                   >
                     {conn.label ?? conn.id}
                   </button>
@@ -639,17 +642,17 @@ export function InspectionPanel() {
       {selectedConnection && (
         <div
           data-testid="inspected-connection-details"
-          className="mt-3 space-y-2.5 border border-slate-300 bg-slate-50/50 p-3"
+          className="mt-2.5 space-y-2.5 border border-[var(--ink)] bg-[var(--desk)]/60 p-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-blue-700">
+              <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#1e40af]">
                 Conduit · {selectedConnection.portType}
               </div>
-              <h3 className="text-sm font-semibold text-slate-950">
+              <h3 className="text-sm font-semibold text-[var(--ink)]">
                 {selectedConnection.label ?? selectedConnection.id}
               </h3>
-              <p className="font-mono text-[10px] text-slate-500">
+              <p className="font-mono text-[10px] text-[var(--ink-3)]">
                 ID: {selectedConnection.id}
               </p>
             </div>
@@ -659,16 +662,16 @@ export function InspectionPanel() {
               onClick={() =>
                 requestCameraFocus("focus-connection", selectedConnection.id)
               }
-              className="shrink-0 border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-800 hover:border-blue-700 hover:text-blue-800"
+              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
             >
               Focus Path
             </button>
           </div>
 
-          <dl className="space-y-1.5 border-t border-slate-200 pt-2 font-mono text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Route</dt>
-              <dd className="text-right font-medium text-slate-900">
+          <dl className="space-y-1.5 border-t border-[var(--rule-soft)] pt-2 font-mono text-[10.5px]">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <dt className="shrink-0 text-[var(--ink-3)]">Route</dt>
+              <dd className="min-w-0 break-all text-right font-medium text-[var(--ink)]">
                 {selectedConnection.sourcePrimitiveId}.
                 {selectedConnection.sourcePortId} →{" "}
                 {selectedConnection.targetPrimitiveId}.
@@ -676,20 +679,20 @@ export function InspectionPanel() {
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Port Type</dt>
-              <dd className="uppercase text-slate-900">
+              <dt className="text-[var(--ink-3)]">Port Type</dt>
+              <dd className="uppercase text-[var(--ink)]">
                 {selectedConnection.portType}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-slate-500">Routing Style</dt>
-              <dd className="uppercase text-slate-900">
+              <dt className="text-[var(--ink-3)]">Routing Style</dt>
+              <dd className="uppercase text-[var(--ink)]">
                 {selectedConnection.routingStyle}
               </dd>
             </div>
           </dl>
 
-          <div className="flex flex-wrap gap-1.5 border-t border-slate-200 pt-2">
+          <div className="flex flex-wrap gap-1.5 border-t border-[var(--rule-soft)] pt-2">
             <button
               type="button"
               onClick={() =>
@@ -698,7 +701,7 @@ export function InspectionPanel() {
                   id: selectedConnection.sourcePrimitiveId,
                 })
               }
-              className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-800 hover:border-blue-700"
+              className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)]"
             >
               Source: {selectedConnection.sourcePrimitiveId}
             </button>
@@ -710,7 +713,7 @@ export function InspectionPanel() {
                   id: selectedConnection.targetPrimitiveId,
                 })
               }
-              className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-800 hover:border-blue-700"
+              className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)]"
             >
               Target: {selectedConnection.targetPrimitiveId}
             </button>

@@ -5,6 +5,10 @@ import type {
   SceneAnnotationAnchor,
 } from "@/engine/core/engineTypes";
 import { ConnectionManager } from "@/engine/primitives/connectivity";
+import {
+  type ArchitecturalZonePlateOptions,
+  createArchitecturalZonePlate,
+} from "@/engine/geometry/draftingGrid";
 import { ExplodeController } from "@/engine/primitives/explodeController";
 import { PrimitiveAssetCache } from "@/engine/primitives/geometryFactory";
 import { createInstancedPortMarkers } from "@/engine/primitives/primitiveBuilder";
@@ -32,26 +36,80 @@ export {
 
 export const DISTRIBUTED_WEB_PLATFORM_CAMERA_PRESETS: CameraPresetMap = {
   isometric: {
-    position: [16.8, 17.0, 24.8],
-    target: [0.4, 0.8, -0.4],
+    position: [20.2, 19.6, 29.4],
+    target: [0.2, 0.7, -0.6],
     fov: 42,
   },
   "top-blueprint": {
-    position: [0.0, 34.0, 0.04],
-    target: [0.0, 0.5, -0.4],
+    position: [0.2, 40.5, -0.66],
+    target: [0.2, 0.4, -0.7],
     fov: 40,
   },
   "front-elevation": {
-    position: [0.0, 4.8, 28.5],
-    target: [0.0, 1.1, -0.4],
+    position: [0.2, 5.4, 38.2],
+    target: [0.2, 1.0, -0.7],
     fov: 42,
   },
   "side-elevation": {
-    position: [28.5, 5.2, -0.4],
-    target: [0.0, 1.1, -0.4],
+    position: [31.5, 5.4, -0.7],
+    target: [0.2, 1.0, -0.7],
     fov: 42,
   },
 };
+
+const DISTRIBUTED_WEB_PLATFORM_ZONE_PLATES: readonly ArchitecturalZonePlateOptions[] =
+  [
+    {
+      name: "zone-plate-dwp-edge",
+      tier: "edge",
+      label: "Zone 01 · Edge & Ingress",
+      x: -11.7,
+      z: -2.5,
+      y: 0.002,
+      width: 7.3,
+      depth: 7.7,
+    },
+    {
+      name: "zone-plate-dwp-gateway",
+      tier: "gateway",
+      label: "Zone 02 · Gateway & Routing",
+      x: -3.55,
+      z: -3.15,
+      y: 0.002,
+      width: 7.4,
+      depth: 7.4,
+    },
+    {
+      name: "zone-plate-dwp-compute",
+      tier: "compute",
+      label: "Zone 03 · Compute Pool",
+      x: 2.4,
+      z: -1.1,
+      y: 0.002,
+      width: 3.3,
+      depth: 9.1,
+    },
+    {
+      name: "zone-plate-dwp-data",
+      tier: "data",
+      label: "Zone 04 · Cache & Primary Data",
+      x: 10.15,
+      z: -2.65,
+      y: 0.002,
+      width: 11.2,
+      depth: 8.2,
+    },
+    {
+      name: "zone-plate-dwp-async",
+      tier: "async",
+      label: "Zone 05 · Async Messaging & Workers",
+      x: 10.15,
+      z: 3.7,
+      y: 0.002,
+      width: 11.2,
+      depth: 3.5,
+    },
+  ];
 
 export const DISTRIBUTED_WEB_PLATFORM_PRIMITIVES: readonly PrimitiveConfig[] = [
   // Tier 1: Entry & Edge Resolution
@@ -539,6 +597,19 @@ export const DISTRIBUTED_WEB_PLATFORM_SCENE: BlueprintSceneDefinition =
         edgeMaterial,
         outlineMaterial,
       });
+
+      const zonePlatesGroup = new THREE.Group();
+      zonePlatesGroup.name = "distributed-web-platform-zone-plates";
+      zonePlatesGroup.userData.nonPickable = true;
+      for (const zoneOpts of DISTRIBUTED_WEB_PLATFORM_ZONE_PLATES) {
+        const plate = createArchitecturalZonePlate(resources, zoneOpts);
+        plate.userData.nonPickable = true;
+        plate.traverse((obj) => {
+          obj.userData.nonPickable = true;
+        });
+        zonePlatesGroup.add(plate);
+      }
+      contentGroup.add(zonePlatesGroup);
 
       const primitivesGroup = new THREE.Group();
       primitivesGroup.name = "distributed-web-platform-primitives";

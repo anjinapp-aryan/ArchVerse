@@ -1,3 +1,5 @@
+// Adapted from open-3d-skills (https://github.com/Moh4696/open-3d-skills), MIT License, Copyright (c) 2026 exploraX.
+
 import type { CameraPresetId, CameraPresetMap } from "@/engine/core/engineTypes";
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -81,6 +83,28 @@ export function computeFitDistance(
   const limitingTan = Math.min(tanV, tanH);
 
   return radius / Math.max(limitingTan, 1e-4);
+}
+
+/**
+ * Computes a clamped camera focus distance using the portrait-adjusted
+ * vertical FOV so component & LLD framing stays consistent across desktop and
+ * narrow mobile viewports without double-zooming out.
+ */
+export function computeFocusDistance(
+  radius: number,
+  baseFovDeg: number,
+  aspect: number,
+  paddingScale = 1.45,
+  minDistance = 2.4,
+  maxDistance = 32
+): number {
+  const effectiveFov = computePortraitAdjustedFov(baseFovDeg, aspect);
+  const rawDistance = computeFitDistance(radius, effectiveFov, aspect) * paddingScale;
+  const safeMin = Number.isFinite(minDistance) ? Math.max(0.5, minDistance) : 2.4;
+  const safeMax = Number.isFinite(maxDistance)
+    ? Math.max(safeMin, maxDistance)
+    : 32;
+  return Math.min(safeMax, Math.max(safeMin, rawDistance));
 }
 
 export function cloneCameraPresets(presets: CameraPresetMap): CameraPresetMap {

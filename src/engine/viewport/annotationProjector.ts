@@ -1,3 +1,6 @@
+// Adapted from inkworks-skill (https://github.com/Moh4696/inkworks-skill), MIT License, Copyright (c) 2026 exploraX.
+// Adapted from open-3d-skills (https://github.com/Moh4696/open-3d-skills), MIT License, Copyright (c) 2026 exploraX.
+
 import * as THREE from "three";
 import type {
   ProjectedAnnotation,
@@ -13,9 +16,13 @@ export interface AnnotationProjectionOptions {
 }
 
 const DEFAULT_MIN_GAP = 28;
-const DEFAULT_MARGIN_X = 28;
-const DEFAULT_MARGIN_TOP = 56;
-const DEFAULT_MARGIN_BOTTOM = 56;
+const COMPACT_MIN_GAP = 22;
+const DEFAULT_MARGIN_X = 20;
+const COMPACT_MARGIN_X = 16;
+const DEFAULT_MARGIN_TOP = 64;
+const COMPACT_MARGIN_TOP = 52;
+const DEFAULT_MARGIN_BOTTOM = 58;
+const COMPACT_MARGIN_BOTTOM = 46;
 const DEFAULT_FRUSTUM_MARGIN_NDC = 1.25;
 
 interface WorkingProjection {
@@ -52,6 +59,13 @@ function resolveVerticalColumn(
     return a.anchor.number - b.anchor.number;
   });
 
+  const availableSpan = Math.max(0, maxY - minY);
+  const safeRequestedGap = Number.isFinite(minGap) && minGap > 0 ? minGap : 0;
+  const effectiveGap =
+    items.length > 1
+      ? Math.max(0, Math.min(safeRequestedGap, availableSpan / (items.length - 1)))
+      : safeRequestedGap;
+
   for (const item of items) {
     item.labelY = clamp(item.anchorY, minY, maxY);
   }
@@ -61,8 +75,8 @@ function resolveVerticalColumn(
     const prev = items[i - 1];
     const curr = items[i];
     if (!prev || !curr) continue;
-    if (curr.labelY < prev.labelY + minGap) {
-      curr.labelY = prev.labelY + minGap;
+    if (curr.labelY < prev.labelY + effectiveGap) {
+      curr.labelY = prev.labelY + effectiveGap;
     }
   }
 
@@ -74,8 +88,8 @@ function resolveVerticalColumn(
       const next = items[i + 1];
       const curr = items[i];
       if (!next || !curr) continue;
-      if (curr.labelY > next.labelY - minGap) {
-        curr.labelY = next.labelY - minGap;
+      if (curr.labelY > next.labelY - effectiveGap) {
+        curr.labelY = next.labelY - effectiveGap;
       }
     }
   }
@@ -87,8 +101,12 @@ function resolveVerticalColumn(
     curr.labelY = clamp(curr.labelY, minY, maxY);
     if (i > 0) {
       const prev = items[i - 1];
-      if (prev && curr.labelY < prev.labelY + minGap && prev.labelY + minGap <= maxY) {
-        curr.labelY = prev.labelY + minGap;
+      if (
+        prev &&
+        curr.labelY < prev.labelY + effectiveGap &&
+        prev.labelY + effectiveGap <= maxY + 1e-6
+      ) {
+        curr.labelY = Math.min(maxY, prev.labelY + effectiveGap);
       }
     }
   }
@@ -96,7 +114,7 @@ function resolveVerticalColumn(
 
 /**
  * Pure Three.js math projection helper that maps 3D `SceneAnnotationAnchor`
- * positions into de-overlapped 2D drafting-sheet callout coordinates.
+ * positions into margin-pinned, de-overlapped 2D drafting-sheet callout columns.
  *
  * Intentionally free of DOM APIs so it can run directly in Node/Vitest.
  */
@@ -121,24 +139,35 @@ export function projectAnnotations(
     camera.updateMatrixWorld();
   }
 
-  const minGap = options.minGap ?? DEFAULT_MIN_GAP;
-  const marginX = Math.min(options.marginX ?? DEFAULT_MARGIN_X, width * 0.25);
+  const isCompactWidth = width < 700;
+  const isCompactHeight = height < 520;
+
+  const minGap =
+    options.minGap ?? (isCompactHeight ? COMPACT_MIN_GAP : DEFAULT_MIN_GAP);
+  const minSafeX = Math.min(8, width * 0.25);
+  const rawMarginX =
+    options.marginX ?? (isCompactWidth ? COMPACT_MARGIN_X : DEFAULT_MARGIN_X);
+  const marginX = Math.max(minSafeX, Math.min(rawMarginX, width * 0.25));
   const marginTop = Math.min(
-    options.marginTop ?? DEFAULT_MARGIN_TOP,
+    options.marginTop ??
+      (isCompactHeight ? COMPACT_MARGIN_TOP : DEFAULT_MARGIN_TOP),
     height * 0.35
   );
   const marginBottom = Math.min(
-    options.marginBottom ?? DEFAULT_MARGIN_BOTTOM,
+    options.marginBottom ??
+      (isCompactHeight ? COMPACT_MARGIN_BOTTOM : DEFAULT_MARGIN_BOTTOM),
     height * 0.35
   );
   const frustumLimit = options.frustumMarginNdc ?? DEFAULT_FRUSTUM_MARGIN_NDC;
 
   const midX = width * 0.5;
-  const leftLabelX = clamp(Math.max(marginX, width * 0.08), marginX, midX - 24);
+  // Pin labels strictly into the two outer side margins so leader lines route
+  // outward from the 3D architecture without pills encroaching on the models.
+  const leftLabelX = clamp(marginX, minSafeX, Math.max(minSafeX, midX - 24));
   const rightLabelX = clamp(
-    Math.min(width - marginX, width * 0.92),
-    midX + 24,
-    width - marginX
+    width - marginX,
+    Math.min(width - minSafeX, midX + 24),
+    width - minSafeX
   );
 
   const minY = marginTop;

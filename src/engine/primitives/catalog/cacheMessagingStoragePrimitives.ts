@@ -1,6 +1,9 @@
 import * as THREE from "three";
-import { COPLANAR_SEPARATION_EPSILON } from "../geometryFactory";
-import type { PrimitiveBuildSpec } from "../primitiveBuilder";
+import { COPLANAR_SEPARATION_EPSILON, joinGeometries } from "../geometryFactory";
+import {
+  assembleOpenBayEnclosure,
+  type PrimitiveBuildSpec,
+} from "../primitiveBuilder";
 import type { PrimitiveType } from "../primitiveTypes";
 
 export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
@@ -18,7 +21,7 @@ export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
     domainTags: ["cache", "memory", "redis", "key-value"],
     scalingNotes: "Vertical RAM sizing or read-replica offloading.",
     internalSummary:
-      "Cylindrical shroud housing an internal memory drum and indexed key-slot bus rings.",
+      "Open-ribbed cylindrical memory shroud framing a chamfered emerald RAM drum, 3 toroidal bank rings, and a front copper key-slot index rail.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -59,15 +62,15 @@ export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
     const bodyH = h - bodyBaseY;
     const radius = Math.min(w, d) * 0.44;
 
-    // 1. Cylindrical Memory Drum
+    // 1. Chamfered Emerald In-Memory Drum
     const drumH = bodyH * 0.62;
-    const drumR = radius * 0.56;
+    const drumR = radius * 0.54;
     const memoryDrum = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(drumR, drumR, drumH, 20),
+      assets.getChamferedCylinderGeometry(drumR, drumR, drumH, 24, 0.025),
       assets.getToonMaterial(accentPalette),
       { name: "memory-drum" }
     );
-    memoryDrum.position.set(0, bodyBaseY + drumH * 0.5 + 0.08, 0);
+    memoryDrum.position.set(0, bodyBaseY + drumH * 0.5 + 0.12, 0);
     ctx.registerPart({
       partId: "memory-drum",
       label: "In-Memory Drum",
@@ -77,18 +80,18 @@ export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
       stage: 1,
     });
 
-    // 2. Key Slot Index Assembly (front key slot + instanced memory rings)
+    // 2. Key-Slot Index Rail + 3 Toroidal RAM Bank Rings
     const keyGroup = new THREE.Group();
     keyGroup.name = "key-slot-assembly";
     const keySlot = ctx.createOutlinedPart(
-      assets.getBoxGeometry(0.18, bodyH * 0.54, 0.14),
-      assets.getToonMaterial("copper"),
+      assets.getBeveledBoxGeometry(0.18, bodyH * 0.54, 0.14, 0.02, 2),
+      assets.getToonMaterial("copperBus"),
       { name: "key-slot-rail" }
     );
-    keySlot.position.set(0, bodyBaseY + bodyH * 0.44, drumR + 0.09);
+    keySlot.position.set(0, bodyBaseY + bodyH * 0.45, drumR + 0.09);
     keyGroup.add(keySlot);
 
-    const ringGeo = assets.getTorusGeometry(drumR * 1.12, 0.038, 22, 10);
+    const ringGeo = assets.getTorusGeometry(drumR * 1.14, 0.04, 24, 10);
     const ringTransforms = [0.28, 0.48, 0.68].map((ratio) => ({
       position: [0, bodyBaseY + bodyH * ratio, 0] as const,
       rotation: [Math.PI * 0.5, 0, 0] as const,
@@ -96,7 +99,7 @@ export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
     keyGroup.add(
       ctx.createInstancedPart(
         ringGeo,
-        assets.getToonMaterial("alloy"),
+        assets.getToonMaterial("ceramicTrim"),
         ringTransforms,
         { name: "key-slot-rings" }
       )
@@ -104,26 +107,79 @@ export const CACHE_NODE_SPEC: PrimitiveBuildSpec = {
 
     ctx.registerPart({
       partId: "key-slot-assembly",
-      label: "Key Slot Index & Rings",
+      label: "Key Slot Index & RAM Rings",
       role: "internal",
       object: keyGroup,
       explodedOffset: [0, 0.88, 0.24],
       stage: 2,
     });
 
-    // 3. Cylindrical Outer Shroud (X-Ray shell)
+    // 3. Open-Ribbed Cylindrical Shroud (Chamfered Base & Crown Rings + 4 Ribs + Glass Sleeve)
+    const shroudGroup = new THREE.Group();
+    shroudGroup.name = "cache-cylindrical-shroud";
     const shroudH = bodyH * 0.88;
-    const shroud = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(radius, radius, shroudH, 24),
-      shellMaterial,
-      { name: "cache-cylindrical-shroud", isShell: true }
+    const ringH = 0.13;
+    const ribH = Math.max(
+      0.2,
+      shroudH - ringH * 2 - COPLANAR_SEPARATION_EPSILON * 2
     );
-    shroud.position.set(0, bodyBaseY + shroudH * 0.5, 0);
+    const ribY = bodyBaseY + ringH + ribH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+
+    const baseRing = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(radius, radius * 1.04, ringH, 24, 0.02),
+      shellMaterial,
+      { name: "cache-shroud-base", isShell: true }
+    );
+    baseRing.position.set(0, bodyBaseY + ringH * 0.5, 0);
+    shroudGroup.add(baseRing);
+
+    const ribGeo = assets.getBeveledBoxGeometry(0.1, ribH, 0.1, 0.014, 1);
+    const ribOrbit = radius * 0.88;
+    for (let i = 0; i < 4; i++) {
+      const angle = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const rib = ctx.createOutlinedPart(ribGeo, shellMaterial, {
+        name: `cache-shroud-rib-${i}`,
+        isShell: true,
+        silhouette: false,
+      });
+      rib.position.set(
+        Math.cos(angle) * ribOrbit,
+        ribY,
+        Math.sin(angle) * ribOrbit
+      );
+      shroudGroup.add(rib);
+    }
+
+    const topRing = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(radius * 0.92, radius, ringH, 24, 0.02),
+      shellMaterial,
+      { name: "cache-shroud-cap", isShell: true }
+    );
+    topRing.position.set(
+      0,
+      bodyBaseY + ringH + ribH + ringH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
+      0
+    );
+    shroudGroup.add(topRing);
+
+    const glassSleeve = ctx.createOutlinedPart(
+      assets.getCylinderGeometry(radius * 0.9, radius * 0.9, ribH * 0.88, 24),
+      assets.getToonMaterial("panelGlass"),
+      {
+        name: "cache-glass-sleeve",
+        silhouette: false,
+        castShadow: false,
+        receiveShadow: false,
+      }
+    );
+    glassSleeve.position.set(0, ribY, 0);
+    shroudGroup.add(glassSleeve);
+
     ctx.registerPart({
       partId: "cache-cylindrical-shroud",
-      label: "Memory Drum Shroud",
+      label: "Memory Drum Cage",
       role: "casing",
-      object: shroud,
+      object: shroudGroup,
       explodedOffset: [0, 1.32, 0],
       stage: 3,
     });
@@ -145,7 +201,7 @@ export const CACHE_CLUSTER_SPEC: PrimitiveBuildSpec = {
     domainTags: ["cache", "cluster", "sharded", "replication"],
     scalingNotes: "Consistent hashing across N cache shards.",
     internalSummary:
-      "Outer housing enclosing 3 instanced cache shard cylinders coupled by an upper replication bus.",
+      "Open-bay cluster gantry exposing 3 chamfered emerald memory drums beneath an overhead copper replication bridge.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -189,62 +245,118 @@ export const CACHE_CLUSTER_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
     const bodyH = h - bodyBaseY;
 
-    // 1. Three Internal Cache Shard Cylinders (Instanced)
+    // 1. Three Exposed Chamfered Cache Shard Drums + Base Collars
+    const shardGroup = new THREE.Group();
+    shardGroup.name = "cache-shard-cylinders";
     const shardH = bodyH * 0.54;
     const shardR = 0.26;
-    const shardY = bodyBaseY + shardH * 0.5 + 0.08;
-    const shardGeo = assets.getCylinderGeometry(shardR, shardR, shardH, 18);
+    const shardY = bodyBaseY + shardH * 0.5 + 0.13;
     const shardXs = [-w * 0.28, 0, w * 0.28];
-    const shards = ctx.createInstancedPart(
-      shardGeo,
-      assets.getToonMaterial(accentPalette),
-      shardXs.map((x) => ({ position: [x, shardY, 0] })),
-      { name: "cache-shard-cylinders" }
+
+    const shardGeo = assets.getChamferedCylinderGeometry(
+      shardR,
+      shardR * 1.06,
+      shardH,
+      20,
+      0.025
     );
+    shardGroup.add(
+      ctx.createInstancedPart(
+        shardGeo,
+        assets.getToonMaterial(accentPalette),
+        shardXs.map((x) => ({ position: [x, shardY, 0] as const })),
+        { name: "cache-shard-drums" }
+      )
+    );
+
+    const collarGeo = assets.getChamferedCylinderGeometry(
+      shardR * 0.88,
+      shardR * 0.88,
+      0.055,
+      18,
+      0.012
+    );
+    shardGroup.add(
+      ctx.createInstancedPart(
+        collarGeo,
+        assets.getToonMaterial("ceramicTrim"),
+        shardXs.map((x) => ({
+          position: [x, shardY + shardH * 0.5 + 0.03, 0] as const,
+        })),
+        { name: "cache-shard-caps" }
+      )
+    );
+
     ctx.registerPart({
       partId: "cache-shard-cylinders",
-      label: "Cache Shard Cylinders (x3)",
+      label: "Cache Shard Drums (x3)",
       role: "core",
-      object: shards,
+      object: shardGroup,
       explodedOffset: [0, 0.44, 0],
       stage: 1,
     });
 
-    // 2. Internal Replication Bus Bar
+    // 2. Sculpted Overhead Copper Replication Bridge + Drum Tap Collars
+    const busGroup = new THREE.Group();
+    busGroup.name = "cache-replication-bus";
     const busH = 0.14;
-    const busY = shardY + shardH * 0.5 + busH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.03;
+    const busY =
+      shardY + shardH * 0.5 + busH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.08;
     const replBus = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.74, busH, 0.26),
-      assets.getToonMaterial("copper"),
-      { name: "cache-replication-bus" }
+      assets.getBeveledBoxGeometry(w * 0.78, busH, 0.26, 0.02, 2),
+      assets.getToonMaterial("copperBus"),
+      { name: "cache-replication-bridge" }
     );
     replBus.position.set(0, busY, 0);
+    busGroup.add(replBus);
+
+    const tapGeo = assets.getChamferedCylinderGeometry(
+      0.09,
+      0.11,
+      0.08,
+      14,
+      0.012
+    );
+    busGroup.add(
+      ctx.createInstancedPart(
+        tapGeo,
+        assets.getToonMaterial("copper"),
+        shardXs.map((x) => ({
+          position: [x, busY - busH * 0.5 - 0.03, 0] as const,
+        })),
+        { name: "cache-replication-taps" }
+      )
+    );
+
     ctx.registerPart({
       partId: "cache-replication-bus",
-      label: "Shard Replication Bus",
+      label: "Shard Replication Bridge",
       role: "connector",
-      object: replBus,
+      object: busGroup,
       explodedOffset: [0, 0.92, 0],
       stage: 2,
     });
 
-    // 3. Outer Cluster Housing (X-Ray shell)
-    const housingH = bodyH * 0.88;
-    const housing = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.92, housingH, d * 0.86),
-      shellMaterial,
-      { name: "cache-cluster-housing", isShell: true }
-    );
-    housing.position.set(0, bodyBaseY + housingH * 0.5, 0);
+    // 3. Open-Bay Cluster Gantry Frame (X-Ray shell)
+    const housing = assembleOpenBayEnclosure(ctx, {
+      name: "cache-cluster-housing",
+      width: w * 0.92,
+      height: bodyH * 0.88,
+      depth: d * 0.86,
+      postSize: 0.11,
+      plinthHeight: 0.11,
+      topFrameHeight: 0.1,
+      topFrameThickness: 0.14,
+    });
     ctx.registerPart({
       partId: "cache-cluster-housing",
-      label: "Cache Cluster Housing",
+      label: "Cache Cluster Gantry",
       role: "casing",
       object: housing,
       explodedOffset: [0, 1.32, 0],
@@ -268,7 +380,7 @@ export const MESSAGE_BROKER_SPEC: PrimitiveBuildSpec = {
     domainTags: ["messaging", "kafka", "pubsub", "broker", "partitions"],
     scalingNotes: "Partition count scales consumer parallelism.",
     internalSummary:
-      "Outer frame enclosing an ingress topic manifold feeding 3 parallel commit-log partition lanes.",
+      "Open-bay broker frame showcasing an amber topic ingress manifold feeding 3 parallel commit-log partition lanes with sliding copper offset cursors.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -312,52 +424,76 @@ export const MESSAGE_BROKER_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
     const bodyH = h - bodyBaseY;
+    const laneZs = [-d * 0.24, 0, d * 0.24];
 
-    // 1. Topic Manifold Block
-    const manifoldH = bodyH * 0.52;
+    // 1. Topic Ingress Manifold Block + 3 Partition Fan-Out Collars
+    const manifoldGroup = new THREE.Group();
+    manifoldGroup.name = "topic-manifold";
+    const manifoldH = bodyH * 0.54;
+    const manifoldY = bodyBaseY + manifoldH * 0.5 + 0.14;
     const manifold = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.24, manifoldH, d * 0.68),
+      assets.getBeveledBoxGeometry(w * 0.24, manifoldH, d * 0.68, 0.024, 2),
       assets.getToonMaterial(accentPalette),
-      { name: "topic-manifold" }
+      { name: "topic-manifold-core" }
     );
-    manifold.position.set(-w * 0.25, bodyBaseY + manifoldH * 0.5 + 0.1, 0);
+    manifold.position.set(-w * 0.26, manifoldY, 0);
+    manifoldGroup.add(manifold);
+
+    const collarGeo = assets.getChamferedCylinderGeometry(
+      0.065,
+      0.075,
+      0.12,
+      12,
+      0.012
+    );
+    manifoldGroup.add(
+      ctx.createInstancedPart(
+        collarGeo,
+        assets.getToonMaterial("copper"),
+        laneZs.map((z) => ({
+          position: [-w * 0.12, bodyBaseY + 0.36, z] as const,
+          rotation: [0, 0, Math.PI * 0.5] as const,
+        })),
+        { name: "topic-fanout-collars" }
+      )
+    );
+
     ctx.registerPart({
       partId: "topic-manifold",
       label: "Topic Routing Manifold",
       role: "core",
-      object: manifold,
+      object: manifoldGroup,
       explodedOffset: [-0.36, 0.42, 0],
       stage: 1,
     });
 
-    // 2. Three Partition Lanes + Instanced Offset Cursors
+    // 2. Three Parallel Commit-Log Partition Lanes + Sliding Copper Offset Cursors
     const lanesGroup = new THREE.Group();
     lanesGroup.name = "partition-lanes";
-    const laneH = bodyH * 0.26;
-    const laneY = bodyBaseY + laneH * 0.5 + 0.22;
-    const laneGeo = assets.getBoxGeometry(w * 0.48, laneH, 0.24);
-    const laneZs = [-d * 0.24, 0, d * 0.24];
+    const laneH = bodyH * 0.28;
+    const laneY = bodyBaseY + laneH * 0.5 + 0.2;
+    const laneGeo = assets.getBeveledBoxGeometry(w * 0.5, laneH, 0.24, 0.02, 2);
     lanesGroup.add(
       ctx.createInstancedPart(
         laneGeo,
-        assets.getToonMaterial("alloy"),
-        laneZs.map((z) => ({ position: [w * 0.14, laneY, z] })),
+        assets.getToonMaterial("brushedAlloy"),
+        laneZs.map((z) => ({ position: [w * 0.14, laneY, z] as const })),
         { name: "partition-lane-bars" }
       )
     );
 
-    const cursorGeo = assets.getBoxGeometry(0.14, 0.1, 0.28);
+    const cursorGeo = assets.getBeveledBoxGeometry(0.16, 0.12, 0.29, 0.018, 2);
     lanesGroup.add(
       ctx.createInstancedPart(
         cursorGeo,
-        assets.getToonMaterial("copper"),
+        assets.getToonMaterial("copperBus"),
         laneZs.map((z, idx) => ({
-          position: [w * (0.04 + idx * 0.08), laneY + laneH * 0.5 + 0.055, z],
+          position: [w * (0.02 + idx * 0.1), laneY + laneH * 0.5 + 0.065, z] as const,
         })),
         { name: "partition-offset-cursors" }
       )
@@ -372,17 +508,20 @@ export const MESSAGE_BROKER_SPEC: PrimitiveBuildSpec = {
       stage: 2,
     });
 
-    // 3. Outer Broker Frame (X-Ray shell)
-    const frameH = bodyH * 0.88;
-    const frame = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.92, frameH, d * 0.88),
-      shellMaterial,
-      { name: "broker-outer-frame", isShell: true }
-    );
-    frame.position.set(0, bodyBaseY + frameH * 0.5, 0);
+    // 3. Open-Bay Broker Chassis Frame (X-Ray shell)
+    const frame = assembleOpenBayEnclosure(ctx, {
+      name: "broker-outer-frame",
+      width: w * 0.92,
+      height: bodyH * 0.88,
+      depth: d * 0.88,
+      postSize: 0.11,
+      plinthHeight: 0.11,
+      topFrameHeight: 0.1,
+      topFrameThickness: 0.14,
+    });
     ctx.registerPart({
       partId: "broker-outer-frame",
-      label: "Broker Outer Frame",
+      label: "Broker Chassis Frame",
       role: "casing",
       object: frame,
       explodedOffset: [0, 1.28, 0],
@@ -406,7 +545,7 @@ export const QUEUE_NODE_SPEC: PrimitiveBuildSpec = {
     domainTags: ["queue", "fifo", "buffer", "backpressure"],
     scalingNotes: "Partitioned or sharded queues absorb producer spikes.",
     internalSummary:
-      "Channeled FIFO buffer trough housing 5 instanced message slots between copper guide rails.",
+      "Open-top FIFO conveyor trough with copper guide rails flanking 5 beveled message blocks along the queue lane.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -446,35 +585,58 @@ export const QUEUE_NODE_SPEC: PrimitiveBuildSpec = {
     const d = dimensions.depth;
     const bodyH = h - bodyBaseY;
 
-    // 1. Instanced FIFO Queue Slots (5 ordered slots along X)
-    const slotH = bodyH * 0.42;
+    // 1. Five Staggered Beveled FIFO Message Slot Blocks
+    const slotsGroup = new THREE.Group();
+    slotsGroup.name = "fifo-queue-slots";
+    const slotH = bodyH * 0.46;
     const slotY = bodyBaseY + slotH * 0.5 + 0.14;
-    const slotGeo = assets.getBoxGeometry(0.24, slotH, d * 0.46);
+    const slotGeo = assets.getBeveledBoxGeometry(0.24, slotH, d * 0.42, 0.022, 2);
     const slotXs = [-0.68, -0.34, 0, 0.34, 0.68];
-    const queueSlots = ctx.createInstancedPart(
-      slotGeo,
-      assets.getToonMaterial(accentPalette),
-      slotXs.map((x) => ({ position: [x, slotY, 0] })),
-      { name: "fifo-queue-slots" }
+    slotsGroup.add(
+      ctx.createInstancedPart(
+        slotGeo,
+        assets.getToonMaterial(accentPalette),
+        slotXs.map((x, idx) => ({
+          position: [x, slotY + (idx % 2 === 0 ? 0 : 0.03), 0] as const,
+        })),
+        { name: "fifo-message-blocks" }
+      )
     );
+
+    const capGeo = assets.getBoxGeometry(0.16, 0.036, d * 0.28);
+    slotsGroup.add(
+      ctx.createInstancedPart(
+        capGeo,
+        assets.getToonMaterial("ceramicTrim"),
+        slotXs.map((x, idx) => ({
+          position: [
+            x,
+            slotY + slotH * 0.5 + 0.02 + (idx % 2 === 0 ? 0 : 0.03),
+            0,
+          ] as const,
+        })),
+        { name: "fifo-slot-caps", includeEdges: false }
+      )
+    );
+
     ctx.registerPart({
       partId: "fifo-queue-slots",
       label: "FIFO Buffer Slots (x5)",
       role: "core",
-      object: queueSlots,
+      object: slotsGroup,
       explodedOffset: [0, 0.45, 0],
       stage: 1,
     });
 
-    // 2. Dual Guide Rails (Instanced)
-    const railH = bodyH * 0.24;
-    const railGeo = assets.getBoxGeometry(w * 0.82, railH, 0.1);
+    // 2. Dual Copper Conveyor Guide Rails
+    const railH = bodyH * 0.28;
+    const railGeo = assets.getBeveledBoxGeometry(w * 0.82, railH, 0.11, 0.018, 2);
     const rails = ctx.createInstancedPart(
       railGeo,
-      assets.getToonMaterial("copper"),
+      assets.getToonMaterial("copperBus"),
       [
-        { position: [0, bodyBaseY + railH * 0.5 + 0.12, -d * 0.32] },
-        { position: [0, bodyBaseY + railH * 0.5 + 0.12, d * 0.32] },
+        { position: [0, bodyBaseY + railH * 0.5 + 0.14, -d * 0.3] },
+        { position: [0, bodyBaseY + railH * 0.5 + 0.14, d * 0.3] },
       ],
       { name: "fifo-guide-rails" }
     );
@@ -487,17 +649,38 @@ export const QUEUE_NODE_SPEC: PrimitiveBuildSpec = {
       stage: 2,
     });
 
-    // 3. Outer Channeled Buffer Trough (X-Ray shell)
-    const troughH = bodyH * 0.84;
-    const trough = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.92, troughH, d * 0.86),
-      shellMaterial,
-      { name: "queue-buffer-trough", isShell: true }
+    // 3. Open-Top Channeled Buffer Trough (Floor + Low Side Walls + End Brackets merged)
+    const floorH = 0.11;
+    const wallH = bodyH * 0.36;
+    const wallY = bodyBaseY + floorH + wallH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+    const floorGeo = assets.getBeveledBoxGeometry(w * 0.92, floorH, d * 0.86, 0.02, 2);
+    const wallGeo = assets.getBeveledBoxGeometry(w * 0.9, wallH, 0.1, 0.015, 1);
+    const endGateGeo = assets.getBeveledBoxGeometry(
+      0.1,
+      wallH * 0.9,
+      d * 0.68,
+      0.014,
+      1
     );
-    trough.position.set(0, bodyBaseY + troughH * 0.5, 0);
+    const mergedTroughGeo = joinGeometries(
+      [
+        { geometry: floorGeo, position: [0, bodyBaseY + floorH * 0.5, 0] },
+        { geometry: wallGeo, position: [0, wallY, d * 0.38] },
+        { geometry: wallGeo, position: [0, wallY, -d * 0.38] },
+        { geometry: endGateGeo, position: [-w * 0.41, wallY, 0] },
+        { geometry: endGateGeo, position: [w * 0.41, wallY, 0] },
+      ],
+      ctx.resources,
+      { groundToZero: false, layerSeparation: 0 }
+    );
+    const trough = ctx.createOutlinedPart(mergedTroughGeo, shellMaterial, {
+      name: "queue-buffer-trough",
+      isShell: true,
+    });
+
     ctx.registerPart({
       partId: "queue-buffer-trough",
-      label: "FIFO Buffer Trough",
+      label: "Open FIFO Buffer Trough",
       role: "casing",
       object: trough,
       explodedOffset: [0, 1.05, 0],
@@ -521,7 +704,7 @@ export const DATABASE_NODE_SPEC: PrimitiveBuildSpec = {
     domainTags: ["database", "storage", "acid", "wal", "btree"],
     scalingNotes: "Scale via read replicas, partitioning, or NVMe IOPS.",
     internalSummary:
-      "Storage housing containing a bottom WAL/platter cylinder, mid B-Tree index block, and top query parser layer.",
+      "Open-bay structural cage framing a 3-disc chamfered WAL storage platter stack, blue B-Tree index disc, and emerald query parser crown.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -555,56 +738,103 @@ export const DATABASE_NODE_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
     const bodyH = h - bodyBaseY;
+    const platterR = Math.min(w, d) * 0.35;
 
-    // 1. WAL / Storage Platter Cylinder (bottom core)
-    const platterH = bodyH * 0.26;
-    const platterR = Math.min(w, d) * 0.34;
-    const platterY = bodyBaseY + platterH * 0.5 + 0.08;
-    const platterCyl = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(platterR, platterR, platterH, 24),
-      assets.getToonMaterial(accentPalette),
-      { name: "wal-storage-platter" }
+    // 1. Three Stacked Chamfered Storage Platters + Central Spindle Core
+    const platterGroup = new THREE.Group();
+    platterGroup.name = "wal-storage-platter";
+    const discH = bodyH * 0.11;
+    const discGap = 0.032;
+    const stackBottomY = bodyBaseY + 0.13;
+    const stackSpan = discH * 3 + discGap * 2;
+
+    const spindle = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(
+        platterR * 0.72,
+        platterR * 0.72,
+        stackSpan * 0.92,
+        20,
+        0.015
+      ),
+      assets.getToonMaterial("anodizedSlate"),
+      { name: "wal-spindle-core", silhouette: false }
     );
-    platterCyl.position.set(0, platterY, 0);
+    spindle.position.set(0, stackBottomY + stackSpan * 0.5, 0);
+    platterGroup.add(spindle);
+
+    const discGeo = assets.getChamferedCylinderGeometry(
+      platterR,
+      platterR,
+      discH,
+      26,
+      0.022
+    );
+    platterGroup.add(
+      ctx.createInstancedPart(
+        discGeo,
+        assets.getToonMaterial(accentPalette),
+        [0, 1, 2].map((idx) => ({
+          position: [
+            0,
+            stackBottomY + discH * 0.5 + idx * (discH + discGap),
+            0,
+          ] as const,
+        })),
+        { name: "wal-platter-discs" }
+      )
+    );
+
     ctx.registerPart({
       partId: "wal-storage-platter",
-      label: "WAL & Storage Platter",
+      label: "Stacked WAL Storage Platters (x3)",
       role: "core",
-      object: platterCyl,
+      object: platterGroup,
       explodedOffset: [0, 0.32, 0],
       stage: 1,
     });
 
-    // 2. B-Tree Index Block (middle internal)
-    const btreeH = bodyH * 0.22;
+    // 2. B-Tree Index Disc (middle chamfered blue cylinder)
+    const btreeH = bodyH * 0.16;
     const btreeY =
-      platterY + platterH * 0.5 + btreeH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.06;
+      stackBottomY + stackSpan + btreeH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.04;
     const btreeBlock = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.64, btreeH, d * 0.62),
+      assets.getChamferedCylinderGeometry(
+        platterR * 0.92,
+        platterR * 0.94,
+        btreeH,
+        24,
+        0.02
+      ),
       assets.getToonMaterial("accentBlue"),
       { name: "btree-index-block" }
     );
     btreeBlock.position.set(0, btreeY, 0);
     ctx.registerPart({
       partId: "btree-index-block",
-      label: "B-Tree Index Block",
+      label: "B-Tree Index Layer",
       role: "internal",
       object: btreeBlock,
       explodedOffset: [0, 0.72, 0],
       stage: 2,
     });
 
-    // 3. Query Parser Layer (upper internal)
-    const parserH = bodyH * 0.18;
+    // 3. Query Parser Crown Disc (upper chamfered emerald cylinder)
+    const parserH = bodyH * 0.14;
     const parserY =
-      btreeY + btreeH * 0.5 + parserH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.06;
+      btreeY + btreeH * 0.5 + parserH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.04;
     const parserLayer = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.58, parserH, d * 0.56),
+      assets.getChamferedCylinderGeometry(
+        platterR * 0.82,
+        platterR * 0.86,
+        parserH,
+        24,
+        0.02
+      ),
       assets.getToonMaterial("accentEmerald"),
       { name: "query-parser-layer" }
     );
@@ -618,17 +848,20 @@ export const DATABASE_NODE_SPEC: PrimitiveBuildSpec = {
       stage: 2,
     });
 
-    // 4. Outer Database Housing (X-Ray shell)
-    const housingH = bodyH * 0.9;
-    const housing = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.88, housingH, d * 0.86),
-      shellMaterial,
-      { name: "database-outer-housing", isShell: true }
-    );
-    housing.position.set(0, bodyBaseY + housingH * 0.5, 0);
+    // 4. Open-Bay 4-Post Storage Cage (X-Ray shell)
+    const housing = assembleOpenBayEnclosure(ctx, {
+      name: "database-outer-housing",
+      width: w * 0.88,
+      height: bodyH * 0.9,
+      depth: d * 0.86,
+      postSize: 0.11,
+      plinthHeight: 0.11,
+      topFrameHeight: 0.1,
+      topFrameThickness: 0.14,
+    });
     ctx.registerPart({
       partId: "database-outer-housing",
-      label: "Database Outer Housing",
+      label: "Database Structural Cage",
       role: "casing",
       object: housing,
       explodedOffset: [0, 1.48, 0],
@@ -652,7 +885,7 @@ export const SHARD_RING_SPEC: PrimitiveBuildSpec = {
     domainTags: ["sharding", "hash-ring", "partitioning", "storage"],
     scalingNotes: "Add shard nodes along the ring to expand capacity.",
     internalSummary:
-      "Four radially arranged instanced shard nodes coupled by an equatorial ring bus inside an octagonal shroud.",
+      "Low-profile octagonal plinth shroud exposing 4 radial chamfered shard cylinders coupled by a central copper torus ring bus.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -693,67 +926,170 @@ export const SHARD_RING_SPEC: PrimitiveBuildSpec = {
     const bodyH = h - bodyBaseY;
     const ringRadius = Math.min(w, d) * 0.26;
 
-    // 1. Four Instanced Radial Shard Nodes (N, E, S, W)
-    const shardH = bodyH * 0.52;
+    // 1. Four Chamfered Radial Shard Cylinders + Status Caps
+    const shardsGroup = new THREE.Group();
+    shardsGroup.name = "radial-shard-nodes";
+    const shardH = bodyH * 0.58;
     const shardR = 0.22;
-    const shardY = bodyBaseY + shardH * 0.5 + 0.08;
-    const shardGeo = assets.getCylinderGeometry(shardR, shardR, shardH, 16);
-    const shardTransforms = Array.from({ length: 4 }, (_, i) => {
-      const angle = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-      return {
-        position: [
-          Math.cos(angle) * ringRadius,
-          shardY,
-          Math.sin(angle) * ringRadius,
-        ] as const,
-      };
-    });
-    const shardNodes = ctx.createInstancedPart(
-      shardGeo,
-      assets.getToonMaterial("accentBlue"),
-      shardTransforms,
-      { name: "radial-shard-nodes" }
+    const shardY = bodyBaseY + shardH * 0.5 + 0.14;
+    const shardAngles = [0, 1, 2, 3].map(
+      (i) => (i / 4) * Math.PI * 2 + Math.PI * 0.25
     );
+
+    const shardGeo = assets.getChamferedCylinderGeometry(
+      shardR,
+      shardR * 1.06,
+      shardH,
+      20,
+      0.024
+    );
+    shardsGroup.add(
+      ctx.createInstancedPart(
+        shardGeo,
+        assets.getToonMaterial("accentBlue"),
+        shardAngles.map((angle) => ({
+          position: [
+            Math.cos(angle) * ringRadius,
+            shardY,
+            Math.sin(angle) * ringRadius,
+          ] as const,
+        })),
+        { name: "radial-shard-cylinders" }
+      )
+    );
+
+    const capGeo = assets.getChamferedCylinderGeometry(
+      shardR * 0.72,
+      shardR * 0.72,
+      0.045,
+      16,
+      0.01
+    );
+    shardsGroup.add(
+      ctx.createInstancedPart(
+        capGeo,
+        assets.getToonMaterial("ledActive"),
+        shardAngles.map((angle) => ({
+          position: [
+            Math.cos(angle) * ringRadius,
+            shardY + shardH * 0.5 + 0.025,
+            Math.sin(angle) * ringRadius,
+          ] as const,
+        })),
+        { name: "radial-shard-caps", includeEdges: false }
+      )
+    );
+
     ctx.registerPart({
       partId: "radial-shard-nodes",
       label: "Shard Nodes (x4)",
       role: "core",
-      object: shardNodes,
+      object: shardsGroup,
       explodedOffset: [0, 0.36, 0],
       stage: 1,
     });
 
-    // 2. Ring Bus (Torus)
+    // 2. Central Copper Torus Ring Bus + Hash Hub Disc
+    const busGroup = new THREE.Group();
+    busGroup.name = "shard-ring-bus";
+    const busY = bodyBaseY + bodyH * 0.56;
+
     const ringBus = ctx.createOutlinedPart(
-      assets.getTorusGeometry(ringRadius, 0.065, 32, 12),
+      assets.getTorusGeometry(ringRadius, 0.072, 32, 14),
       assets.getToonMaterial(accentPalette),
-      { name: "shard-ring-bus", silhouette: false }
+      { name: "shard-ring-torus", silhouette: false }
     );
     ringBus.rotation.x = Math.PI * 0.5;
-    ringBus.position.set(0, bodyBaseY + bodyH * 0.56, 0);
+    ringBus.position.set(0, busY, 0);
+    busGroup.add(ringBus);
+
+    const hub = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(0.18, 0.22, 0.14, 16, 0.02),
+      assets.getToonMaterial("copperBus"),
+      { name: "shard-ring-hub" }
+    );
+    hub.position.set(0, bodyBaseY + 0.2, 0);
+    busGroup.add(hub);
+
     ctx.registerPart({
       partId: "shard-ring-bus",
       label: "Consistent-Hash Ring Bus",
       role: "connector",
-      object: ringBus,
+      object: busGroup,
       explodedOffset: [0, 0.72, 0],
       stage: 2,
     });
 
-    // 3. Protective Octagonal Ring Shroud (X-Ray shell)
-    const shroudH = bodyH * 0.86;
+    // 3. Low-Profile Octagonal Plinth Shroud + Swept Guard Rail (X-Ray shell)
+    const shroudGroup = new THREE.Group();
+    shroudGroup.name = "shard-ring-shroud";
     const shroudR = Math.min(w, d) * 0.45;
-    const shroud = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(shroudR, shroudR * 1.03, shroudH, 8),
+    const plinthH = 0.13;
+
+    const octPlinth = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(
+        shroudR,
+        shroudR * 1.03,
+        plinthH,
+        8,
+        0.02
+      ),
       shellMaterial,
-      { name: "shard-ring-shroud", isShell: true }
+      { name: "shard-octagonal-plinth", isShell: true }
     );
-    shroud.position.set(0, bodyBaseY + shroudH * 0.5, 0);
+    octPlinth.position.set(0, bodyBaseY + plinthH * 0.5, 0);
+    shroudGroup.add(octPlinth);
+
+    const pierH = bodyH * 0.34;
+    const pierGeo = assets.getBeveledBoxGeometry(0.12, pierH, 0.12, 0.015, 1);
+    const pierOrbit = shroudR * 0.88;
+    const pierY = bodyBaseY + plinthH + pierH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+    for (let i = 0; i < 4; i++) {
+      const angle = (i / 4) * Math.PI * 2;
+      const pier = ctx.createOutlinedPart(pierGeo, shellMaterial, {
+        name: `shard-pier-${i}`,
+        isShell: true,
+        silhouette: false,
+      });
+      pier.position.set(
+        Math.cos(angle) * pierOrbit,
+        pierY,
+        Math.sin(angle) * pierOrbit
+      );
+      shroudGroup.add(pier);
+    }
+
+    const guardR = shroudR * 0.9;
+    const octPath: [number, number][] = Array.from({ length: 8 }, (_, i) => {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      return [Math.cos(a) * guardR, Math.sin(a) * guardR];
+    });
+    const railProfile: readonly (readonly [number, number])[] = [
+      [-0.035, -0.04],
+      [0.035, -0.04],
+      [0.035, 0.04],
+      [-0.035, 0.04],
+      [-0.035, -0.04],
+    ];
+    const guardRail = ctx.createOutlinedPart(
+      assets.getSweptProfileGeometry(
+        railProfile,
+        octPath,
+        true,
+        `shard-guard:${guardR.toFixed(2)}`,
+        { y: 0 }
+      ),
+      shellMaterial,
+      { name: "shard-guard-rail", isShell: true }
+    );
+    guardRail.position.set(0, bodyBaseY + plinthH + pierH + 0.04, 0);
+    shroudGroup.add(guardRail);
+
     ctx.registerPart({
       partId: "shard-ring-shroud",
-      label: "Shard Ring Enclosure",
+      label: "Octagonal Ring Cradle",
       role: "casing",
-      object: shroud,
+      object: shroudGroup,
       explodedOffset: [0, 1.15, 0],
       stage: 3,
     });
@@ -775,7 +1111,7 @@ export const REPLICA_SET_SPEC: PrimitiveBuildSpec = {
     domainTags: ["replication", "ha", "failover", "storage"],
     scalingNotes: "Offloads read traffic to secondaries while preserving quorum.",
     internalSummary:
-      "Enclosure housing 1 primary storage cylinder, 2 instanced secondary replica cylinders, and an overhead replication link.",
+      "Open-bay HA enclosure displaying 1 large chamfered Primary cylinder on the left and 2 smaller Secondary cylinders on the right joined by an emerald replication sync bridge.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -819,42 +1155,72 @@ export const REPLICA_SET_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
     const bodyH = h - bodyBaseY;
 
-    // 1. Primary Cylinder (larger left core)
-    const primaryH = bodyH * 0.6;
+    // 1. Large Chamfered Primary Cylinder (left) + Leader Crown Collar
+    const primaryGroup = new THREE.Group();
+    primaryGroup.name = "replica-primary-cylinder";
+    const primaryH = bodyH * 0.62;
     const primaryR = 0.34;
-    const primaryY = bodyBaseY + primaryH * 0.5 + 0.08;
+    const primaryY = bodyBaseY + primaryH * 0.5 + 0.12;
     const primaryCyl = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(primaryR, primaryR, primaryH, 20),
+      assets.getChamferedCylinderGeometry(
+        primaryR,
+        primaryR * 1.05,
+        primaryH,
+        24,
+        0.03
+      ),
       assets.getToonMaterial(accentPalette),
-      { name: "replica-primary-cylinder" }
+      { name: "replica-primary-drum" }
     );
     primaryCyl.position.set(-w * 0.22, primaryY, 0);
+    primaryGroup.add(primaryCyl);
+
+    const leaderCrown = ctx.createOutlinedPart(
+      assets.getChamferedCylinderGeometry(
+        primaryR * 0.78,
+        primaryR * 0.84,
+        0.07,
+        20,
+        0.015
+      ),
+      assets.getToonMaterial("ceramicTrim"),
+      { name: "replica-leader-crown", silhouette: false }
+    );
+    leaderCrown.position.set(-w * 0.22, primaryY + primaryH * 0.5 + 0.038, 0);
+    primaryGroup.add(leaderCrown);
+
     ctx.registerPart({
       partId: "replica-primary-cylinder",
       label: "Primary Storage Node",
       role: "core",
-      object: primaryCyl,
+      object: primaryGroup,
       explodedOffset: [-0.28, 0.38, 0],
       stage: 1,
     });
 
-    // 2. Two Secondary Replica Cylinders (Instanced on right)
+    // 2. Two Smaller Chamfered Secondary Replicas (right)
     const secH = bodyH * 0.5;
     const secR = 0.24;
-    const secY = bodyBaseY + secH * 0.5 + 0.08;
-    const secGeo = assets.getCylinderGeometry(secR, secR, secH, 18);
+    const secY = bodyBaseY + secH * 0.5 + 0.12;
+    const secGeo = assets.getChamferedCylinderGeometry(
+      secR,
+      secR * 1.05,
+      secH,
+      20,
+      0.022
+    );
     const secondaryCyls = ctx.createInstancedPart(
       secGeo,
       assets.getToonMaterial("accentBlue"),
       [
-        { position: [w * 0.2, secY, -d * 0.2] },
-        { position: [w * 0.2, secY, d * 0.2] },
+        { position: [w * 0.2, secY, -d * 0.21] },
+        { position: [w * 0.2, secY, d * 0.21] },
       ],
       { name: "secondary-replica-cylinders" }
     );
@@ -867,43 +1233,68 @@ export const REPLICA_SET_SPEC: PrimitiveBuildSpec = {
       stage: 1,
     });
 
-    // 3. Replication Link Bridge
+    // 3. Elevated Emerald Replication Sync Bridge + Tap Collars
     const linkGroup = new THREE.Group();
     linkGroup.name = "replication-link-bridge";
-    const linkY = bodyBaseY + bodyH * 0.68;
-    const mainBar = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.58, 0.1, 0.14),
+    const linkY = bodyBaseY + bodyH * 0.7;
+
+    const mainBarGeo = assets.getBeveledBoxGeometry(w * 0.58, 0.11, 0.15, 0.018, 2);
+    const crossBarGeo = assets.getBeveledBoxGeometry(0.15, 0.11, d * 0.54, 0.018, 2);
+    const mergedBridgeGeo = joinGeometries(
+      [
+        { geometry: mainBarGeo, position: [0, linkY, 0] },
+        { geometry: crossBarGeo, position: [w * 0.2, linkY + 0.004, 0] },
+      ],
+      ctx.resources,
+      { groundToZero: false, layerSeparation: 0 }
+    );
+    const bridgeBar = ctx.createOutlinedPart(
+      mergedBridgeGeo,
       assets.getToonMaterial("accentEmerald"),
       { name: "replication-spine-bar" }
     );
-    mainBar.position.set(0, linkY, 0);
-    linkGroup.add(mainBar);
+    linkGroup.add(bridgeBar);
 
-    const crossBar = ctx.createOutlinedPart(
-      assets.getBoxGeometry(0.14, 0.1, d * 0.52),
-      assets.getToonMaterial("accentEmerald"),
-      { name: "replication-branch-bar" }
+    const tapGeo = assets.getChamferedCylinderGeometry(
+      0.075,
+      0.095,
+      0.14,
+      14,
+      0.012
     );
-    crossBar.position.set(w * 0.2, linkY + 0.004, 0);
-    linkGroup.add(crossBar);
+    linkGroup.add(
+      ctx.createInstancedPart(
+        tapGeo,
+        assets.getToonMaterial("ledActive"),
+        [
+          { position: [-w * 0.22, linkY - 0.08, 0] },
+          { position: [w * 0.2, linkY - 0.1, -d * 0.21] },
+          { position: [w * 0.2, linkY - 0.1, d * 0.21] },
+        ],
+        { name: "replication-sync-taps" }
+      )
+    );
 
     ctx.registerPart({
       partId: "replication-link-bridge",
-      label: "Replication Sync Link",
+      label: "Replication Sync Bridge",
       role: "connector",
       object: linkGroup,
       explodedOffset: [0, 0.88, 0],
       stage: 2,
     });
 
-    // 4. Outer Enclosure (X-Ray shell)
-    const enclosureH = bodyH * 0.88;
-    const enclosure = ctx.createOutlinedPart(
-      assets.getBoxGeometry(w * 0.92, enclosureH, d * 0.88),
-      shellMaterial,
-      { name: "replicaset-enclosure", isShell: true }
-    );
-    enclosure.position.set(0, bodyBaseY + enclosureH * 0.5, 0);
+    // 4. Open-Bay HA Enclosure Frame (X-Ray shell)
+    const enclosure = assembleOpenBayEnclosure(ctx, {
+      name: "replicaset-enclosure",
+      width: w * 0.92,
+      height: bodyH * 0.88,
+      depth: d * 0.88,
+      postSize: 0.11,
+      plinthHeight: 0.11,
+      topFrameHeight: 0.1,
+      topFrameThickness: 0.14,
+    });
     ctx.registerPart({
       partId: "replicaset-enclosure",
       label: "Replica Set Enclosure",

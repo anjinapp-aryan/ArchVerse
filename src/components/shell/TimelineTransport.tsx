@@ -89,19 +89,19 @@ export function TimelineTransport() {
   return (
     <div
       data-testid="timeline-transport"
-      className="border-t border-slate-300 bg-slate-50 px-4 py-2.5 sm:px-5"
+      className="atlas-short-compact border-t border-[var(--rule)] bg-[var(--desk)] px-3 py-1.5 sm:px-4"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-2.5">
         {/* Playback Controls */}
-        <div className="flex items-center gap-1">
+        <div className="order-1 flex items-center gap-1">
           <button
             type="button"
             onClick={() => stepBackward()}
             aria-label="Step Backward"
             title="Step Backward (-1.00s)"
-            className="inline-flex h-8 w-8 items-center justify-center border border-slate-300 bg-white text-slate-700 hover:border-slate-900 hover:text-slate-950"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
           >
-            <StepBackIcon />
+            <StepBackIcon className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -109,13 +109,17 @@ export function TimelineTransport() {
             onClick={togglePlay}
             aria-label={isPlaying ? "Pause Timeline" : "Play Timeline"}
             aria-pressed={isPlaying}
-            className={`inline-flex h-8 min-w-[76px] items-center justify-center gap-1.5 border px-3 font-mono text-xs font-medium transition-colors ${
+            className={`inline-flex h-7 min-w-[68px] items-center justify-center gap-1 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors ${
               isPlaying
-                ? "border-blue-700 bg-blue-700 text-white"
-                : "border-slate-900 bg-slate-900 text-white hover:bg-slate-800"
+                ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
+                : "border-[var(--ink)] bg-[var(--ink)] text-white hover:bg-[#232938]"
             }`}
           >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
+            {isPlaying ? (
+              <PauseIcon className="h-3.5 w-3.5" />
+            ) : (
+              <PlayIcon className="h-3.5 w-3.5" />
+            )}
             <span>{isPlaying ? "PAUSE" : "PLAY"}</span>
           </button>
 
@@ -124,9 +128,9 @@ export function TimelineTransport() {
             onClick={() => stepForward()}
             aria-label="Step Forward"
             title="Step Forward (+1.00s)"
-            className="inline-flex h-8 w-8 items-center justify-center border border-slate-300 bg-white text-slate-700 hover:border-slate-900 hover:text-slate-950"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
           >
-            <StepForwardIcon />
+            <StepForwardIcon className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -134,34 +138,32 @@ export function TimelineTransport() {
             onClick={resetTimeline}
             aria-label="Reset Timeline"
             title="Reset to 0.00s"
-            className="inline-flex h-8 w-8 items-center justify-center border border-slate-300 bg-white text-slate-700 hover:border-slate-900 hover:text-slate-950"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
           >
-            <ResetIcon />
+            <ResetIcon className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Bidirectional Scrubber & Phase Track */}
-        <div className="min-w-[200px] flex-1">
-          <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-slate-500">
-            <span>Deterministic Timeline</span>
+        {/* Scrubber + Chapter / Phase Pills */}
+        <div className="order-3 min-w-0 w-full basis-full sm:order-2 sm:w-auto sm:basis-auto sm:flex-1 sm:min-w-[180px]">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
+            <input
+              type="range"
+              aria-label="Timeline Scrubber"
+              min={0}
+              max={durationMs}
+              step={100}
+              value={currentTimeMs}
+              onChange={(e) => scrubTo(Number(e.target.value))}
+              className="h-1.5 min-w-[120px] flex-1 cursor-pointer appearance-none border border-[var(--rule)] bg-[var(--paper)] accent-[var(--ink)]"
+            />
             <span
               data-testid="timeline-timestamp"
-              className="font-semibold tabular-nums text-slate-800"
+              className="ml-auto shrink-0 font-mono text-[10.5px] font-semibold tabular-nums text-[var(--ink)]"
             >
               {formatSeconds(currentTimeMs)} / {formatSeconds(durationMs)}
             </span>
           </div>
-
-          <input
-            type="range"
-            aria-label="Timeline Scrubber"
-            min={0}
-            max={durationMs}
-            step={100}
-            value={currentTimeMs}
-            onChange={(e) => scrubTo(Number(e.target.value))}
-            className="h-2 w-full cursor-pointer appearance-none border border-slate-300 bg-white accent-slate-900"
-          />
 
           {isLessonScene ? (
             <div
@@ -176,6 +178,15 @@ export function TimelineTransport() {
                       currentTimeMs <= chapter.endMs));
                 const isCompleted = completedChapterIds.includes(chapter.id);
                 const firstStep = chapter.steps[0];
+                const flowKind = firstStep?.flowKind ?? "synchronous-request";
+                const dotColor =
+                  flowKind === "synchronous-response"
+                    ? "bg-[var(--flow-response)]"
+                    : flowKind === "asynchronous-background"
+                      ? "bg-[var(--flow-async)]"
+                      : flowKind === "mixed"
+                        ? "bg-[var(--flow-alert)]"
+                        : "bg-[var(--flow-sync)]";
                 const code = `C${String(chapter.order).padStart(2, "0")}`;
                 return (
                   <button
@@ -193,18 +204,24 @@ export function TimelineTransport() {
                             : undefined,
                       })
                     }
-                    className={`flex items-center justify-center gap-0.5 truncate border px-1 py-0.5 font-mono text-[10px] transition-colors ${
+                    className={`flex min-w-0 w-full items-center justify-center gap-0.5 sm:gap-1 overflow-hidden border px-0.5 sm:px-1 py-0.5 font-mono text-[9px] sm:text-[9.5px] transition-colors ${
                       isActive
-                        ? "border-slate-900 bg-slate-900 font-semibold text-white"
+                        ? "border-[var(--ink)] bg-[var(--ink)] font-semibold text-white"
                         : isCompleted
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-900 hover:border-emerald-600"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                          ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46] hover:border-[var(--ink)]"
+                          : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                     }`}
                     title={`Jump to Chapter ${chapter.order}: ${chapter.title}`}
                   >
-                    <span>{code}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`hidden h-1.5 w-1.5 shrink-0 rounded-full sm:inline-block ${
+                        isActive ? "bg-white" : dotColor
+                      }`}
+                    />
+                    <span className="shrink-0">{code}</span>
                     {isCompleted && !isActive && (
-                      <span aria-hidden="true" className="text-[9px]">
+                      <span aria-hidden="true" className="hidden text-[8.5px] sm:inline">
                         ✓
                       </span>
                     )}
@@ -213,26 +230,42 @@ export function TimelineTransport() {
               })}
             </div>
           ) : (
-            <div className="mt-1 grid grid-cols-4 gap-1">
+            <div className="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-4">
               {phases.map((phase) => {
                 const isActive =
                   currentTimeMs >= phase.startMs &&
                   (currentTimeMs < phase.endMs ||
                     (phase.order === phases.length &&
                       currentTimeMs <= phase.endMs));
+                const dotColor =
+                  phase.order === 1
+                    ? "bg-[var(--flow-sync)]"
+                    : phase.order === 2
+                      ? "bg-[var(--flow-sync)]"
+                      : phase.order === 3
+                        ? "bg-[var(--flow-alert)]"
+                        : "bg-[var(--flow-response)]";
                 return (
                   <button
                     key={phase.id}
                     type="button"
                     onClick={() => scrubTo(phase.startMs)}
-                    className={`truncate border px-1.5 py-0.5 text-left font-mono text-[10px] transition-colors ${
+                    className={`flex min-w-0 w-full items-center gap-1.5 overflow-hidden truncate border px-1.5 py-0.5 text-left font-mono text-[9.5px] transition-colors ${
                       isActive
-                        ? "border-slate-900 bg-slate-900 text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                        ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-white"
+                        : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                     }`}
                     title={`Jump to Phase ${phase.order}: ${phase.title}`}
                   >
-                    P{phase.order} · {phase.title}
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isActive ? "bg-white" : dotColor
+                      }`}
+                    />
+                    <span className="truncate">
+                      P{phase.order} · {phase.title}
+                    </span>
                   </button>
                 );
               })}
@@ -244,7 +277,7 @@ export function TimelineTransport() {
         <div
           role="group"
           aria-label="Playback Speed"
-          className="flex h-8 border border-slate-300 bg-white font-mono text-[11px]"
+          className="order-2 ml-auto flex h-7 border border-[var(--rule)] bg-[var(--paper)] font-mono text-[10px] sm:order-3 sm:ml-0"
         >
           {SPEEDS.map((speed) => (
             <button
@@ -252,10 +285,10 @@ export function TimelineTransport() {
               type="button"
               onClick={() => setPlaybackSpeed(speed)}
               aria-pressed={playbackSpeed === speed}
-              className={`border-r border-slate-200 px-2.5 last:border-r-0 tabular-nums ${
+              className={`border-r border-[var(--rule-soft)] px-2 last:border-r-0 tabular-nums transition-colors ${
                 playbackSpeed === speed
-                  ? "bg-slate-900 font-semibold text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-[var(--ink)] font-semibold text-white"
+                  : "text-[var(--ink-2)] hover:bg-[var(--desk)]"
               }`}
             >
               {speed}×

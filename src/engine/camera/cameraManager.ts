@@ -1,3 +1,5 @@
+// Adapted from open-3d-skills (https://github.com/Moh4696/open-3d-skills), MIT License, Copyright (c) 2026 exploraX.
+
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type {
@@ -176,22 +178,34 @@ export class CameraManager {
   }
 
   /**
-   * Replaces the active preset map (e.g. when loading a scene with custom framing).
+   * Replaces the active preset map (e.g. when loading a scene with custom framing)
+   * and calibrates `OrbitControls` distance bounds for close-up inspection and
+   * full-sheet overview without clipping.
    */
   public setPresets(presets: CameraPresetMap): void {
     this.presets = cloneCameraPresets(presets);
     let maxPresetDist = 32;
+    let minPresetDist = Number.POSITIVE_INFINITY;
     for (const vantage of Object.values(this.presets)) {
       if (!vantage) continue;
       const dx = vantage.position[0] - vantage.target[0];
       const dy = vantage.position[1] - vantage.target[1];
       const dz = vantage.position[2] - vantage.target[2];
       const dist = Math.hypot(dx, dy, dz);
-      if (dist * 1.2 > maxPresetDist) {
-        maxPresetDist = Math.ceil(dist * 1.2);
+      if (dist * 1.25 > maxPresetDist) {
+        maxPresetDist = Math.ceil(dist * 1.25);
+      }
+      if (dist > 0) {
+        minPresetDist = Math.min(minPresetDist, dist);
       }
     }
     this.controls.maxDistance = maxPresetDist;
+    if (Number.isFinite(minPresetDist)) {
+      this.controls.minDistance = Math.min(
+        3,
+        Math.max(1.25, Number((minPresetDist * 0.18).toFixed(2)))
+      );
+    }
   }
 
   /**
@@ -222,8 +236,36 @@ export class CameraManager {
     this.baseFovDeg = targetBaseFov;
     const targetFov = computePortraitAdjustedFov(targetBaseFov, this.aspect);
 
+    const targetDist = Math.hypot(
+      vantage.position[0] - vantage.target[0],
+      vantage.position[1] - vantage.target[1],
+      vantage.position[2] - vantage.target[2]
+    );
+    if (targetDist > 0) {
+      this.controls.minDistance = Math.min(
+        this.controls.minDistance,
+        Math.max(1.1, targetDist * 0.45)
+      );
+      this.controls.maxDistance = Math.max(
+        this.controls.maxDistance,
+        Math.ceil(targetDist * 1.25)
+      );
+    }
+
+    const alreadyAtTarget =
+      Math.abs(this.camera.position.x - vantage.position[0]) < 1e-4 &&
+      Math.abs(this.camera.position.y - vantage.position[1]) < 1e-4 &&
+      Math.abs(this.camera.position.z - vantage.position[2]) < 1e-4 &&
+      Math.abs(this.controls.target.x - vantage.target[0]) < 1e-4 &&
+      Math.abs(this.controls.target.y - vantage.target[1]) < 1e-4 &&
+      Math.abs(this.controls.target.z - vantage.target[2]) < 1e-4 &&
+      Math.abs(this.camera.fov - targetFov) < 1e-3;
+
     const shouldSnap =
-      immediate || this.transitionDurationSec <= 0 || prefersReducedMotion();
+      immediate ||
+      alreadyAtTarget ||
+      this.transitionDurationSec <= 0 ||
+      prefersReducedMotion();
 
     if (shouldSnap) {
       this.flight = null;

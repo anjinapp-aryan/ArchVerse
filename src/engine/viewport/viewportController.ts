@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { CameraManager } from "@/engine/camera/cameraManager";
-import { computeFitDistance } from "@/engine/camera/cameraPresets";
+import { computeFocusDistance } from "@/engine/camera/cameraPresets";
+import type {
+  ConnectionInstance,
+  PrimitiveInstance,
+} from "@/engine/primitives/primitiveTypes";
 import type {
   BlueprintSceneDefinition,
   BlueprintSceneInstance,
@@ -78,6 +82,335 @@ import {
 const STATS_THROTTLE_MS = 250;
 const SIM_STORE_SYNC_MS = 60;
 const MAX_FRAME_DT_SEC = 0.1;
+
+const PAPER_DIM_TINT = new THREE.Color("#eef2f6");
+const DIMMED_MESH_OPACITY = 0.42;
+const DIMMED_EDGE_OPACITY = 0.35;
+const DIMMED_CONDUIT_OPACITY = 0.22;
+const DIMMED_CHEVRON_OPACITY = 0.25;
+
+interface RestoredMeshState {
+  readonly mesh: THREE.Mesh;
+  readonly originalMaterial: THREE.Material | THREE.Material[];
+  readonly originalCastShadow: boolean;
+}
+
+interface RestoredLineState {
+  readonly line: THREE.Line | THREE.LineSegments;
+  readonly originalMaterial: THREE.Material | THREE.Material[];
+}
+
+interface RestoredVisibilityState {
+  readonly object: THREE.Object3D;
+  readonly originalVisible: boolean;
+}
+
+interface RestoredConnectionMetadata {
+  readonly root: THREE.Object3D;
+  readonly hadHighlightFlag: boolean;
+  readonly originalHighlightFlag: unknown;
+  readonly hadDimmedFlag: boolean;
+  readonly originalDimmedFlag: unknown;
+}
+
+/**
+ * Reversible, leak-free per-scene helper that applies selection focus &
+ * context dimming without mutating shared `PrimitiveAssetCache` palette
+ * materials or leaking cloned GPU resources across scene switches.
+ */
+class SelectionFocusController {
+  private readonly dimmedMeshMaterials = new Map<THREE.Material, THREE.Material>();
+  private readonly dimmedLineMaterials = new Map<THREE.Material, THREE.Material>();
+
+  private readonly restoredMeshes: RestoredMeshState[] = [];
+  private readonly restoredLines: RestoredLineState[] = [];
+  private readonly restoredVisibilities: RestoredVisibilityState[] = [];
+  private readonly restoredConnectionMeta: RestoredConnectionMetadata[] = [];
+
+  private active = false;
+
+  public isActive(): boolean {
+    return this.active;
+  }
+
+  public apply(
+    scene: BlueprintSceneInstance,
+    focusedPrimitiveIds: ReadonlySet<string>,
+    focusedConnectionIds: ReadonlySet<string>,
+    highlightIncidentConnections: boolean
+  ): void {
+    this.restoreAll();
+
+    if (focusedPrimitiveIds.size === 0 && focusedConnectionIds.size === 0) {
+      return;
+    }
+
+    if (scene.primitives) {
+      for (const primitive of scene.primitives) {
+        if (!focusedPrimitiveIds.has(primitive.id)) {
+          this.dimPrimitive(primitive);
+        }
+      }
+    }
+
+    if (scene.connections) {
+      for (const connection of scene.connections) {
+        const isIncident = focusedConnectionIds.has(connection.id);
+        this.recordConnectionMetadata(connection);
+
+        if (isIncident) {
+          if (highlightIncidentConnections) {
+            connection.root.userData.highlightConnected = true;
+          }
+          delete connection.root.userData.dimmed;
+        } else {
+          delete connection.root.userData.highlightConnected;
+          connection.root.userData.dimmed = true;
+          this.dimConnection(connection);
+        }
+      }
+    }
+
+    this.active = true;
+  }
+
+  public restoreAll(): void {
+    for (let i = this.restoredMeshes.length - 1; i >= 0; i--) {
+      const state = this.restoredMeshes[i]!;
+      state.mesh.material = state.originalMaterial;
+      state.mesh.castShadow = state.originalCastShadow;
+    }
+    this.restoredMeshes.length = 0;
+
+    for (let i = this.restoredLines.length - 1; i >= 0; i--) {
+      const state = this.restoredLines[i]!;
+      state.line.material = state.originalMaterial;
+    }
+    this.restoredLines.length = 0;
+
+    for (let i = this.restoredVisibilities.length - 1; i >= 0; i--) {
+      const state = this.restoredVisibilities[i]!;
+      state.object.visible = state.originalVisible;
+    }
+    this.restoredVisibilities.length = 0;
+
+    for (let i = this.restoredConnectionMeta.length - 1; i >= 0; i--) {
+      const meta = this.restoredConnectionMeta[i]!;
+      if (meta.hadHighlightFlag) {
+        meta.root.userData.highlightConnected = meta.originalHighlightFlag;
+      } else {
+        delete meta.root.userData.highlightConnected;
+      }
+      if (meta.hadDimmedFlag) {
+        meta.root.userData.dimmed = meta.originalDimmedFlag;
+      } else {
+        delete meta.root.userData.dimmed;
+      }
+    }
+    this.restoredConnectionMeta.length = 0;
+
+    this.active = false;
+  }
+
+  public invalidateCache(): void {
+    for (const mat of this.dimmedMeshMaterials.values()) {
+      mat.dispose();
+    }
+    this.dimmedMeshMaterials.clear();
+
+    for (const mat of this.dimmedLineMaterials.values()) {
+      mat.dispose();
+    }
+    this.dimmedLineMaterials.clear();
+  }
+
+  public clear(): void {
+    this.restoreAll();
+    this.invalidateCache();
+  }
+
+  private dimPrimitive(primitive: PrimitiveInstance): void {
+    primitive.root.traverse((obj) => {
+      if (obj.userData?.inkRole === "selection") {
+        if (obj.visible) {
+          this.restoredVisibilities.push({
+            object: obj,
+            originalVisible: true,
+          });
+          obj.visible = false;
+        }
+        return;
+      }
+
+      if (obj.userData?.nonPickable === true) {
+        return;
+      }
+
+      if (obj instanceof THREE.Mesh) {
+        if (obj.userData?.inkRole === "silhouette") {
+          this.restoredVisibilities.push({
+            object: obj,
+            originalVisible: obj.visible,
+          });
+          obj.visible = false;
+          return;
+        }
+
+        const originalMaterial = obj.material;
+        const dimmedMaterial = Array.isArray(originalMaterial)
+          ? originalMaterial.map((m) =>
+              this.getDimmedMeshMaterial(m, DIMMED_MESH_OPACITY, 0.38)
+            )
+          : this.getDimmedMeshMaterial(
+              originalMaterial,
+              DIMMED_MESH_OPACITY,
+              0.38
+            );
+
+        this.restoredMeshes.push({
+          mesh: obj,
+          originalMaterial,
+          originalCastShadow: obj.castShadow,
+        });
+        obj.material = dimmedMaterial;
+        obj.castShadow = false;
+        return;
+      }
+
+      if (obj instanceof THREE.LineSegments) {
+        const originalMaterial = obj.material;
+        const dimmedMaterial = Array.isArray(originalMaterial)
+          ? originalMaterial.map((m) =>
+              this.getDimmedLineMaterial(m, DIMMED_EDGE_OPACITY, 0.25)
+            )
+          : this.getDimmedLineMaterial(
+              originalMaterial,
+              DIMMED_EDGE_OPACITY,
+              0.25
+            );
+
+        this.restoredLines.push({
+          line: obj,
+          originalMaterial,
+        });
+        obj.material = dimmedMaterial;
+      }
+    });
+  }
+
+  private dimConnection(connection: ConnectionInstance): void {
+    connection.root.traverse((obj) => {
+      if (obj === connection.hitMesh) {
+        return;
+      }
+
+      if (obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
+        const originalMaterial = obj.material;
+        const dimmedMaterial = Array.isArray(originalMaterial)
+          ? originalMaterial.map((m) =>
+              this.getDimmedLineMaterial(m, DIMMED_CONDUIT_OPACITY, 0.35)
+            )
+          : this.getDimmedLineMaterial(
+              originalMaterial,
+              DIMMED_CONDUIT_OPACITY,
+              0.35
+            );
+
+        this.restoredLines.push({
+          line: obj,
+          originalMaterial,
+        });
+        obj.material = dimmedMaterial;
+        return;
+      }
+
+      if (obj instanceof THREE.Mesh) {
+        const originalMaterial = obj.material;
+        if (
+          !Array.isArray(originalMaterial) &&
+          originalMaterial.colorWrite === false
+        ) {
+          return;
+        }
+        const dimmedMaterial = Array.isArray(originalMaterial)
+          ? originalMaterial.map((m) =>
+              this.getDimmedMeshMaterial(m, DIMMED_CHEVRON_OPACITY, 0.35)
+            )
+          : this.getDimmedMeshMaterial(
+              originalMaterial,
+              DIMMED_CHEVRON_OPACITY,
+              0.35
+            );
+
+        this.restoredMeshes.push({
+          mesh: obj,
+          originalMaterial,
+          originalCastShadow: obj.castShadow,
+        });
+        obj.material = dimmedMaterial;
+        obj.castShadow = false;
+      }
+    });
+  }
+
+  private recordConnectionMetadata(connection: ConnectionInstance): void {
+    const userData = connection.root.userData;
+    this.restoredConnectionMeta.push({
+      root: connection.root,
+      hadHighlightFlag: Object.prototype.hasOwnProperty.call(
+        userData,
+        "highlightConnected"
+      ),
+      originalHighlightFlag: userData.highlightConnected,
+      hadDimmedFlag: Object.prototype.hasOwnProperty.call(userData, "dimmed"),
+      originalDimmedFlag: userData.dimmed,
+    });
+  }
+
+  private getDimmedMeshMaterial(
+    source: THREE.Material,
+    targetOpacity: number,
+    paperBlend: number
+  ): THREE.Material {
+    let cloned = this.dimmedMeshMaterials.get(source);
+    if (!cloned) {
+      cloned = source.clone();
+      if ("color" in cloned && cloned.color instanceof THREE.Color) {
+        cloned.color.lerp(PAPER_DIM_TINT, paperBlend);
+      }
+      cloned.transparent = true;
+      cloned.opacity = Math.min(source.opacity, targetOpacity);
+      cloned.depthWrite = false;
+      if ("polygonOffset" in cloned) {
+        (
+          cloned as THREE.Material & { polygonOffset: boolean }
+        ).polygonOffset = false;
+      }
+      cloned.needsUpdate = true;
+      this.dimmedMeshMaterials.set(source, cloned);
+    }
+    return cloned;
+  }
+
+  private getDimmedLineMaterial(
+    source: THREE.Material,
+    targetOpacity: number,
+    paperBlend: number
+  ): THREE.Material {
+    let cloned = this.dimmedLineMaterials.get(source);
+    if (!cloned) {
+      cloned = source.clone();
+      if ("color" in cloned && cloned.color instanceof THREE.Color) {
+        cloned.color.lerp(PAPER_DIM_TINT, paperBlend);
+      }
+      cloned.transparent = true;
+      cloned.opacity = Math.min(source.opacity, targetOpacity);
+      cloned.needsUpdate = true;
+      this.dimmedLineMaterials.set(source, cloned);
+    }
+    return cloned;
+  }
+}
 
 export interface ViewportControllerOptions {
   readonly initialQualityTier?: EngineQualityTier;
@@ -300,6 +633,7 @@ export class ViewportController {
   private readonly cameraManager: CameraManager;
   private readonly lightingRig: DraftingLightingRig;
   private readonly picker: InteractionPicker;
+  private readonly selectionFocus = new SelectionFocusController();
   private readonly resolveQualityTier: (viewportWidth: number) => EngineQualityTier;
 
   private qualityTier: EngineQualityTier;
@@ -614,6 +948,7 @@ export class ViewportController {
 
     this.simulationOverlay?.dispose();
     this.simulationOverlay = null;
+    this.selectionFocus.clear();
     this.lessonHighlightedComponentIds.clear();
     this.lessonHighlightedConnectionIds.clear();
 
@@ -699,6 +1034,7 @@ export class ViewportController {
       return;
     }
     this.picker.setTargetRoot(null);
+    this.selectionFocus.clear();
     this.simulationOverlay?.dispose();
     this.simulationOverlay = null;
     this.lessonHighlightedComponentIds.clear();
@@ -755,8 +1091,8 @@ export class ViewportController {
 
     this.flyToFramedBounds(box, {
       minRadius: 0.9,
-      paddingScale: 1.65,
-      minDistance: 4.8,
+      paddingScale: 1.55,
+      minDistance: 2.6,
       maxDistance: 28,
       offsetDirection: new THREE.Vector3(0.58, 0.52, 0.63),
       baseFov: activeScene.cameraPresets.isometric.fov ?? 42,
@@ -796,9 +1132,9 @@ export class ViewportController {
     box.expandByScalar(1.35);
 
     this.flyToFramedBounds(box, {
-      minRadius: 1.8,
+      minRadius: 1.6,
       paddingScale: 1.35,
-      minDistance: 5.2,
+      minDistance: 3.2,
       maxDistance: 29,
       offsetDirection: new THREE.Vector3(0.52, 0.56, 0.64),
       baseFov: activeScene.cameraPresets.isometric.fov ?? 42,
@@ -898,6 +1234,7 @@ export class ViewportController {
     this.disposed = true;
     this.detach();
     this.picker.dispose();
+    this.selectionFocus.clear();
     this.simulationOverlay?.dispose();
     this.simulationOverlay = null;
     this.sceneManager.dispose();
@@ -958,6 +1295,7 @@ export class ViewportController {
       if (sceneChanged) {
         this.loadScene(desiredScene);
         this.applyNavigationCamera(state, true);
+        this.updateProjectedAnnotations(state.showBalloons);
         if (focusRequestChanged) {
           this.handleLessonCameraFocusRequest(
             state.lessonCameraFocusRequest,
@@ -1070,6 +1408,7 @@ export class ViewportController {
     } else if (current.level === "lld") {
       this.cameraManager.applyPreset("isometric", immediate);
     }
+    this.updateOutlineScaleForCamera();
     this.needsRender = true;
   }
 
@@ -1143,6 +1482,17 @@ export class ViewportController {
       return;
     }
     const frame = selectSceneSimulationFrame(activeSceneId, timeMs, scenario);
+    if (this.selectionFocus.isActive()) {
+      // Restore original health-indicator materials before simulation updates,
+      // then re-apply context dimming so live health transitions stay synced.
+      this.selectionFocus.restoreAll();
+      const changed = this.simulationOverlay.applySimulationFrame(frame);
+      this.applySelectionState(useWorkspaceStore.getState().selectedTarget);
+      if (changed) {
+        this.needsRender = true;
+      }
+      return;
+    }
     if (this.simulationOverlay.applySimulationFrame(frame)) {
       this.needsRender = true;
     }
@@ -1226,6 +1576,11 @@ export class ViewportController {
       return;
     }
 
+    // Restore dimmed material overrides before XrayController mutates shell
+    // materials, then re-apply selection dimming over the updated X-Ray state.
+    this.selectionFocus.restoreAll();
+    this.selectionFocus.invalidateCache();
+
     const enabled = xrayMode || scopedPrimitiveId !== null;
     const xrayCtrl = activeScene.root.userData.xrayController as
       | XrayController
@@ -1236,6 +1591,7 @@ export class ViewportController {
       activeScene.setXrayEnabled?.(enabled, scopedPrimitiveId);
     }
 
+    this.applySelectionState(useWorkspaceStore.getState().selectedTarget);
     this.needsRender = true;
   }
 
@@ -1266,13 +1622,11 @@ export class ViewportController {
     box.getBoundingSphere(sphere);
 
     const radius = Math.max(sphere.radius, options.minRadius);
-    const fitDistance = computeFitDistance(
+    const distance = computeFocusDistance(
       radius,
       options.baseFov,
-      this.getViewportAspect()
-    );
-    const distance = THREE.MathUtils.clamp(
-      fitDistance * options.paddingScale,
+      this.getViewportAspect(),
+      options.paddingScale,
       options.minDistance,
       options.maxDistance
     );
@@ -1296,6 +1650,8 @@ export class ViewportController {
     if (!activeScene) {
       return;
     }
+
+    this.selectionFocus.restoreAll();
 
     const storeState = useWorkspaceStore.getState();
     const activeLldBlueprintId = getActiveLldBlueprintId(storeState);
@@ -1325,6 +1681,44 @@ export class ViewportController {
       )) {
         depComponentIds.add(dep.fromComponentId);
         depComponentIds.add(dep.toComponentId);
+      }
+    }
+
+    const focusedPrimitiveIds = new Set<string>();
+    const focusedConnectionIds = new Set<string>();
+
+    if (target?.kind === "primitive") {
+      const hasMatchingPrimitive = (activeScene.primitives ?? []).some(
+        (p) => p.id === target.id
+      );
+      if (hasMatchingPrimitive) {
+        focusedPrimitiveIds.add(target.id);
+        for (const conn of activeScene.connections ?? []) {
+          const { sourcePrimitiveId, targetPrimitiveId } = conn.definition;
+          if (
+            sourcePrimitiveId === target.id ||
+            targetPrimitiveId === target.id
+          ) {
+            focusedConnectionIds.add(conn.id);
+            focusedPrimitiveIds.add(sourcePrimitiveId);
+            focusedPrimitiveIds.add(targetPrimitiveId);
+          }
+        }
+        for (const depId of depComponentIds) {
+          focusedPrimitiveIds.add(depId);
+        }
+        for (const depConnId of depConnectionIds) {
+          focusedConnectionIds.add(depConnId);
+        }
+      }
+    } else if (target?.kind === "connection") {
+      const matchingConn = (activeScene.connections ?? []).find(
+        (c) => c.id === target.id
+      );
+      if (matchingConn) {
+        focusedConnectionIds.add(matchingConn.id);
+        focusedPrimitiveIds.add(matchingConn.definition.sourcePrimitiveId);
+        focusedPrimitiveIds.add(matchingConn.definition.targetPrimitiveId);
       }
     }
 
@@ -1358,6 +1752,15 @@ export class ViewportController {
           isUserSelected || isLessonHighlighted || isDependencyHighlighted
         );
       }
+    }
+
+    if (target !== null && (focusedPrimitiveIds.size > 0 || focusedConnectionIds.size > 0)) {
+      this.selectionFocus.apply(
+        activeScene,
+        focusedPrimitiveIds,
+        focusedConnectionIds,
+        target.kind === "primitive"
+      );
     }
 
     this.needsRender = true;
@@ -1516,11 +1919,20 @@ export class ViewportController {
       return;
     }
 
+    const isCompactWidth = this.currentDims.width < 700;
+    const isCompactHeight = this.currentDims.height < 520;
+
     this.latestAnnotations = projectAnnotations(
       activeScene.annotations,
       this.cameraManager.getCamera(),
       this.currentDims.width,
-      this.currentDims.height
+      this.currentDims.height,
+      {
+        marginX: isCompactWidth ? 16 : 20,
+        marginTop: isCompactHeight ? 52 : 64,
+        marginBottom: isCompactHeight ? 46 : 58,
+        minGap: isCompactHeight ? 22 : 28,
+      }
     );
     this.emitAnnotations();
   }

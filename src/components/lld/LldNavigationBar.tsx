@@ -69,7 +69,7 @@ export function LldNavigationBar() {
     return (
       <div
         data-testid="lld-navigation-bar"
-        className="border-b border-slate-300 bg-slate-50 px-4 py-1.5 text-slate-900 sm:px-5"
+        className="border-b border-[var(--rule)] bg-[var(--desk)] px-4 py-1.5 text-[var(--ink)] sm:px-5"
       >
         <LldUnavailableBanner />
       </div>
@@ -91,22 +91,22 @@ export function LldNavigationBar() {
   return (
     <div
       data-testid="lld-navigation-bar"
-      className="border-b border-slate-300 bg-slate-50 text-slate-900"
+      className="border-b border-[var(--rule)] bg-[var(--desk)] text-[var(--ink)]"
     >
       <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 sm:px-5">
         <span
           data-testid="lld-mode-badge"
           className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
             isLld
-              ? "border-blue-700 bg-blue-50 text-blue-800"
-              : "border-slate-400 bg-white text-slate-700"
+              ? "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]"
+              : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)]"
           }`}
         >
           {isLld ? "LLD" : "HLD"}
         </span>
 
         <span
-          className="min-w-0 max-w-[16rem] truncate font-mono text-[11px] font-semibold text-slate-900"
+          className="min-w-0 max-w-[16rem] truncate font-mono text-[11px] font-semibold text-[var(--ink)]"
           title={current.title}
         >
           {current.title}

@@ -2,28 +2,95 @@
 
 :root {
   color-scheme: light;
+  --paper: #f8f9fb;
+  --desk: #eef2f6;
+  --ink: #161b26;
+  --ink-2: #4a5263;
+  --ink-3: #8a93a3;
+  --rule: #cfd6e0;
+  --rule-soft: #e4e9f0;
+  --grid-minor: rgba(70, 110, 160, 0.06);
+  --grid-major: rgba(70, 110, 160, 0.11);
+
+  --flow-sync: #2563eb;
+  --flow-response: #059669;
+  --flow-async: #7c3aed;
+  --flow-alert: #d97706;
+  --flow-critical: #dc2626;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-serif), "Iowan Old Style", Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, Menlo, Consolas, monospace;
 }
 
 body {
-  background-color: #ffffff;
-  color: #0f172a;
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, sans-serif;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Engineering drafting-sheet grid (minor 24px, major 120px) */
+/* Engineering drafting-sheet grid (minor 20px, major 100px on #f8f9fb paper) */
 .drafting-sheet-grid {
-  background-color: #ffffff;
+  background-color: var(--paper);
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px),
-    linear-gradient(to right, rgba(203, 213, 225, 0.28) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(203, 213, 225, 0.28) 1px, transparent 1px);
+    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
   background-size:
-    120px 120px,
-    120px 120px,
-    24px 24px,
-    24px 24px;
+    100px 100px,
+    100px 100px,
+    20px 20px,
+    20px 20px;
   background-position: -1px -1px;
+}
+
+/* Inkworks-inspired open datasheet section & editorial atlas helpers */
+.atlas-datasheet {
+  border-top: 2px solid var(--ink);
+  padding-top: 10px;
+}
+
+.atlas-section-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 1px solid var(--ink);
+  background-color: var(--paper);
+  font-family: var(--font-mono), ui-monospace, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.atlas-serif-title {
+  font-family: var(--font-serif), "Iowan Old Style", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.atlas-phase-num {
+  font-family: var(--font-serif), "Iowan Old Style", Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 0.85;
+  letter-spacing: -0.02em;
+}
+
+@media (max-height: 820px) {
+  .atlas-short-compact {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .atlas-short-hide {
+    display: none;
+  }
 }

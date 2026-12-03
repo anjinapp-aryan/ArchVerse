@@ -9,18 +9,23 @@ export interface DraftingLightingRig {
   readonly group: THREE.Group;
   readonly keyLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
+  readonly fillLight: THREE.DirectionalLight;
   setQualityTier(tier: EngineQualityTier): void;
 }
 
 const KEY_SHADOW_MAP_SIZE = 1024;
 const KEY_SHADOW_BIAS = -0.0005;
+const KEY_SHADOW_NORMAL_BIAS = 0.015;
 const KEY_SHADOW_RADIUS = 3;
 
 /**
- * Creates the balanced technical-drafting lighting rig:
- * - Sky/ground hemisphere fill (`0xffffff` / `0x8a96aa`, intensity `1.45`)
- * - Key directional light (`0xffffff`, intensity `2.05`) at `(6, 11, 8)`
- * - Cool counter-fill directional light (`0xeef2f7`, intensity `0.45`) at `(-5, 4, -6)`
+ * Creates the balanced 3-point engineering-atlas lighting rig:
+ * - Sky/ground hemisphere fill (`0xffffff` / `0x8d9bb0`, intensity `1.38`)
+ * - Soft shadow-casting daylight key light (`0xfffdf8`, intensity `2.15`) at
+ *   `(6.5, 11.5, 8.0)` with a tight `[-9, 9]` frustum and normalBias `0.015`
+ *   so beveled chamfers, rack fins, and tiered hardware read crisply
+ * - Cool rim/counter-fill directional light (`0xdce8f8`, intensity `0.58`) at
+ *   `(-6.5, 5.0, -7.0)` to lift shaded edges off `#f8f9fb` paper
  *
  * Soft shadows (`1024x1024`, bias `-0.0005`, radius `3`) are enabled only on
  * `"desktop"` and disabled on `"mobile"`.
@@ -34,30 +39,31 @@ export function createDraftingLighting(
   group.name = "DraftingLightingRig";
 
   const hemiLight = resources.track(
-    new THREE.HemisphereLight(0xffffff, 0x8a96aa, 1.45),
+    new THREE.HemisphereLight(0xffffff, 0x8d9bb0, 1.38),
     scope
   );
 
   const keyLight = resources.track(
-    new THREE.DirectionalLight(0xffffff, 2.05),
+    new THREE.DirectionalLight(0xfffdf8, 2.15),
     scope
   );
-  keyLight.position.set(6, 11, 8);
+  keyLight.position.set(6.5, 11.5, 8.0);
   keyLight.shadow.mapSize.set(KEY_SHADOW_MAP_SIZE, KEY_SHADOW_MAP_SIZE);
   keyLight.shadow.bias = KEY_SHADOW_BIAS;
+  keyLight.shadow.normalBias = KEY_SHADOW_NORMAL_BIAS;
   keyLight.shadow.radius = KEY_SHADOW_RADIUS;
-  keyLight.shadow.camera.near = 0.5;
-  keyLight.shadow.camera.far = 40;
-  keyLight.shadow.camera.left = -10;
-  keyLight.shadow.camera.right = 10;
-  keyLight.shadow.camera.top = 10;
-  keyLight.shadow.camera.bottom = -10;
+  keyLight.shadow.camera.near = 1;
+  keyLight.shadow.camera.far = 34;
+  keyLight.shadow.camera.left = -9;
+  keyLight.shadow.camera.right = 9;
+  keyLight.shadow.camera.top = 9;
+  keyLight.shadow.camera.bottom = -9;
 
   const fillLight = resources.track(
-    new THREE.DirectionalLight(0xeef2f7, 0.45),
+    new THREE.DirectionalLight(0xdce8f8, 0.58),
     scope
   );
-  fillLight.position.set(-5, 4, -6);
+  fillLight.position.set(-6.5, 5.0, -7.0);
   fillLight.castShadow = false;
 
   group.add(
@@ -75,6 +81,7 @@ export function createDraftingLighting(
     if (enableShadows) {
       keyLight.shadow.mapSize.set(KEY_SHADOW_MAP_SIZE, KEY_SHADOW_MAP_SIZE);
       keyLight.shadow.bias = KEY_SHADOW_BIAS;
+      keyLight.shadow.normalBias = KEY_SHADOW_NORMAL_BIAS;
       keyLight.shadow.radius = KEY_SHADOW_RADIUS;
     } else if (keyLight.shadow.map) {
       keyLight.shadow.map.dispose();
@@ -88,6 +95,7 @@ export function createDraftingLighting(
     group,
     keyLight,
     hemiLight,
+    fillLight,
     setQualityTier,
   };
 }

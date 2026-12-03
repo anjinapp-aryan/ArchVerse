@@ -4,6 +4,7 @@ import type {
   IResourceManager,
   ResourceScope,
 } from "@/engine/core/engineTypes";
+import { INK_HEX } from "@/engine/materials/inkMaterials";
 
 export interface DraftingEnvironmentOptions {
   readonly qualityTier?: EngineQualityTier;
@@ -29,11 +30,88 @@ export interface DraftingEnvironment {
   setGridVisible(visible: boolean): void;
 }
 
+export type ArchitecturalZoneTier =
+  | "edge"
+  | "gateway"
+  | "compute"
+  | "data"
+  | "async";
+
+export interface ArchitecturalZonePlateOptions {
+  readonly width: number;
+  readonly depth: number;
+  readonly x?: number;
+  readonly z?: number;
+  readonly y?: number;
+  readonly tier?: ArchitecturalZoneTier;
+  readonly label?: string;
+  readonly labelPlacement?: "top-left" | "bottom-left";
+  readonly fillColor?: string | number;
+  readonly fillOpacity?: number;
+  readonly borderColor?: string | number;
+  readonly borderOpacity?: number;
+  readonly dashedBorder?: boolean;
+  readonly cornerTicks?: boolean;
+  readonly tickLength?: number;
+  readonly scope?: ResourceScope;
+  readonly name?: string;
+}
+
 const DEFAULT_SHEET_SIZE = 16;
 const DEFAULT_MINOR_STEP = 1;
 const DEFAULT_MAJOR_STEP = 4;
 const TRIAD_ORIGIN: readonly [number, number, number] = [-7.2, 0.02, 7.2];
 const TRIAD_AXIS_LEN = 0.85;
+const ZONE_PLATE_DEFAULT_Y = 0.002;
+
+const ZONE_TIER_PRESETS: Readonly<
+  Record<
+    ArchitecturalZoneTier,
+    {
+      readonly fillColor: string;
+      readonly fillOpacity: number;
+      readonly borderColor: string;
+      readonly borderOpacity: number;
+      readonly dashed: boolean;
+    }
+  >
+> = {
+  edge: {
+    fillColor: "#2563eb",
+    fillOpacity: 0.035,
+    borderColor: "#94a3b8",
+    borderOpacity: 0.75,
+    dashed: false,
+  },
+  gateway: {
+    fillColor: "#4d8fe0",
+    fillOpacity: 0.035,
+    borderColor: "#94a3b8",
+    borderOpacity: 0.78,
+    dashed: false,
+  },
+  compute: {
+    fillColor: "#64748b",
+    fillOpacity: 0.03,
+    borderColor: "#94a3b8",
+    borderOpacity: 0.75,
+    dashed: false,
+  },
+  data: {
+    fillColor: "#059669",
+    fillOpacity: 0.035,
+    borderColor: "#94a3b8",
+    borderOpacity: 0.78,
+    dashed: false,
+  },
+  async: {
+    fillColor: "#7c3aed",
+    fillOpacity: 0.035,
+    borderColor: "#94a3b8",
+    borderOpacity: 0.82,
+    dashed: true,
+  },
+};
 
 function buildLineSegmentsGeometry(
   positions: readonly number[],
@@ -114,9 +192,9 @@ function createDraftingGridLines(
     );
     const minorMat = resources.track(
       new THREE.LineBasicMaterial({
-        color: 0xcbd5e1,
+        color: 0xcfd6e0,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.55,
         depthWrite: false,
       }),
       scope
@@ -135,7 +213,7 @@ function createDraftingGridLines(
     new THREE.LineBasicMaterial({
       color: 0x94a3b8,
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.72,
       depthWrite: false,
     }),
     scope
@@ -181,7 +259,7 @@ function createSheetRegistrationMarks(
   const geo = resources.track(buildLineSegmentsGeometry(positions), scope);
   const mat = resources.track(
     new THREE.LineBasicMaterial({
-      color: 0x0f172a,
+      color: new THREE.Color(INK_HEX),
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
@@ -466,4 +544,218 @@ export function createDraftingEnvironment(
       gridGroup.visible = visible;
     },
   };
+}
+
+function createZoneLabelTexture(
+  label: string,
+  textColor: string,
+  resources: IResourceManager,
+  scope: ResourceScope
+): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    return null;
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = textColor;
+  const text = label.toUpperCase();
+  let fontSize = 32;
+  ctx.font = `600 ${fontSize}px "Geist Mono", ui-monospace, Menlo, Consolas, monospace`;
+  while (fontSize > 18 && ctx.measureText(text).width > canvas.width - 36) {
+    fontSize -= 2;
+    ctx.font = `600 ${fontSize}px "Geist Mono", ui-monospace, Menlo, Consolas, monospace`;
+  }
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(text, 16, 48);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return resources.track(texture, scope);
+}
+
+/**
+ * Builds a subtle paper-tinted architectural tier zone plate grounded at
+ * `y = 0.002` (cleanly separated above the `0.001` drafting grid and below
+ * `0.004` registration marks) so HLD scenes can demarcate Edge, Gateway,
+ * Compute, Data, and Async tiers without z-fighting.
+ */
+export function createArchitecturalZonePlate(
+  resources: IResourceManager,
+  options: ArchitecturalZonePlateOptions
+): THREE.Group {
+  const scope = options.scope ?? "scene";
+  const w = Math.max(0.2, options.width);
+  const d = Math.max(0.2, options.depth);
+  const x = options.x ?? 0;
+  const z = options.z ?? 0;
+  const y = options.y ?? ZONE_PLATE_DEFAULT_Y;
+
+  const tierStyle = options.tier ? ZONE_TIER_PRESETS[options.tier] : null;
+  const fillColor = options.fillColor ?? tierStyle?.fillColor ?? "#e4e9f0";
+  const fillOpacity = options.fillOpacity ?? tierStyle?.fillOpacity ?? 0.04;
+  const borderColor = options.borderColor ?? tierStyle?.borderColor ?? "#94a3b8";
+  const borderOpacity =
+    options.borderOpacity ?? tierStyle?.borderOpacity ?? 0.72;
+  const dashedBorder = options.dashedBorder ?? tierStyle?.dashed ?? false;
+  const cornerTicks = options.cornerTicks ?? true;
+
+  const group = new THREE.Group();
+  group.name =
+    options.name ??
+    `zone-plate-${options.tier ?? "custom"}`;
+  group.position.set(x, 0, z);
+
+  // Subtle recessed paper-tinted zone plate fill
+  const fillGeo = resources.track(new THREE.PlaneGeometry(w, d), scope);
+  const fillMat = resources.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(fillColor),
+      transparent: true,
+      opacity: fillOpacity,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    }),
+    scope
+  );
+  const fillMesh = new THREE.Mesh(fillGeo, fillMat);
+  fillMesh.name = "zone-plate-fill";
+  fillMesh.rotation.x = -Math.PI / 2;
+  fillMesh.position.y = y;
+  fillMesh.castShadow = false;
+  fillMesh.receiveShadow = false;
+  fillMesh.renderOrder = -1;
+  group.add(fillMesh);
+
+  // Crisp perimeter border hairline
+  const hw = w * 0.5;
+  const hd = d * 0.5;
+  const borderY = y + 0.0004;
+  const borderPositions: number[] = [];
+  pushSegment(borderPositions, -hw, borderY, -hd, hw, borderY, -hd);
+  pushSegment(borderPositions, hw, borderY, -hd, hw, borderY, hd);
+  pushSegment(borderPositions, hw, borderY, hd, -hw, borderY, hd);
+  pushSegment(borderPositions, -hw, borderY, hd, -hw, borderY, -hd);
+
+  const borderGeo = resources.track(
+    buildLineSegmentsGeometry(borderPositions),
+    scope
+  );
+  const borderMat = dashedBorder
+    ? resources.track(
+        new THREE.LineDashedMaterial({
+          color: new THREE.Color(borderColor),
+          transparent: true,
+          opacity: borderOpacity,
+          dashSize: 0.16,
+          gapSize: 0.1,
+          depthWrite: false,
+        }),
+        scope
+      )
+    : resources.track(
+        new THREE.LineBasicMaterial({
+          color: new THREE.Color(borderColor),
+          transparent: true,
+          opacity: borderOpacity,
+          depthWrite: false,
+        }),
+        scope
+      );
+
+  const borderLines = new THREE.LineSegments(borderGeo, borderMat);
+  if (dashedBorder) {
+    borderLines.computeLineDistances();
+  }
+  borderLines.name = "zone-plate-border";
+  borderLines.renderOrder = 0;
+  group.add(borderLines);
+
+  // Optional corner L-registration ticks
+  if (cornerTicks) {
+    const tickLen =
+      options.tickLength ?? Math.min(0.28, Math.min(w, d) * 0.18);
+    const tickY = y + 0.0008;
+    const tickPositions: number[] = [];
+    const corners: readonly [number, number, number, number][] = [
+      [-hw, -hd, 1, 1],
+      [hw, -hd, -1, 1],
+      [-hw, hd, 1, -1],
+      [hw, hd, -1, -1],
+    ];
+    for (const [cx, cz, dx, dz] of corners) {
+      pushSegment(tickPositions, cx, tickY, cz, cx + dx * tickLen, tickY, cz);
+      pushSegment(tickPositions, cx, tickY, cz, cx, tickY, cz + dz * tickLen);
+    }
+
+    const tickGeo = resources.track(
+      buildLineSegmentsGeometry(tickPositions),
+      scope
+    );
+    const tickMat = resources.track(
+      new THREE.LineBasicMaterial({
+        color: new THREE.Color(INK_HEX),
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+      }),
+      scope
+    );
+    const ticks = new THREE.LineSegments(tickGeo, tickMat);
+    ticks.name = "zone-plate-ticks";
+    ticks.renderOrder = 0;
+    group.add(ticks);
+  }
+
+  // Optional ground stencil label
+  if (options.label) {
+    const labelTex = createZoneLabelTexture(
+      options.label,
+      "#4a5263",
+      resources,
+      scope
+    );
+    if (labelTex) {
+      const labelW = Math.min(w * 0.88, 3.85);
+      const labelH = labelW * (96 / 1024);
+      const labelGeo = resources.track(
+        new THREE.PlaneGeometry(labelW, labelH),
+        scope
+      );
+      const labelMat = resources.track(
+        new THREE.MeshBasicMaterial({
+          map: labelTex,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          side: THREE.FrontSide,
+        }),
+        scope
+      );
+      const labelMesh = new THREE.Mesh(labelGeo, labelMat);
+      labelMesh.name = "zone-plate-label";
+      labelMesh.rotation.x = -Math.PI / 2;
+      const labelZ =
+        options.labelPlacement === "bottom-left"
+          ? hd - labelH * 0.5 - 0.1
+          : -hd + labelH * 0.5 + 0.08;
+      labelMesh.position.set(-hw + labelW * 0.5 + 0.1, y + 0.001, labelZ);
+      labelMesh.castShadow = false;
+      labelMesh.receiveShadow = false;
+      labelMesh.renderOrder = 0;
+      group.add(labelMesh);
+    }
+  }
+
+  return group;
 }

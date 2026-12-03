@@ -430,9 +430,6 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
         name: "Viewport Camera Presets",
         exact: true,
       });
-    const headerPresets = page
-      .getByTestId("drafting-header")
-      .getByRole("group", { name: "Camera Presets", exact: true });
 
     await toolbarPresets
       .getByRole("button", { name: "Viewport Camera: TOP" })
@@ -456,7 +453,7 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
     await waitForPresetFlightToSettle(page);
     await expect(viewportMount).toContainText("VIEW: top-blueprint");
     await expect(
-      headerPresets.getByRole("button", { name: "TOP" })
+      toolbarPresets.getByRole("button", { name: "Viewport Camera: TOP" })
     ).toHaveAttribute("aria-pressed", "true");
 
     const topAnnotations = await readAnnotationSnapshots(page);
@@ -470,8 +467,10 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
       path: path.join(screenshotDir, "desktop-top.png"),
     });
 
-    // Trigger FRONT preset via DraftingHeader
-    await headerPresets.getByRole("button", { name: "FRONT" }).click();
+    // Trigger FRONT preset via ViewportToolbar
+    await toolbarPresets
+      .getByRole("button", { name: "Viewport Camera: FRONT" })
+      .click();
     await waitForPresetFlightToSettle(page);
     await expect(viewportMount).toContainText("VIEW: front-elevation");
     await expect(
@@ -521,8 +520,10 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
       maxAnnotationShift(sideAnnotations, resetViaToolbarAnnotations)
     ).toBeLessThan(8);
 
-    // Return to ISO via DraftingHeader + test Header Reset button after drag
-    await headerPresets.getByRole("button", { name: "ISO" }).click();
+    // Return to ISO via ViewportToolbar + test ViewportToolbar Reset button after drag
+    await toolbarPresets
+      .getByRole("button", { name: "Viewport Camera: ISO" })
+      .click();
     await waitForPresetFlightToSettle(page);
     await page.mouse.move(cx, cy);
     await page.mouse.down();
@@ -530,11 +531,11 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
     await page.mouse.up();
     await page.waitForTimeout(250);
 
-    await page.getByRole("button", { name: "Reset Camera" }).click();
+    await page.getByRole("button", { name: "Reset Viewport Camera" }).click();
     await waitForPresetFlightToSettle(page);
-    const resetViaHeaderAnnotations = await readAnnotationSnapshots(page);
+    const resetViaToolbarIsoAnnotations = await readAnnotationSnapshots(page);
     expect(
-      maxAnnotationShift(isoAnnotations, resetViaHeaderAnnotations)
+      maxAnnotationShift(isoAnnotations, resetViaToolbarIsoAnnotations)
     ).toBeLessThan(8);
 
     // 7. Verify resize updates canvas dimensions & quality tier cleanly

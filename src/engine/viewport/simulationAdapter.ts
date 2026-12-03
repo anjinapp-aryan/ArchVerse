@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { IResourceManager } from "@/engine/core/engineTypes";
 import type {
   ConnectionInstance,
@@ -16,7 +17,10 @@ import type {
 export const MAX_PACKET_INSTANCES = 64;
 export const RECOVERING_WINDOW_MS = 1500;
 const PACKET_Y_OFFSET = 0.06;
+const HALO_Y_OFFSET = -0.015;
 const BEACON_Y_OFFSET = 0.012;
+const TANGENT_DELTA = 0.02;
+const FORWARD_Z = new THREE.Vector3(0, 0, 1);
 
 export const DEMO_NODE_IDS = [
   "ingress-gateway",
@@ -67,6 +71,8 @@ export interface VisualPacketDatum {
   readonly colorHex: string;
   readonly scale: number;
   readonly status: SimulationPacketStatus;
+  readonly direction?: "forward" | "return";
+  readonly tangent?: readonly [number, number, number];
 }
 
 export interface VisualNodeHealthDatum {
@@ -274,7 +280,33 @@ export function bindSimulationToPrimitives(
 
   for (const binding of bindings) {
     const primitive = byPrimitiveId.get(binding.primitiveId);
-    primitive?.applySimulationBinding?.(binding);
+    if (!primitive) {
+      continue;
+    }
+    primitive.applySimulationBinding?.(binding);
+
+    // Deterministic simulation-clock pulse on the grounded health beacon bar.
+    const beacon = primitive.root.getObjectByName("health-indicator-beacon");
+    if (beacon) {
+      const isAlert =
+        binding.health === "offline" ||
+        binding.health === "degraded" ||
+        binding.health === "recovering";
+      if (binding.activeCount > 0 || isAlert) {
+        const phase =
+          (Math.sin((frame.time.currentMs / 180) * Math.PI) + 1) * 0.5;
+        const loadBoost = Math.min(0.18, Math.max(0, binding.utilization) * 0.18);
+        if (binding.health === "offline") {
+          beacon.scale.set(1.18, 1.35 + phase * 0.35, 1.3);
+        } else if (binding.health === "degraded") {
+          beacon.scale.set(1.12, 1.2 + phase * 0.3, 1.2);
+        } else {
+          beacon.scale.set(1 + loadBoost, 1 + phase * 0.25, 1 + loadBoost * 0.7);
+        }
+      } else {
+        beacon.scale.set(1, 1, 1);
+      }
+    }
   }
 }
 
@@ -354,6 +386,40 @@ export const ASYNC_BACKGROUND_CONNECTION_IDS: ReadonlySet<string> = new Set([
   "conn-db-replica",
 ]);
 
+function computePolylineTangent(
+  points: readonly (readonly [number, number, number])[],
+  progress: number,
+  reverse: boolean
+): readonly [number, number, number] {
+  const clamped = clampUnit(progress);
+  const tPrev = Math.max(0, clamped - TANGENT_DELTA);
+  const tNext = Math.min(1, clamped + TANGENT_DELTA);
+
+  const pPrev = interpolatePolyline(points, tPrev, reverse);
+  const pNext = interpolatePolyline(points, tNext, reverse);
+  const dx = pNext[0] - pPrev[0];
+  const dy = pNext[1] - pPrev[1];
+  const dz = pNext[2] - pPrev[2];
+  const len = Math.hypot(dx, dy, dz);
+
+  if (!Number.isFinite(len) || len <= 1e-6) {
+    if (points.length >= 2) {
+      const start = reverse ? points[points.length - 1]! : points[0]!;
+      const end = reverse ? points[0]! : points[points.length - 1]!;
+      const fx = end[0] - start[0];
+      const fy = end[1] - start[1];
+      const fz = end[2] - start[2];
+      const fLen = Math.hypot(fx, fy, fz);
+      if (fLen > 1e-6) {
+        return [fx / fLen, fy / fLen, fz / fLen];
+      }
+    }
+    return [0, 0, 1];
+  }
+
+  return [dx / len, dy / len, dz / len];
+}
+
 function resolvePacketStyle(
   status: SimulationPacketStatus,
   direction: "forward" | "return",
@@ -432,26 +498,30 @@ export function mapSimulationToVisualPackets(
 
   for (const packet of frame.packets) {
     const route = resolveRouteForPacket(packet, routes, options);
-    let position: [number, number, number];
+    const isReverse = packet.direction === "return";
+    let activeRoute: readonly (readonly [number, number, number])[];
 
     if (route && route.length > 0) {
-      position = interpolatePolyline(
-        route,
-        packet.progress,
-        packet.direction === "return"
-      );
+      activeRoute = route;
     } else {
       const sourcePos = nodePositions[packet.sourceNodeId];
       const targetPos = nodePositions[packet.targetNodeId];
       if (!sourcePos || !targetPos) {
         continue;
       }
-      position = interpolatePolyline(
-        [sourcePos, targetPos],
-        packet.progress,
-        packet.direction === "return"
-      );
+      activeRoute = [sourcePos, targetPos];
     }
+
+    const position = interpolatePolyline(
+      activeRoute,
+      packet.progress,
+      isReverse
+    );
+    const tangent = computePolylineTangent(
+      activeRoute,
+      packet.progress,
+      isReverse
+    );
 
     position[1] += PACKET_Y_OFFSET;
     const style = resolvePacketStyle(
@@ -466,6 +536,8 @@ export function mapSimulationToVisualPackets(
       colorHex: style.colorHex,
       scale: style.scale,
       status: packet.status,
+      direction: packet.direction,
+      tangent,
     });
   }
 
@@ -510,11 +582,32 @@ export function mapSimulationToNodeStatuses(
   return result;
 }
 
+function buildPacketDartGeometry(
+  resources: IResourceManager
+): THREE.BufferGeometry {
+  const nose = new THREE.ConeGeometry(0.088, 0.22, 6);
+  nose.rotateX(Math.PI / 2);
+  nose.translate(0, 0, 0.07);
+
+  const tail = new THREE.CylinderGeometry(0.066, 0.046, 0.14, 6);
+  tail.rotateX(Math.PI / 2);
+  tail.translate(0, 0, -0.09);
+
+  const merged = mergeGeometries([nose, tail], false);
+  nose.dispose();
+  tail.dispose();
+
+  if (!merged) {
+    return resources.track(new THREE.OctahedronGeometry(0.11, 0), "scene");
+  }
+  return resources.track(merged, "scene");
+}
+
 /**
- * Pooled Three.js instanced overlay rendering live simulation packets and
- * optional node health beacons inside the persistent scene with at most 2 extra
- * draw calls (0 packet draw calls when idle at t = 0, and 0 beacon draw calls
- * when `PrimitiveInstance` meshes render their own `healthIndicatorMesh`).
+ * Pooled Three.js instanced overlay rendering live simulation packets (as
+ * travel-aligned directional capsules + subtle halo rings) and optional node
+ * health beacons inside the persistent scene with at most 2 extra packet draw
+ * calls (0 when idle at t = 0).
  */
 export class SimulationVisualOverlay {
   public readonly group: THREE.Group;
@@ -532,8 +625,10 @@ export class SimulationVisualOverlay {
   private readonly enableNodeBeacons: boolean;
   private readonly maxBeaconCount: number;
   private readonly packetMesh: THREE.InstancedMesh;
+  private readonly packetHaloMesh: THREE.InstancedMesh;
   private readonly beaconMesh: THREE.InstancedMesh | null;
   private readonly dummy = new THREE.Object3D();
+  private readonly tangentScratch = new THREE.Vector3();
   private readonly colorScratch = new THREE.Color();
 
   private primitives: readonly PrimitiveInstance[];
@@ -564,12 +659,12 @@ export class SimulationVisualOverlay {
     this.group = new THREE.Group();
     this.group.name = "simulation-visual-overlay";
 
-    const packetGeo = resources.track(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      "scene"
-    );
+    const packetGeo = buildPacketDartGeometry(resources);
     const packetMat = resources.track(
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        blending: THREE.NormalBlending,
+      }),
       "scene"
     );
     this.packetMesh = new THREE.InstancedMesh(
@@ -581,14 +676,45 @@ export class SimulationVisualOverlay {
     this.packetMesh.frustumCulled = false;
     this.packetMesh.castShadow = false;
     this.packetMesh.receiveShadow = false;
+    this.packetMesh.renderOrder = 4;
+
+    const haloGeo = resources.track(
+      new THREE.RingGeometry(0.115, 0.17, 16),
+      "scene"
+    );
+    haloGeo.rotateX(-Math.PI / 2);
+    const haloMat = resources.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.NormalBlending,
+      }),
+      "scene"
+    );
+    this.packetHaloMesh = new THREE.InstancedMesh(
+      haloGeo,
+      haloMat,
+      MAX_PACKET_INSTANCES
+    );
+    this.packetHaloMesh.name = "simulation-packet-halos-instanced";
+    this.packetHaloMesh.frustumCulled = false;
+    this.packetHaloMesh.castShadow = false;
+    this.packetHaloMesh.receiveShadow = false;
+    this.packetHaloMesh.renderOrder = 3;
 
     const defaultPacketColor = new THREE.Color("#2563eb");
     for (let i = 0; i < MAX_PACKET_INSTANCES; i++) {
       this.dummy.position.set(0, -10, 0);
+      this.dummy.quaternion.identity();
       this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.packetMesh.setMatrixAt(i, this.dummy.matrix);
       this.packetMesh.setColorAt(i, defaultPacketColor);
+      this.packetHaloMesh.setMatrixAt(i, this.dummy.matrix);
+      this.packetHaloMesh.setColorAt(i, defaultPacketColor);
     }
     this.packetMesh.instanceMatrix.needsUpdate = true;
     if (this.packetMesh.instanceColor) {
@@ -598,6 +724,15 @@ export class SimulationVisualOverlay {
     this.packetMesh.visible = false;
     resources.track(this.packetMesh, "scene");
     this.group.add(this.packetMesh);
+
+    this.packetHaloMesh.instanceMatrix.needsUpdate = true;
+    if (this.packetHaloMesh.instanceColor) {
+      this.packetHaloMesh.instanceColor.needsUpdate = true;
+    }
+    this.packetHaloMesh.count = 0;
+    this.packetHaloMesh.visible = false;
+    resources.track(this.packetHaloMesh, "scene");
+    this.group.add(this.packetHaloMesh);
 
     const beaconEntries = Object.entries(this.nodePositions);
     this.maxBeaconCount = beaconEntries.length;
@@ -681,15 +816,28 @@ export class SimulationVisualOverlay {
           )
         : [];
 
+    const hasPulseNodes = bindings.some(
+      (b) =>
+        b.activeCount > 0 ||
+        b.health === "degraded" ||
+        b.health === "offline" ||
+        b.health === "recovering"
+    );
+    const simTimeChanged =
+      this.lastFrame?.time.currentMs !== frame.time.currentMs;
+
     const packetsChanged =
       !this.hasAppliedFrame || !arePacketsEqual(this.lastPackets, packets);
     const nodesChanged =
       this.beaconMesh !== null &&
-      (!this.hasAppliedFrame || !areNodeStatusesEqual(this.lastNodes, nodes));
+      (!this.hasAppliedFrame ||
+        !areNodeStatusesEqual(this.lastNodes, nodes) ||
+        simTimeChanged);
     const bindingsChanged =
       this.primitives.length > 0 &&
       (!this.hasAppliedFrame ||
-        !areBindingsEqual(this.lastBindings, bindings));
+        !areBindingsEqual(this.lastBindings, bindings) ||
+        (hasPulseNodes && simTimeChanged));
 
     if (!packetsChanged && !nodesChanged && !bindingsChanged) {
       this.lastFrame = frame;
@@ -703,23 +851,61 @@ export class SimulationVisualOverlay {
       const activeCount = packets.length;
       for (let i = 0; i < activeCount; i++) {
         const packet = packets[i]!;
+        const tangent = packet.tangent ?? [0, 0, 1];
+        this.tangentScratch
+          .set(tangent[0], tangent[1], tangent[2])
+          .normalize();
+        if (this.tangentScratch.lengthSq() <= 1e-6) {
+          this.tangentScratch.set(0, 0, 1);
+        }
+
+        // Directional dart capsule aligned with the conduit travel vector
         this.dummy.position.set(
           packet.position[0],
           packet.position[1],
           packet.position[2]
+        );
+        this.dummy.quaternion.setFromUnitVectors(
+          FORWARD_Z,
+          this.tangentScratch
         );
         this.dummy.scale.setScalar(packet.scale);
         this.dummy.updateMatrix();
         this.packetMesh.setMatrixAt(i, this.dummy.matrix);
         this.colorScratch.set(packet.colorHex);
         this.packetMesh.setColorAt(i, this.colorScratch);
+
+        // Flat horizontal halo/ring beneath the packet for instant health legibility
+        const haloScale =
+          packet.scale *
+          (packet.status === "failed"
+            ? 1.35
+            : packet.status === "delayed"
+              ? 1.2
+              : 1.0);
+        this.dummy.position.set(
+          packet.position[0],
+          packet.position[1] + HALO_Y_OFFSET,
+          packet.position[2]
+        );
+        this.dummy.quaternion.identity();
+        this.dummy.scale.setScalar(haloScale);
+        this.dummy.updateMatrix();
+        this.packetHaloMesh.setMatrixAt(i, this.dummy.matrix);
+        this.packetHaloMesh.setColorAt(i, this.colorScratch);
       }
       this.packetMesh.count = activeCount;
       this.packetMesh.visible = activeCount > 0;
+      this.packetHaloMesh.count = activeCount;
+      this.packetHaloMesh.visible = activeCount > 0;
       if (activeCount > 0) {
         this.packetMesh.instanceMatrix.needsUpdate = true;
+        this.packetHaloMesh.instanceMatrix.needsUpdate = true;
         if (this.packetMesh.instanceColor) {
           this.packetMesh.instanceColor.needsUpdate = true;
+        }
+        if (this.packetHaloMesh.instanceColor) {
+          this.packetHaloMesh.instanceColor.needsUpdate = true;
         }
       }
     }
@@ -727,14 +913,25 @@ export class SimulationVisualOverlay {
     if (nodesChanged && this.beaconMesh) {
       this.lastNodes = nodes;
       const nodeCount = Math.min(nodes.length, this.maxBeaconCount);
+      const simPulse =
+        (Math.sin((frame.time.currentMs / 200) * Math.PI) + 1) * 0.5;
       for (let i = 0; i < nodeCount; i++) {
         const node = nodes[i]!;
-        const pulseScale = 1 + Math.min(1, Math.max(0, node.utilization)) * 0.06;
+        const simNode = frame.nodes[node.nodeId];
+        const isActiveOrAlert =
+          (simNode?.metrics.activeCount ?? 0) > 0 ||
+          node.health === "degraded" ||
+          node.health === "offline";
+        const pulseScale =
+          1 +
+          Math.min(1, Math.max(0, node.utilization)) * 0.08 +
+          (isActiveOrAlert ? simPulse * 0.06 : 0);
         this.dummy.position.set(
           node.position[0],
           node.position[1] + BEACON_Y_OFFSET,
           node.position[2]
         );
+        this.dummy.quaternion.identity();
         this.dummy.scale.set(pulseScale, 1, pulseScale);
         this.dummy.updateMatrix();
         this.beaconMesh.setMatrixAt(i, this.dummy.matrix);
@@ -783,7 +980,10 @@ function arePacketsEqual(
       a.scale !== b.scale ||
       a.position[0] !== b.position[0] ||
       a.position[1] !== b.position[1] ||
-      a.position[2] !== b.position[2]
+      a.position[2] !== b.position[2] ||
+      a.tangent?.[0] !== b.tangent?.[0] ||
+      a.tangent?.[1] !== b.tangent?.[1] ||
+      a.tangent?.[2] !== b.tangent?.[2]
     ) {
       return false;
     }
