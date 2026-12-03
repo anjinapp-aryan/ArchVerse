@@ -2,11 +2,20 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import {
+  clearDynamicBundleRegistry,
+  getDynamicBundleBySceneId,
+  listDynamicBundles,
+  registerDynamicBundle,
+  setDynamicPreviewPriority,
+} from "@/engine/factory/runtimeRegistry";
+import type { PublicAssessmentSummary } from "@/engine/learning/learningTypes";
+import {
   LEARNING_PATHS,
   getCurriculumLesson,
   getPublicAssessmentSummary,
 } from "@/engine/learning/publicCurriculum";
 import {
+  type LessonDefinition,
   REQUEST_JOURNEY_LESSON,
   resolveActiveChapterAndStep,
 } from "@/engine/lessons";
@@ -18,10 +27,14 @@ import {
 import {
   type KnowledgeCheckAnswerRecord,
   type SceneId,
+  getActiveLessonDefinition,
+  isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import {
+  fetchFactoryPreviewJob,
   fetchLearnerProgress,
+  fetchPublishedLessonBundle,
   postLessonProgress,
   submitAssessment,
 } from "./learningApi";
@@ -47,6 +60,15 @@ function resolveCurriculumLessonForLld(
       }
     }
   }
+  for (const bundle of listDynamicBundles()) {
+    const lesson = bundle.curriculumPlan.curriculumLesson;
+    if (
+      lesson.lldBlueprintIds.includes(blueprintId) ||
+      bundle.lldBlueprints.some((bp) => bp.id === blueprintId)
+    ) {
+      return lesson.id;
+    }
+  }
   return preferredLessonId || PHASE5_CURRICULUM_LESSON_ID;
 }
 
@@ -59,10 +81,15 @@ export function LessonPersistenceSync({
   const hydratingRef = useRef<boolean>(false);
   const initializedRef = useRef<boolean>(false);
   const hydratedRef = useRef<boolean>(false);
+  const isPreviewRef = useRef<boolean>(false);
 
   const hydrateFromServer = useCallback(
-    async (hasExplicitPosition: boolean): Promise<void> => {
-      if (hydratedRef.current || hydratingRef.current) {
+    async (
+      hasExplicitPosition: boolean,
+      curriculumLessonId: string = PHASE5_CURRICULUM_LESSON_ID,
+      extraSummaries: readonly PublicAssessmentSummary[] = []
+    ): Promise<void> => {
+      if (isPreviewRef.current || hydratedRef.current || hydratingRef.current) {
         return;
       }
       hydratedRef.current = true;
@@ -74,14 +101,17 @@ export function LessonPersistenceSync({
           return;
         }
 
-        const savedRecord =
-          res.state.lessonProgress[PHASE5_CURRICULUM_LESSON_ID];
-        const hasPhase5Progress = Boolean(
+        const savedRecord = res.state.lessonProgress[curriculumLessonId];
+        const hasSavedProgress = Boolean(
           savedRecord &&
             (savedRecord.visitedStepIds.length > 0 ||
               savedRecord.completedChapterIds.length > 0 ||
               (savedRecord.lastTimeMs !== undefined &&
                 savedRecord.lastTimeMs > 0))
+        );
+
+        const extraSummaryMap = new Map(
+          extraSummaries.map((item) => [item.id, item])
         );
 
         const knowledgeCheckAnswers: Record<
@@ -94,11 +124,15 @@ export function LessonPersistenceSync({
         > = {};
 
         for (const attempt of res.state.attempts) {
-          const summary = getPublicAssessmentSummary(attempt.assessmentId);
+          const summary =
+            getPublicAssessmentSummary(attempt.assessmentId) ??
+            extraSummaryMap.get(attempt.assessmentId);
           if (!summary?.sourceRef) continue;
           if (
             summary.sourceRef.kind === "phase5-chapter" &&
-            summary.sourceRef.chapterId
+            summary.sourceRef.chapterId &&
+            (summary.lessonId === curriculumLessonId ||
+              curriculumLessonId === PHASE5_CURRICULUM_LESSON_ID)
           ) {
             const qRes = attempt.questionResults[0];
             const selectedOptionId = qRes?.selectedOptionIds[0];
@@ -130,7 +164,7 @@ export function LessonPersistenceSync({
           Object.keys(knowledgeCheckAnswers).length > 0 ||
           Object.keys(lldKnowledgeCheckAnswers).length > 0;
 
-        if (!hasPhase5Progress && !hasSavedChecks) {
+        if (!hasSavedProgress && !hasSavedChecks) {
           return;
         }
 
@@ -149,7 +183,7 @@ export function LessonPersistenceSync({
           resumeTimeMs,
         });
       } catch {
-        // Non-blocking: fall back cleanly to default Phase 5/6 initial state.
+        // Non-blocking: fall back cleanly to default initial state.
       } finally {
         hydratingRef.current = false;
       }
@@ -162,19 +196,145 @@ export function LessonPersistenceSync({
       return;
     }
 
+    let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     const tParam = params.get("t");
     const chapterParam = params.get("chapter");
     const lldParam = params.get("lld");
     const scenarioParam = params.get("scenario");
     const curriculumLessonParam = params.get("curriculumLessonId");
+    const previewJobParam = params.get("previewJobId");
     const resumeParam = params.get("resume");
     const sceneParam = params.get("scene");
 
+    const applyLessonNavigationParams = (lessonDef: LessonDefinition) => {
+      const store = useWorkspaceStore.getState();
+
+      if (scenarioParam) {
+        const parsed = ScenarioPresetIdSchema.safeParse(scenarioParam);
+        if (parsed.success) {
+          store.setActiveScenario(parsed.data as ScenarioPresetId);
+        }
+      }
+
+      const parsedTimeMs =
+        tParam !== null && tParam.trim() !== "" ? Number(tParam) : NaN;
+      const hasExplicitTime =
+        Number.isFinite(parsedTimeMs) && parsedTimeMs >= 0;
+
+      let appliedChapter = false;
+      if (chapterParam) {
+        const targetChapter = lessonDef.chapters.find(
+          (ch) => ch.id === chapterParam
+        );
+        if (targetChapter) {
+          const firstStep = targetChapter.steps[0];
+          const targetMs = hasExplicitTime
+            ? Math.round(parsedTimeMs)
+            : targetChapter.startMs;
+          store.jumpToLessonTime(targetMs, {
+            stepId: firstStep?.id,
+            chapterId: targetChapter.id,
+            cameraCue: firstStep?.cameraCue,
+            keepGuided: true,
+          });
+          appliedChapter = true;
+        }
+      }
+
+      if (!appliedChapter && hasExplicitTime) {
+        store.jumpToLessonTime(Math.round(parsedTimeMs), { keepGuided: true });
+      }
+
+      if (lldParam) {
+        store.enterLldByBlueprintId(lldParam);
+      }
+
+      return hasExplicitTime || Boolean(chapterParam) || Boolean(lldParam);
+    };
+
+    // 1. Draft preview mode via ?previewJobId= (read-only: never writes learner progress)
+    if (previewJobParam) {
+      isPreviewRef.current = true;
+      setDynamicPreviewPriority(true);
+      void (async () => {
+        try {
+          const details = await fetchFactoryPreviewJob(previewJobParam);
+          if (cancelled) return;
+          const version = details.latestVersion ?? details.activeVersion;
+          if (!version?.bundle) {
+            return;
+          }
+          clearDynamicBundleRegistry("preview");
+          const registered = registerDynamicBundle(version.bundle, {
+            mode: "preview",
+            jobId: details.job.id,
+            versionId: version.id,
+          });
+
+          useWorkspaceStore
+            .getState()
+            .startDynamicLesson(
+              registered.lessonDefinition,
+              registered.sceneId,
+              registered.curriculumLessonId
+            );
+          applyLessonNavigationParams(registered.lessonDefinition);
+          initializedRef.current = true;
+        } catch {
+          initializedRef.current = true;
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    isPreviewRef.current = false;
+    setDynamicPreviewPriority(false);
+
+    // 2. Dynamic published curriculum lesson via ?curriculumLessonId=
+    if (
+      curriculumLessonParam &&
+      !getCurriculumLesson(curriculumLessonParam)
+    ) {
+      clearDynamicBundleRegistry("preview");
+      void (async () => {
+        try {
+          const res = await fetchPublishedLessonBundle(curriculumLessonParam);
+          if (cancelled) return;
+          const registered = registerDynamicBundle(res.item.bundle, {
+            mode: "published",
+          });
+          useWorkspaceStore
+            .getState()
+            .startDynamicLesson(
+              registered.lessonDefinition,
+              registered.sceneId,
+              registered.curriculumLessonId
+            );
+          const hasExplicitPosition = applyLessonNavigationParams(
+            registered.lessonDefinition
+          );
+          initializedRef.current = true;
+          void hydrateFromServer(
+            hasExplicitPosition,
+            registered.curriculumLessonId,
+            registered.publicAssessmentSummaries
+          );
+        } catch {
+          initializedRef.current = true;
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // 3. Static built-in scenes & Phase 5 lesson
+    clearDynamicBundleRegistry("preview");
     const store = useWorkspaceStore.getState();
 
-    // Initialize the active scene FIRST so PersistentViewportHost / ArchVerseShell
-    // do not reset deep-linked ?chapter=, ?t=, or ?lld= parameters later in commit.
     const desiredScene: SceneId =
       sceneParam === "demo-server-rack" ||
       sceneParam === "demo-distributed-web-platform" ||
@@ -196,49 +356,7 @@ export function LessonPersistenceSync({
       store.setActiveCurriculumLessonId(curriculumLessonParam);
     }
 
-    if (scenarioParam) {
-      const parsed = ScenarioPresetIdSchema.safeParse(scenarioParam);
-      if (parsed.success) {
-        store.setActiveScenario(parsed.data as ScenarioPresetId);
-      }
-    }
-
-    const parsedTimeMs =
-      tParam !== null && tParam.trim() !== "" ? Number(tParam) : NaN;
-    const hasExplicitTime =
-      Number.isFinite(parsedTimeMs) && parsedTimeMs >= 0;
-
-    let appliedChapter = false;
-    if (chapterParam) {
-      const targetChapter = REQUEST_JOURNEY_LESSON.chapters.find(
-        (ch) => ch.id === chapterParam
-      );
-      if (targetChapter) {
-        const firstStep = targetChapter.steps[0];
-        const targetMs = hasExplicitTime
-          ? Math.round(parsedTimeMs)
-          : targetChapter.startMs;
-        store.jumpToLessonTime(targetMs, {
-          stepId: firstStep?.id,
-          chapterId: targetChapter.id,
-          cameraCue: firstStep?.cameraCue,
-          keepGuided: true,
-        });
-        appliedChapter = true;
-      }
-    }
-
-    if (!appliedChapter && hasExplicitTime) {
-      store.jumpToLessonTime(Math.round(parsedTimeMs), { keepGuided: true });
-    }
-
-    if (lldParam) {
-      store.enterLldByBlueprintId(lldParam);
-    }
-
-    const hasExplicitPosition =
-      hasExplicitTime || Boolean(chapterParam) || Boolean(lldParam);
-
+    const hasExplicitPosition = applyLessonNavigationParams(REQUEST_JOURNEY_LESSON);
     const isLessonPage = desiredScene === "lesson-request-journey";
 
     initializedRef.current = true;
@@ -247,17 +365,21 @@ export function LessonPersistenceSync({
       return;
     }
 
-    void hydrateFromServer(hasExplicitPosition);
+    void hydrateFromServer(hasExplicitPosition, PHASE5_CURRICULUM_LESSON_ID);
+    return () => {
+      cancelled = true;
+    };
   }, [initialSceneId, hydrateFromServer]);
 
   useEffect(() => {
     if (
+      !isPreviewRef.current &&
       initializedRef.current &&
       activeSceneId === "lesson-request-journey" &&
       !hydratedRef.current &&
       !hydratingRef.current
     ) {
-      void hydrateFromServer(false);
+      void hydrateFromServer(false, PHASE5_CURRICULUM_LESSON_ID);
     }
   }, [activeSceneId, hydrateFromServer]);
 
@@ -271,17 +393,26 @@ export function LessonPersistenceSync({
     let lastSyncedLldBlueprintId: string | null = null;
 
     const flushLessonProgress = (keepalive = false) => {
-      const latest = useWorkspaceStore.getState();
-      if (latest.activeSceneId !== "lesson-request-journey") {
+      if (isPreviewRef.current) {
         return;
       }
+      const latest = useWorkspaceStore.getState();
+      if (!isInteractiveLessonSceneId(latest.activeSceneId)) {
+        return;
+      }
+      const activeLesson = getActiveLessonDefinition(latest.activeSceneId);
       const { chapter } = resolveActiveChapterAndStep(
-        REQUEST_JOURNEY_LESSON,
+        activeLesson,
         latest.currentTimeMs
       );
+      const ownerLessonId =
+        latest.activeSceneId === "lesson-request-journey"
+          ? PHASE5_CURRICULUM_LESSON_ID
+          : latest.activeCurriculumLessonId || PHASE5_CURRICULUM_LESSON_ID;
+
       void postLessonProgress(
         {
-          lessonId: PHASE5_CURRICULUM_LESSON_ID,
+          lessonId: ownerLessonId,
           visitedStepIds: latest.visitedStepIds,
           completedChapterIds: latest.completedChapterIds,
           visitedChapterIds: [chapter.id],
@@ -296,19 +427,25 @@ export function LessonPersistenceSync({
     };
 
     const unsubscribe = useWorkspaceStore.subscribe((state) => {
-      if (hydratingRef.current || !initializedRef.current) {
+      if (
+        isPreviewRef.current ||
+        hydratingRef.current ||
+        !initializedRef.current
+      ) {
         prev = state;
         return;
       }
 
-      // 1. Step / chapter progression in lesson-request-journey
+      const isLessonActive = isInteractiveLessonSceneId(state.activeSceneId);
+
+      // 1. Step / chapter progression in interactive lesson scenes
       const stepsChanged =
         state.visitedStepIds !== prev.visitedStepIds ||
         state.completedChapterIds !== prev.completedChapterIds;
 
       if (
         stepsChanged &&
-        state.activeSceneId === "lesson-request-journey" &&
+        isLessonActive &&
         (state.visitedStepIds.length > 1 ||
           state.completedChapterIds.length > 0)
       ) {
@@ -318,8 +455,14 @@ export function LessonPersistenceSync({
         }, 350);
       }
 
-      // 2. Phase 5 Knowledge Check submission
-      if (state.knowledgeCheckAnswers !== prev.knowledgeCheckAnswers) {
+      // 2. Interactive lesson Knowledge Check submission
+      if (
+        isLessonActive &&
+        state.knowledgeCheckAnswers !== prev.knowledgeCheckAnswers
+      ) {
+        const activeLesson = getActiveLessonDefinition(state.activeSceneId);
+        const dynamicEntry = getDynamicBundleBySceneId(state.activeSceneId);
+
         for (const [chapterId, record] of Object.entries(
           state.knowledgeCheckAnswers
         )) {
@@ -330,14 +473,27 @@ export function LessonPersistenceSync({
           ) {
             continue;
           }
-          const chapter = REQUEST_JOURNEY_LESSON.chapters.find(
+          const chapter = activeLesson.chapters.find(
             (ch) => ch.id === chapterId
           );
           const quiz = chapter?.knowledgeCheck;
           if (!chapter || !quiz) continue;
 
-          const assessmentId = `assess-${REQUEST_JOURNEY_LESSON.id}-${chapter.id}`;
-          const questionId = `q-${REQUEST_JOURNEY_LESSON.id}-${chapter.id}-${quiz.id}`;
+          let assessmentId = `assess-${REQUEST_JOURNEY_LESSON.id}-${chapter.id}`;
+          let questionId = `q-${REQUEST_JOURNEY_LESSON.id}-${chapter.id}-${quiz.id}`;
+
+          if (dynamicEntry) {
+            const matchedAssess = dynamicEntry.publicAssessments.find(
+              (a) =>
+                a.sourceRef?.chapterId === chapter.id ||
+                a.id.includes(chapter.id)
+            );
+            const matchedQuestion = matchedAssess?.questions[0];
+            if (!matchedAssess || !matchedQuestion) continue;
+            assessmentId = matchedAssess.id;
+            questionId = matchedQuestion.id;
+          }
+
           const fingerprint = `${assessmentId}:${record.selectedOptionId}`;
           if (submittedCheckFingerprints.has(fingerprint)) {
             continue;
@@ -357,7 +513,7 @@ export function LessonPersistenceSync({
         }
       }
 
-      // 3. Phase 6 LLD blueprint entry
+      // 3. Phase 6 / dynamic LLD blueprint entry
       const currentLld = state.lldNavigation
         ? getLldNavigationCurrent(state.lldNavigation)
         : null;
@@ -385,8 +541,10 @@ export function LessonPersistenceSync({
         lastSyncedLldBlueprintId = null;
       }
 
-      // 4. Phase 6 LLD quiz answer submission
+      // 4. LLD quiz answer submission
       if (state.lldKnowledgeCheckAnswers !== prev.lldKnowledgeCheckAnswers) {
+        const dynamicEntry = getDynamicBundleBySceneId(state.activeSceneId);
+
         for (const [key, record] of Object.entries(
           state.lldKnowledgeCheckAnswers
         )) {
@@ -400,8 +558,24 @@ export function LessonPersistenceSync({
           const [bpId, quizId] = key.split(":");
           if (!bpId || !quizId) continue;
 
-          const assessmentId = `assess-${bpId}-${quizId}`;
-          const questionId = `q-${bpId}-${quizId}`;
+          let assessmentId = `assess-${bpId}-${quizId}`;
+          let questionId = `q-${bpId}-${quizId}`;
+
+          if (dynamicEntry) {
+            const matchedAssess = dynamicEntry.publicAssessments.find(
+              (a) =>
+                a.sourceRef?.kind === "phase6-lld" &&
+                a.sourceRef.blueprintId === bpId &&
+                (a.sourceRef.originalQuizId === quizId || a.id.includes(quizId))
+            );
+            const matchedQuestion = matchedAssess?.questions[0];
+            if (!matchedAssess || !matchedQuestion) {
+              continue;
+            }
+            assessmentId = matchedAssess.id;
+            questionId = matchedQuestion.id;
+          }
+
           const fingerprint = `${assessmentId}:${record.selectedOptionId}`;
           if (submittedLldCheckFingerprints.has(fingerprint)) {
             continue;
@@ -428,10 +602,7 @@ export function LessonPersistenceSync({
         state.currentTimeMs !== prev.currentTimeMs &&
         state.currentTimeMs > 0;
 
-      if (
-        state.activeSceneId === "lesson-request-journey" &&
-        (pausedJustNow || scrubbedWhilePaused)
-      ) {
+      if (isLessonActive && (pausedJustNow || scrubbedWhilePaused)) {
         if (scrubTimer) clearTimeout(scrubTimer);
         scrubTimer = setTimeout(() => {
           flushLessonProgress(true);

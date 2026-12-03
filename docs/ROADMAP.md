@@ -111,14 +111,13 @@ flowchart LR
 
 ---
 
-## Phase 8: Automated Lesson Content Factory
-- **Objective:** Scale lesson authoring reliably using schema validation, layout checks, and automated QA gates.
-- **Key Deliverables:**
-  - Strict Zod + TypeScript lesson authoring DSL/schema and CLI validator.
-  - Automated spatial collision / overlap & camera framing checks.
-  - Automated Playwright visual snapshot & 60 FPS performance regression suite per lesson.
-  - Authoring templates & optional auto-layout helper (`elkjs` evaluation if needed) for rapid addition of new HLD/LLD lessons.
-- **Exit Criteria:** New lessons can be authored declaratively and validated automatically before merge without manual Three.js boilerplate.
+## Phase 8: AI Content Factory *(Completed)*
+- **Objective:** Transform ArchVerse into a governed AI Content Factory generating complete, validated, previewable, and publishable HLD/LLD system design lessons on top of Phases 1–7.
+- **Key Deliverables Implemented:**
+  - Provider-independent AI orchestrator (`src/server/factory/`: `MockProvider`, `OllamaProvider`, `OpenAICompatibleProvider`, `GeminiRestProvider`) with `zod@4.6.7` schema repair, transient backoff retries, secret redaction, and honest usage reporting.
+  - Pure-TS validation & runtime bridge (`src/engine/factory/`: port catalog, tiered XZ auto-layout, XSS sanitizer, headless `SimulationEngine` sweep verification, Gates 1–4 + 5-dimension scoring, answer-key stripping).
+  - SQLite Migration `2` (`002_phase8_ai_content_factory`), atomic 11-stage resumable pipeline, per-stage regeneration into immutable versions, Studio RBAC & 11 `/api/factory/*` routes, `/studio` workbench UI, live `/lesson?previewJobId=...` 3D preview, and seamless publication/rollback integration into Phase 7 (`/learn/**`, `/dashboard`).
+- **Exit Criteria Verification:** Passed `npm run typecheck` (`0` errors), `npm test` (`23` files / `143` tests), `npm run build` (`33` routes cleanly compiled, `0` leaked answer keys or secrets in client chunks), `npm run test:e2e` (`20/20` Chromium specs across Phases 2–8), and independent read-only Principal Review with full remediation.
 
 ---
 

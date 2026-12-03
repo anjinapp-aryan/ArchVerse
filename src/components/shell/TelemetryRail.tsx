@@ -2,7 +2,6 @@
 
 import React, { useMemo } from "react";
 import {
-  REQUEST_JOURNEY_LESSON,
   compareExperimentFrames,
   extractMetricsBreakdown,
 } from "@/engine/lessons";
@@ -14,7 +13,11 @@ import {
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import type { SimulationHealth } from "@/engine/simulation/simulationTypes";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
-import { useWorkspaceStore } from "@/state/useWorkspaceStore";
+import {
+  getActiveLessonDefinition,
+  isInteractiveLessonSceneId,
+  useWorkspaceStore,
+} from "@/state/useWorkspaceStore";
 
 const SCENARIO_PRESETS: ReadonlyArray<{
   id: ScenarioPresetId;
@@ -83,18 +86,22 @@ export function TelemetryRail() {
 
   const breakdown = useMemo(() => extractMetricsBreakdown(frame), [frame]);
 
-  const isLessonScene = activeSceneId === "lesson-request-journey";
+  const isLessonScene = isInteractiveLessonSceneId(activeSceneId);
+  const activeLesson = useMemo(
+    () => (isLessonScene ? getActiveLessonDefinition(activeSceneId) : null),
+    [isLessonScene, activeSceneId]
+  );
 
   const activeExperiment = useMemo(() => {
-    if (!isLessonScene) {
+    if (!activeLesson) {
       return null;
     }
     return (
-      REQUEST_JOURNEY_LESSON.experiments.find(
+      activeLesson.experiments.find(
         (exp) => exp.scenarioId === activeScenario
       ) ?? null
     );
-  }, [isLessonScene, activeScenario]);
+  }, [activeLesson, activeScenario]);
 
   const experimentComparison = useMemo(() => {
     if (!isLessonScene || activeScenario === "nominal") {
@@ -317,8 +324,8 @@ export function TelemetryRail() {
         <div className="mt-2 space-y-1.5">
           {SCENARIO_PRESETS.map((preset) => {
             const selected = activeScenario === preset.id;
-            const lessonExp = isLessonScene
-              ? REQUEST_JOURNEY_LESSON.experiments.find(
+            const lessonExp = activeLesson
+              ? activeLesson.experiments.find(
                   (e) => e.scenarioId === preset.id
                 )
               : undefined;

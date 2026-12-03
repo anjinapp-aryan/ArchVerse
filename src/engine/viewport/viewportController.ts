@@ -47,7 +47,12 @@ import {
 } from "@/engine/lld/visual";
 import { DEMONSTRATION_SCENE } from "@/engine/scenes/demonstrationScene";
 import { DISTRIBUTED_WEB_PLATFORM_SCENE } from "@/engine/scenes/distributedWebPlatformScene";
+import { buildGeneratedHldSceneDefinition } from "@/engine/scenes/generatedHldScene";
 import { REQUEST_JOURNEY_SCENE } from "@/engine/scenes/requestJourneyScene";
+import {
+  getDynamicBundleByLldId,
+  getDynamicBundleBySceneId,
+} from "@/engine/factory/dynamicBundleStore";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
 import type {
@@ -110,6 +115,19 @@ function fallbackResolveQualityTier(viewportWidth: number): EngineQualityTier {
   return "desktop";
 }
 
+const GENERATED_HLD_SCENE_CACHE = new Map<
+  string,
+  { readonly cacheKey: string; readonly definition: BlueprintSceneDefinition }
+>();
+
+function getInteractiveLessonForScene(sceneId: string | null | undefined) {
+  if (!sceneId) return null;
+  if (sceneId === "lesson-request-journey") {
+    return REQUEST_JOURNEY_LESSON;
+  }
+  return getDynamicBundleBySceneId(sceneId)?.lessonDefinition ?? null;
+}
+
 function resolveSceneDefinition(
   sceneId: SceneId | "lesson-request-journey"
 ): BlueprintSceneDefinition {
@@ -119,8 +137,27 @@ function resolveSceneDefinition(
     case "lesson-request-journey":
       return REQUEST_JOURNEY_SCENE;
     case "demo-server-rack":
-    default:
       return DEMONSTRATION_SCENE;
+    default: {
+      const dynamicEntry = getDynamicBundleBySceneId(sceneId);
+      if (dynamicEntry) {
+        const cacheKey = `${dynamicEntry.bundleId}:${dynamicEntry.runtimeRevision}`;
+        const cached = GENERATED_HLD_SCENE_CACHE.get(sceneId);
+        if (cached && cached.cacheKey === cacheKey) {
+          return cached.definition;
+        }
+        const definition = buildGeneratedHldSceneDefinition(
+          dynamicEntry.hldTopology,
+          sceneId
+        );
+        GENERATED_HLD_SCENE_CACHE.set(sceneId, {
+          cacheKey,
+          definition,
+        });
+        return definition;
+      }
+      return DEMONSTRATION_SCENE;
+    }
   }
 }
 
@@ -168,14 +205,16 @@ function resolveNavigationSceneDefinition(
 ): BlueprintSceneDefinition {
   const activeLldBlueprintId = getActiveLldBlueprintId(state);
   if (activeLldBlueprintId) {
-    const cached = lldSceneCache.get(activeLldBlueprintId);
+    const dynamicOwner = getDynamicBundleByLldId(activeLldBlueprintId);
+    const cacheKey = `${activeLldBlueprintId}:${dynamicOwner?.runtimeRevision ?? 0}`;
+    const cached = lldSceneCache.get(cacheKey);
     if (cached) {
       return cached;
     }
     const blueprint = getLldBlueprint(activeLldBlueprintId);
     if (blueprint) {
       const definition = createLldSceneDefinition(blueprint);
-      lldSceneCache.set(activeLldBlueprintId, definition);
+      lldSceneCache.set(cacheKey, definition);
       return definition;
     }
   }
@@ -296,7 +335,7 @@ export class ViewportController {
   private readonly handleUserOrbitStart = (): void => {
     const state = useWorkspaceStore.getState();
     if (
-      state.activeSceneId === "lesson-request-journey" &&
+      Boolean(getInteractiveLessonForScene(state.activeSceneId)) &&
       state.lessonMode === "guided"
     ) {
       state.setLessonMode("exploration");
@@ -631,8 +670,8 @@ export class ViewportController {
     this.applySelectionState(state.selectedTarget);
     if (isLldScene) {
       this.applyLldHighlightsAt(state.currentTimeMs, state.activeScenario);
-    } else if (def.id === "lesson-request-journey") {
-      this.applyLessonHighlightsForTime(state.currentTimeMs);
+    } else if (getInteractiveLessonForScene(def.id)) {
+      this.applyLessonHighlightsForTime(def.id, state.currentTimeMs);
     } else {
       this.setLessonHighlights([], []);
     }
@@ -1091,8 +1130,8 @@ export class ViewportController {
       this.applyLldHighlightsAt(timeMs, scenario);
       return;
     }
-    if (activeSceneId === "lesson-request-journey") {
-      this.applyLessonHighlightsForTime(timeMs);
+    if (getInteractiveLessonForScene(activeSceneId)) {
+      this.applyLessonHighlightsForTime(activeSceneId, timeMs);
     } else if (
       this.lessonHighlightedComponentIds.size > 0 ||
       this.lessonHighlightedConnectionIds.size > 0
@@ -1109,8 +1148,15 @@ export class ViewportController {
     }
   }
 
-  private applyLessonHighlightsForTime(timeMs: number): void {
-    const { step } = resolveActiveChapterAndStep(REQUEST_JOURNEY_LESSON, timeMs);
+  private applyLessonHighlightsForTime(
+    sceneId: string | null | undefined,
+    timeMs: number
+  ): void {
+    const lessonDef = getInteractiveLessonForScene(sceneId);
+    if (!lessonDef) {
+      return;
+    }
+    const { step } = resolveActiveChapterAndStep(lessonDef, timeMs);
     const nextComponents = step.highlightComponentIds;
     const nextConnections = step.highlightConnectionIds;
 

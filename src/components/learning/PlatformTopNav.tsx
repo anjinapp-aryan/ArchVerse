@@ -18,6 +18,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { href: "/lesson", label: "Interactive Lesson" },
   { href: "/learn", label: "Paths", matchPrefix: "/learn" },
   { href: "/dashboard", label: "Dashboard", matchPrefix: "/dashboard" },
+  { href: "/studio", label: "Content Studio", matchPrefix: "/studio" },
 ];
 
 export function PlatformTopNav({

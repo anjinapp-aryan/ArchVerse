@@ -3,7 +3,10 @@
 import React from "react";
 import { SHELL_BLUEPRINT_PLACEHOLDER } from "@/engines/content/shellSchema";
 import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
-import { useWorkspaceStore } from "@/state/useWorkspaceStore";
+import {
+  isInteractiveLessonSceneId,
+  useWorkspaceStore,
+} from "@/state/useWorkspaceStore";
 import { LldContextPanel } from "../lld/LldContextPanel";
 import { LessonPlayer } from "./LessonPlayer";
 
@@ -20,7 +23,7 @@ export function ExplanationPanel() {
     lldNavigation !== null &&
     getLldNavigationCurrent(lldNavigation).level === "lld";
 
-  if (isInsideLld || activeSceneId === "lesson-request-journey") {
+  if (isInsideLld || isInteractiveLessonSceneId(activeSceneId)) {
     return (
       <section
         data-testid="explanation-panel"

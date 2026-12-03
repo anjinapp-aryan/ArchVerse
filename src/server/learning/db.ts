@@ -122,6 +122,107 @@ export const LEARNING_MIGRATIONS: readonly SchemaMigration[] = [
       );
     `,
   },
+  {
+    version: 2,
+    name: "002_phase8_ai_content_factory",
+    sql: `
+      ALTER TABLE learners ADD COLUMN role TEXT NOT NULL DEFAULT 'learner';
+
+      CREATE TABLE IF NOT EXISTS factory_jobs (
+        id TEXT PRIMARY KEY,
+        owner_learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        idempotency_key TEXT,
+        brief_json TEXT NOT NULL,
+        provider_id TEXT NOT NULL,
+        model_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        current_stage TEXT NOT NULL,
+        stages_json TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        error_message TEXT,
+        usage_json TEXT NOT NULL,
+        active_version_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (owner_learner_id, idempotency_key)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_factory_jobs_owner_updated
+        ON factory_jobs(owner_learner_id, updated_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_jobs_status_updated
+        ON factory_jobs(status, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS factory_versions (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL REFERENCES factory_jobs(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL,
+        bundle_json TEXT NOT NULL,
+        validation_report_json TEXT NOT NULL,
+        bundle_hash TEXT NOT NULL,
+        created_by TEXT NOT NULL REFERENCES learners(id),
+        created_at TEXT NOT NULL,
+        UNIQUE (job_id, version_number)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_factory_versions_job_version
+        ON factory_versions(job_id, version_number DESC);
+
+      CREATE TABLE IF NOT EXISTS factory_review_decisions (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL REFERENCES factory_jobs(id) ON DELETE CASCADE,
+        version_id TEXT NOT NULL REFERENCES factory_versions(id) ON DELETE CASCADE,
+        reviewer_id TEXT NOT NULL REFERENCES learners(id),
+        decision TEXT NOT NULL CHECK (decision IN ('approved', 'rejected', 'changes-requested')),
+        notes TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_factory_review_decisions_job_created
+        ON factory_review_decisions(job_id, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_review_decisions_version
+        ON factory_review_decisions(version_id);
+
+      CREATE TABLE IF NOT EXISTS factory_published_content (
+        id TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL REFERENCES factory_jobs(id),
+        version_id TEXT NOT NULL REFERENCES factory_versions(id),
+        slug TEXT NOT NULL,
+        target_path_id TEXT NOT NULL,
+        target_lesson_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('published', 'rolled-back')),
+        published_by TEXT NOT NULL REFERENCES learners(id),
+        published_at TEXT NOT NULL,
+        rolled_back_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_factory_published_status_path
+        ON factory_published_content(status, target_path_id, published_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_published_lesson
+        ON factory_published_content(target_lesson_id, status);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_published_job
+        ON factory_published_content(job_id, published_at DESC);
+
+      CREATE TABLE IF NOT EXISTS factory_audit_logs (
+        id TEXT PRIMARY KEY,
+        actor_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        job_id TEXT,
+        version_id TEXT,
+        details_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_factory_audit_logs_job_created
+        ON factory_audit_logs(job_id, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_audit_logs_actor_created
+        ON factory_audit_logs(actor_id, created_at DESC);
+    `,
+  },
 ];
 
 /**
@@ -181,6 +282,17 @@ export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+function hasTableColumn(
+  db: DatabaseSync,
+  tableName: "learners",
+  columnName: string
+): boolean {
+  const columns = db
+    .prepare(`PRAGMA table_info(${tableName})`)
+    .all() as Array<{ name: string }>;
+  return columns.some((col) => col.name === columnName);
+}
+
 /**
  * Applies all pending forward SQL migrations idempotently and records them in
  * `schema_migrations`.
@@ -209,7 +321,17 @@ export function runLearningMigrations(db: DatabaseSync): void {
     }
 
     withTransaction(db, () => {
-      db.exec(migration.sql);
+      let sqlToExec = migration.sql;
+      if (
+        migration.version === 2 &&
+        hasTableColumn(db, "learners", "role")
+      ) {
+        sqlToExec = sqlToExec.replace(
+          /ALTER\s+TABLE\s+learners\s+ADD\s+COLUMN\s+role\s+[^;]+;/i,
+          ""
+        );
+      }
+      db.exec(sqlToExec);
       insertMigration.run(
         migration.version,
         migration.name,

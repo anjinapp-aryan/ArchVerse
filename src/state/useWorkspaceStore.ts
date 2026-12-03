@@ -20,11 +20,16 @@ import type {
 } from "@/engine/primitives/primitiveTypes";
 import {
   type LessonCameraCue,
+  type LessonDefinition,
   type LessonMode,
   REQUEST_JOURNEY_LESSON,
   getAdjacentSteps,
   resolveActiveChapterAndStep,
 } from "@/engine/lessons";
+import {
+  getDynamicBundleBySceneId,
+  listDynamicBundles,
+} from "@/engine/factory/runtimeRegistry";
 import {
   selectSimulationFrame,
   sharedSimulationEngine,
@@ -67,7 +72,22 @@ export type MobilePanelTab = "explanation" | "telemetry" | "inspection";
 export type SceneId =
   | "demo-server-rack"
   | "demo-distributed-web-platform"
-  | "lesson-request-journey";
+  | "lesson-request-journey"
+  | (string & {});
+
+export function isInteractiveLessonSceneId(sceneId: string): boolean {
+  return (
+    sceneId === "lesson-request-journey" ||
+    Boolean(getDynamicBundleBySceneId(sceneId))
+  );
+}
+
+export function getActiveLessonDefinition(sceneId: string): LessonDefinition {
+  return (
+    getDynamicBundleBySceneId(sceneId)?.lessonDefinition ??
+    REQUEST_JOURNEY_LESSON
+  );
+}
 
 export interface LessonCameraFocusRequest {
   readonly nonce: number;
@@ -229,6 +249,11 @@ export interface WorkspaceShellState {
 
   // Phase 5 Lesson Player actions
   startRequestJourneyLesson: () => void;
+  startDynamicLesson: (
+    lesson: LessonDefinition,
+    sceneId: string,
+    curriculumLessonId?: string
+  ) => void;
   setLessonMode: (mode: LessonMode) => void;
   jumpToLessonTime: (
     timeMs: number,
@@ -321,6 +346,9 @@ function getHldSceneTitle(sceneId: SceneId): string {
   if (sceneId === "demo-distributed-web-platform") {
     return "Distributed Web Platform";
   }
+  if (isInteractiveLessonSceneId(sceneId)) {
+    return getActiveLessonDefinition(sceneId).title;
+  }
   return "HLD System Overview";
 }
 
@@ -373,7 +401,7 @@ function withSyncedLldTime(
   state: WorkspaceShellState,
   timeMs: number
 ): Partial<WorkspaceShellState> {
-  if (state.activeSceneId !== LLD_LESSON_SCENE_ID) {
+  if (!isInteractiveLessonSceneId(state.activeSceneId)) {
     return {};
   }
   const nextNavigation = syncLldLessonTime(state.lldNavigation, timeMs);
@@ -511,12 +539,13 @@ function appendVisitedStep(
 
 function computeCompletedChapterIds(
   visitedStepIds: readonly string[],
-  knowledgeCheckAnswers: Readonly<Record<string, KnowledgeCheckAnswerRecord>>
+  knowledgeCheckAnswers: Readonly<Record<string, KnowledgeCheckAnswerRecord>>,
+  lesson: LessonDefinition = REQUEST_JOURNEY_LESSON
 ): string[] {
   const visitedSet = new Set(visitedStepIds);
   const completed: string[] = [];
 
-  for (const chapter of REQUEST_JOURNEY_LESSON.chapters) {
+  for (const chapter of lesson.chapters) {
     const allRequiredVisited = chapter.completionCondition.requiredStepIds.every(
       (stepId) => visitedSet.has(stepId)
     );
@@ -548,17 +577,15 @@ function withLessonStepProgress(
   explicitStepId?: string,
   emitGuidedFocus = false
 ): Partial<WorkspaceShellState> {
-  if (state.activeSceneId !== "lesson-request-journey") {
+  if (!isInteractiveLessonSceneId(state.activeSceneId)) {
     return {};
   }
+  const activeLesson = getActiveLessonDefinition(state.activeSceneId);
   const prevStep = resolveActiveChapterAndStep(
-    REQUEST_JOURNEY_LESSON,
+    activeLesson,
     state.currentTimeMs
   ).step;
-  const nextStep = resolveActiveChapterAndStep(
-    REQUEST_JOURNEY_LESSON,
-    timeMs
-  ).step;
+  const nextStep = resolveActiveChapterAndStep(activeLesson, timeMs).step;
   const stepId = explicitStepId ?? nextStep.id;
   const nextVisited = appendVisitedStep(state.visitedStepIds, stepId);
 
@@ -577,7 +604,8 @@ function withLessonStepProgress(
           visitedStepIds: nextVisited,
           completedChapterIds: computeCompletedChapterIds(
             nextVisited,
-            state.knowledgeCheckAnswers
+            state.knowledgeCheckAnswers,
+            activeLesson
           ),
         }
       : {}),
@@ -636,16 +664,20 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
 
   setActiveSceneId: (activeSceneId) =>
     set((state) => {
-      if (activeSceneId === "lesson-request-journey") {
-        const nextVisited = appendVisitedStep(
-          state.visitedStepIds,
-          INITIAL_LESSON_STEP_ID
-        );
+      if (isInteractiveLessonSceneId(activeSceneId)) {
+        const lesson = getActiveLessonDefinition(activeSceneId);
+        const firstStepId =
+          lesson.chapters[0]?.steps[0]?.id ?? INITIAL_LESSON_STEP_ID;
+        const preserveSameLesson = activeSceneId === state.activeSceneId;
+        const nextVisited = preserveSameLesson
+          ? appendVisitedStep(state.visitedStepIds, firstStepId)
+          : [firstStepId];
+        const nextAnswers = preserveSameLesson ? state.knowledgeCheckAnswers : {};
         return {
           activeSceneId,
-          activeDomain: REQUEST_JOURNEY_LESSON.domain,
-          viewMode: REQUEST_JOURNEY_LESSON.mode,
-          durationMs: REQUEST_JOURNEY_LESSON.durationMs,
+          activeDomain: lesson.domain,
+          viewMode: lesson.mode,
+          durationMs: lesson.durationMs,
           currentTimeMs: 0,
           isPlaying: false,
           lessonMode: "guided",
@@ -656,10 +688,12 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
           visitedStepIds: nextVisited,
           completedChapterIds: computeCompletedChapterIds(
             nextVisited,
-            state.knowledgeCheckAnswers
+            nextAnswers,
+            lesson
           ),
+          knowledgeCheckAnswers: nextAnswers,
           lessonCameraFocusRequest: createCameraFocusRequest("overview"),
-          lldNavigation: createLessonLldNavigation(0),
+          lldNavigation: createHldLldNavigation(activeSceneId, 0),
           lldUnavailable: null,
           lldHighlightDependencies: false,
         };
@@ -670,10 +704,9 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
       );
       return {
         activeSceneId,
-        activeDomain:
-          state.activeSceneId === "lesson-request-journey"
-            ? SHELL_BLUEPRINT_PLACEHOLDER.domain
-            : state.activeDomain,
+        activeDomain: isInteractiveLessonSceneId(state.activeSceneId)
+          ? SHELL_BLUEPRINT_PLACEHOLDER.domain
+          : state.activeDomain,
         durationMs: SHELL_BLUEPRINT_PLACEHOLDER.durationMs,
         viewMode: SHELL_BLUEPRINT_PLACEHOLDER.mode,
         selectedTarget: null,
@@ -1063,26 +1096,57 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
         visitedStepIds: nextVisited,
         completedChapterIds: computeCompletedChapterIds(
           nextVisited,
-          state.knowledgeCheckAnswers
+          state.knowledgeCheckAnswers,
+          REQUEST_JOURNEY_LESSON
         ),
         lessonCameraFocusRequest: createCameraFocusRequest("overview"),
         lldNavigation: createLessonLldNavigation(0),
         lldUnavailable: null,
       };
     }),
+  startDynamicLesson: (lesson, sceneId, curriculumLessonId) =>
+    set(() => {
+      const firstStepId =
+        lesson.chapters[0]?.steps[0]?.id ?? INITIAL_LESSON_STEP_ID;
+      const visitedStepIds = [firstStepId];
+      return {
+        activeSceneId: sceneId,
+        activeCurriculumLessonId: curriculumLessonId ?? lesson.id,
+        activeDomain: lesson.domain,
+        viewMode: lesson.mode,
+        lessonMode: "guided",
+        activeScenario: "nominal",
+        currentTimeMs: 0,
+        durationMs: lesson.durationMs,
+        isPlaying: false,
+        selectedTarget: null,
+        scopedXrayPrimitiveId: null,
+        primitiveExplodeOverrides: {},
+        visitedStepIds,
+        completedChapterIds: computeCompletedChapterIds(
+          visitedStepIds,
+          {},
+          lesson
+        ),
+        knowledgeCheckAnswers: {},
+        lessonCameraFocusRequest: createCameraFocusRequest("overview"),
+        lldNavigation: createHldLldNavigation(sceneId, 0),
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
+      };
+    }),
   setLessonMode: (lessonMode) => set({ lessonMode }),
   jumpToLessonTime: (timeMs, options) =>
     set((state) => {
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
       const nextTimeMs = clampTime(timeMs, state.durationMs);
-      const resolved = resolveActiveChapterAndStep(
-        REQUEST_JOURNEY_LESSON,
-        nextTimeMs
-      );
+      const resolved = resolveActiveChapterAndStep(activeLesson, nextTimeMs);
       const stepId = options?.stepId ?? resolved.step.id;
       const nextVisited = appendVisitedStep(state.visitedStepIds, stepId);
       const nextCompleted = computeCompletedChapterIds(
         nextVisited,
-        state.knowledgeCheckAnswers
+        state.knowledgeCheckAnswers,
+        activeLesson
       );
       const nextFocusRequest = options?.cameraCue
         ? createCameraFocusRequest(
@@ -1108,11 +1172,12 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
     }),
   nextLessonStep: () =>
     set((state) => {
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
       const { step } = resolveActiveChapterAndStep(
-        REQUEST_JOURNEY_LESSON,
+        activeLesson,
         state.currentTimeMs
       );
-      const { nextStep } = getAdjacentSteps(REQUEST_JOURNEY_LESSON, step.id);
+      const { nextStep } = getAdjacentSteps(activeLesson, step.id);
       if (!nextStep) {
         return state;
       }
@@ -1120,7 +1185,8 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
       const nextVisited = appendVisitedStep(state.visitedStepIds, nextStep.id);
       const nextCompleted = computeCompletedChapterIds(
         nextVisited,
-        state.knowledgeCheckAnswers
+        state.knowledgeCheckAnswers,
+        activeLesson
       );
       const shouldFocus = state.lessonMode === "guided";
       return {
@@ -1145,11 +1211,12 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
     }),
   prevLessonStep: () =>
     set((state) => {
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
       const { step } = resolveActiveChapterAndStep(
-        REQUEST_JOURNEY_LESSON,
+        activeLesson,
         state.currentTimeMs
       );
-      const { prevStep } = getAdjacentSteps(REQUEST_JOURNEY_LESSON, step.id);
+      const { prevStep } = getAdjacentSteps(activeLesson, step.id);
       if (!prevStep) {
         return state;
       }
@@ -1157,7 +1224,8 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
       const nextVisited = appendVisitedStep(state.visitedStepIds, prevStep.id);
       const nextCompleted = computeCompletedChapterIds(
         nextVisited,
-        state.knowledgeCheckAnswers
+        state.knowledgeCheckAnswers,
+        activeLesson
       );
       const shouldFocus = state.lessonMode === "guided";
       return {
@@ -1181,24 +1249,30 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
       };
     }),
   restartLesson: () =>
-    set((state) => ({
-      isPlaying: false,
-      currentTimeMs: 0,
-      lessonMode: "guided",
-      activeScenario: "nominal",
-      selectedTarget: null,
-      visitedStepIds: [INITIAL_LESSON_STEP_ID],
-      completedChapterIds: [],
-      knowledgeCheckAnswers: {},
-      cameraPreset: "isometric",
-      lessonCameraFocusRequest: createCameraFocusRequest("overview"),
-      lldNavigation: syncLldLessonTime(state.lldNavigation, 0),
-      lldUnavailable: null,
-      lldHighlightDependencies: false,
-    })),
+    set((state) => {
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
+      const firstStepId =
+        activeLesson.chapters[0]?.steps[0]?.id ?? INITIAL_LESSON_STEP_ID;
+      return {
+        isPlaying: false,
+        currentTimeMs: 0,
+        lessonMode: "guided",
+        activeScenario: "nominal",
+        selectedTarget: null,
+        visitedStepIds: [firstStepId],
+        completedChapterIds: [],
+        knowledgeCheckAnswers: {},
+        cameraPreset: "isometric",
+        lessonCameraFocusRequest: createCameraFocusRequest("overview"),
+        lldNavigation: syncLldLessonTime(state.lldNavigation, 0),
+        lldUnavailable: null,
+        lldHighlightDependencies: false,
+      };
+    }),
   answerKnowledgeCheck: (chapterId, optionId) =>
     set((state) => {
-      const chapter = REQUEST_JOURNEY_LESSON.chapters.find(
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
+      const chapter = activeLesson.chapters.find(
         (ch) => ch.id === chapterId || ch.knowledgeCheck?.id === chapterId
       );
       if (!chapter?.knowledgeCheck) {
@@ -1213,7 +1287,8 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
         knowledgeCheckAnswers: nextAnswers,
         completedChapterIds: computeCompletedChapterIds(
           state.visitedStepIds,
-          nextAnswers
+          nextAnswers,
+          activeLesson
         ),
       };
     }),
@@ -1229,8 +1304,9 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
     }),
   returnToGuidedMode: () =>
     set((state) => {
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
       const { step } = resolveActiveChapterAndStep(
-        REQUEST_JOURNEY_LESSON,
+        activeLesson,
         state.currentTimeMs
       );
       const cue = step.cameraCue;
@@ -1274,7 +1350,11 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
           | ReturnType<typeof getLldBlueprint>
           | undefined;
         let parentComponentId: string | undefined;
-        for (const candidate of LLD_BLUEPRINT_CATALOGUE) {
+        const allBlueprints = [
+          ...LLD_BLUEPRINT_CATALOGUE,
+          ...listDynamicBundles().flatMap((bundle) => bundle.lldBlueprints),
+        ];
+        for (const candidate of allBlueprints) {
           if (candidate.hierarchyLevel !== 1) continue;
           const comp = candidate.internalComponents.find(
             (c) => c.childBlueprintId === blueprint.id
@@ -1328,9 +1408,11 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
         ...snapshot.lldKnowledgeCheckAnswers,
         ...state.lldKnowledgeCheckAnswers,
       };
+      const activeLesson = getActiveLessonDefinition(state.activeSceneId);
       const computedCompleted = computeCompletedChapterIds(
         nextVisited,
-        nextKnowledgeChecks
+        nextKnowledgeChecks,
+        activeLesson
       );
       const nextCompleted = Array.from(
         new Set([
@@ -1352,7 +1434,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
         : state.currentTimeMs;
 
       const resolved = shouldApplyResumeTime
-        ? resolveActiveChapterAndStep(REQUEST_JOURNEY_LESSON, nextTimeMs)
+        ? resolveActiveChapterAndStep(activeLesson, nextTimeMs)
         : null;
 
       return {

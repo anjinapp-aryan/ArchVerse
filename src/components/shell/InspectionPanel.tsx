@@ -9,6 +9,7 @@ import {
   type InspectedConnectionMeta,
   type InspectedPrimitiveMeta,
   type SelectionTarget,
+  isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 
@@ -131,7 +132,7 @@ export function InspectionPanel() {
     getLldNavigationCurrent(lldNavigation).level === "lld";
 
   const isLessonHldLevel =
-    (activeSceneId === "lesson-request-journey" ||
+    (isInteractiveLessonSceneId(activeSceneId) ||
       activeSceneId === "demo-distributed-web-platform") &&
     !isLldActive;
 

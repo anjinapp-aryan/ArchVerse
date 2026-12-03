@@ -1,4 +1,5 @@
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
+import { getDynamicBundleBySceneId } from "@/engine/factory/runtimeRegistry";
 import { getScenarioPreset } from "./scenarios";
 import { SimulationEngine } from "./simulationEngine";
 import { DEFAULT_DEMO_TOPOLOGY_CONFIG } from "./simulationSchema";
@@ -47,6 +48,20 @@ export function getSceneSimulationProfile(
       scenario: getRequestJourneyScenario(presetId),
       config: REQUEST_JOURNEY_SIM_CONFIG,
     };
+  }
+
+  if (sceneId) {
+    const dynamicEntry = getDynamicBundleBySceneId(sceneId);
+    if (dynamicEntry) {
+      const scenario =
+        dynamicEntry.simulationScenarios.find((s) => s.id === presetId) ??
+        dynamicEntry.simulationScenarios[0] ??
+        getScenarioPreset(presetId);
+      return {
+        scenario,
+        config: dynamicEntry.simulationConfig,
+      };
+    }
   }
 
   return {

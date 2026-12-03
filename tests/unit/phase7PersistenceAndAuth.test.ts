@@ -224,9 +224,11 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       runLearningMigrations(db);
 
       const migrations = listAppliedMigrations(":memory:");
-      expect(migrations).toHaveLength(1);
+      expect(migrations).toHaveLength(2);
       expect(migrations[0]?.version).toBe(1);
       expect(migrations[0]?.name).toBe("001_initial_learning_schema");
+      expect(migrations[1]?.version).toBe(2);
+      expect(migrations[1]?.name).toBe("002_phase8_ai_content_factory");
 
       const fkPragma = db.prepare("PRAGMA foreign_keys;").get() as {
         foreign_keys: number;
@@ -350,7 +352,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
 
       const reopenedDb = getDatabase(nestedDbPath);
       expect(reopenedDb.isOpen).toBe(true);
-      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(1);
+      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(2);
 
       const dashRes = await client.call(
         dashboardRoute,

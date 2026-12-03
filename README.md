@@ -92,9 +92,9 @@ archverse/
 │   ├── TECHNOLOGY_DECISIONS.md
 │   ├── PHASE_2_*.md
 │   ├── research/
-│   ├── research/
 │   │   ├── PHASE_4_SKILL_REUSE_AUDIT.md
-│   │   └── PHASE_7_REUSE_AUDIT.md
+│   │   ├── PHASE_7_REUSE_AUDIT.md
+│   │   └── PHASE_8_REUSE_AUDIT.md
 │   └── phases/
 │       ├── PHASE_3_SIMULATION_ENGINE.md
 │       ├── PHASE_3_COMPLETION_REPORT.md
@@ -105,10 +105,13 @@ archverse/
 │       ├── PHASE_6_LLD_VISUALIZATION_ENGINE.md
 │       ├── PHASE_6_COMPLETION_REPORT.md
 │       ├── PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md
-│       └── PHASE_7_COMPLETION_REPORT.md
+│       ├── PHASE_7_COMPLETION_REPORT.md
+│       ├── PHASE_8_AI_CONTENT_FACTORY.md
+│       └── PHASE_8_COMPLETION_REPORT.md
 ├── src/
-│   ├── app/                      # Next.js App Router pages (/, /lesson, /learn/**, /dashboard, /account, /login, /register) & /api/** routes
+│   ├── app/                      # Next.js App Router pages (/, /lesson, /learn/**, /dashboard, /account, /login, /register, /studio) & /api/** routes
 │   ├── components/
+│   │   ├── factory/              # Phase 8 Content Studio UI (ContentStudioView, StudioBriefForm, StagePipelinePanel, ArtifactReviewTabs, factoryApi)
 │   │   ├── learning/             # PathDiscoveryView, PathDetailView, CourseDetailView, LessonDetailView, DashboardView, AssessmentRunner, AuthFormView, AccountView, LessonPersistenceSync
 │   │   ├── lld/                  # LldNavigationBar, LldContextPanel
 │   │   ├── shell/                # DraftingHeader, TimelineTransport, ExplanationPanel, LessonPlayer, TelemetryRail, InspectionPanel
@@ -116,22 +119,25 @@ archverse/
 │   ├── engine/                   # Canonical engine root
 │   │   ├── camera/               # CameraManager (OrbitControls, flyToVantage) & blueprint presets
 │   │   ├── core/                 # PersistentRenderer, SceneManager, ResourceManager, engineTypes
+│   │   ├── factory/              # Phase 8 pure-TS factory contracts, port catalog, auto-layout, sanitizer, headless sim verifier, validator & runtimeRegistry
 │   │   ├── geometry/             # DraftingGrid, XYZ triad, engineering primitive helpers
 │   │   ├── learning/             # Phase 7 curriculum DAG, assessments, derived progress & answer-key isolation
 │   │   ├── lessons/              # Phase 5 declarative LessonDefinition, Zod schema, Request Journey & controller
 │   │   ├── lld/                  # Phase 6 declarative LLD blueprints, navigation stack, simulation projection & 3D scene builder
 │   │   ├── materials/            # InkMaterialLibrary, BackSide outline shader, DraftingLighting
 │   │   ├── primitives/           # Phase 4 primitive catalog, ports, connectivity, instanced ports, explode, X-Ray
-│   │   ├── scenes/               # DraftingScene, DemonstrationScene, distributedWebPlatformScene, requestJourneyScene
+│   │   ├── scenes/               # DraftingScene, DemonstrationScene, distributedWebPlatformScene, requestJourneyScene, generatedHldScene
 │   │   ├── simulation/           # Pure TS deterministic simulation engine (Phase 3–5)
 │   │   └── viewport/             # ViewportController, simulationAdapter, interactionPicker, annotationProjector
 │   ├── engines/                  # Legacy Phase 1.1 contracts (shellSchema, viewportContract)
-│   ├── server/learning/          # Node built-in SQLite DB, migrations, scrypt/HMAC auth, repository & service layer
+│   ├── server/
+│   │   ├── factory/              # Phase 8 AI providers, structured output, generators, pipeline, SQLite factory repository & catalog bridge
+│   │   └── learning/             # Node built-in SQLite DB, migrations (1–2), scrypt/HMAC auth, repository & service layer
 │   └── state/                    # Zustand workspace store (shell, inspection, lesson, curriculum & LLD state)
 ├── tests/
 │   ├── helpers/                  # MIT-adapted geometryAudit quality helper
-│   ├── unit/                     # Vitest shell, camera, primitives, lessons, LLD, Phase 7 domain/auth/SQLite, determinism & perf tests
-│   └── e2e/                      # Playwright responsive shell, WebGL QA, Phase 3–7 visual & platform E2E
+│   ├── unit/                     # Vitest shell, camera, primitives, lessons, LLD, Phase 7 & Phase 8 domain/provider/pipeline/RBAC/perf tests
+│   └── e2e/                      # Playwright responsive shell, WebGL QA, Phase 3–8 visual & Content Studio E2E
 ├── THIRD_PARTY_NOTICES.md        # Consolidated OSS license notices & quarantined GPL/CC-BY log
 └── README.md
 ```
@@ -145,6 +151,7 @@ archverse/
 - [Open-Source Reuse Audit](docs/REUSE_AUDIT.md) — Phase 0 and Phase 4 evaluations of inspiration repositories, reusable libraries, and custom build scope.
 - [Phase 4 Skill Reuse Audit](docs/research/PHASE_4_SKILL_REUSE_AUDIT.md) — Detailed evaluation and license quarantine report across 5 audited Three.js skill repos.
 - [Phase 7 Reuse & Architecture Audit](docs/research/PHASE_7_REUSE_AUDIT.md) — Built-in `node:sqlite`, `node:crypto` auth, and PostgreSQL migration path audit.
+- [Phase 8 Reuse & Architecture Audit](docs/research/PHASE_8_REUSE_AUDIT.md) — Zero-dependency AI provider, OpenAPI schema, spatial auto-layout, and RBAC reuse audit.
 - [Roadmap](docs/ROADMAP.md) — Phased execution plan from Phase 0 through Phase 9 production rollout.
 - [Technology Decisions](docs/TECHNOLOGY_DECISIONS.md) — Architectural Decision Records (ADRs) and technical tradeoffs.
 - [Phase 2 Architecture](docs/PHASE_2_ARCHITECTURE.md) & [Phase 2 Test Report](docs/PHASE_2_TEST_REPORT.md) — Visual engine design and QA report.
@@ -153,4 +160,5 @@ archverse/
 - [Phase 5 Request Journey](docs/phases/PHASE_5_DISTRIBUTED_SYSTEM_REQUEST_JOURNEY.md) & [Phase 5 Completion Report](docs/phases/PHASE_5_COMPLETION_REPORT.md) — First complete interactive HLD lesson architecture, experiments, verification, and sign-off report.
 - [Phase 6 LLD Visualization Engine](docs/phases/PHASE_6_LLD_VISUALIZATION_ENGINE.md) & [Phase 6 Completion Report](docs/phases/PHASE_6_COMPLETION_REPORT.md) — Declarative HLD-to-LLD drill-down engine, 8 blueprints, draw-call batching, and verification report.
 - [Phase 7 Learning Platform and Curriculum](docs/phases/PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md) & [Phase 7 Completion Report](docs/phases/PHASE_7_COMPLETION_REPORT.md) — Curriculum DAG, assessments, SQLite persistence, auth sessions, dashboard, and verification report.
+- [Phase 8 AI Content Factory](docs/phases/PHASE_8_AI_CONTENT_FACTORY.md) & [Phase 8 Completion Report](docs/phases/PHASE_8_COMPLETION_REPORT.md) — Provider-independent 11-stage generation pipeline, validation/simulation gates, Content Studio `/studio`, RBAC, immutable versioning & rollback, and final verification report.
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md) — Consolidated MIT/Apache/CC0 attributions and GPL-3.0/CC-BY quarantine ledger.

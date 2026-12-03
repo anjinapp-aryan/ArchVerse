@@ -1,3 +1,7 @@
+import {
+  getDynamicBundleByLldId,
+  listDynamicBundles,
+} from "@/engine/factory/dynamicBundleStore";
 import { LLD_BLUEPRINTS } from "./blueprints";
 import {
   validateBlueprintHierarchy,
@@ -53,7 +57,12 @@ export interface LldHldMappingSummary {
 
 /** Returns a validated blueprint by stable id, or `undefined`. */
 export function getLldBlueprint(blueprintId: string): LLDBlueprint | undefined {
-  return BLUEPRINT_BY_ID.get(blueprintId);
+  const staticMatch = BLUEPRINT_BY_ID.get(blueprintId);
+  if (staticMatch) {
+    return staticMatch;
+  }
+  const dynamicEntry = getDynamicBundleByLldId(blueprintId);
+  return dynamicEntry?.lldBlueprints.find((bp) => bp.id === blueprintId);
 }
 
 /**
@@ -65,6 +74,26 @@ export function getLldBlueprintForHldComponent(
   hldComponentId: string,
   primitiveType?: string
 ): LLDBlueprint | undefined {
+  for (const dynamicEntry of listDynamicBundles()) {
+    const dynMatch = dynamicEntry.lldBlueprints.find((blueprint) => {
+      if (blueprint.hierarchyLevel !== 1) return false;
+      if (!blueprint.parentHldComponentIds.includes(hldComponentId)) {
+        return false;
+      }
+      if (
+        primitiveType &&
+        blueprint.parentComponentTypeHint &&
+        blueprint.parentComponentTypeHint !== primitiveType
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (dynMatch) {
+      return dynMatch;
+    }
+  }
+
   const matches = VALIDATED_BLUEPRINTS.filter((blueprint) => {
     if (blueprint.hierarchyLevel !== 1) {
       return false;
@@ -112,7 +141,11 @@ export function resolveLldBlueprintForHldComponent(
 /** Summarises every HLD mapping for breadcrumb and test introspection. */
 export function listLldHldMappings(): readonly LldHldMappingSummary[] {
   const summaries: LldHldMappingSummary[] = [];
-  for (const blueprint of VALIDATED_BLUEPRINTS) {
+  const allBlueprints = [
+    ...VALIDATED_BLUEPRINTS,
+    ...listDynamicBundles().flatMap((bundle) => bundle.lldBlueprints),
+  ];
+  for (const blueprint of allBlueprints) {
     for (const hldComponentId of blueprint.parentHldComponentIds) {
       summaries.push({
         hldComponentId,

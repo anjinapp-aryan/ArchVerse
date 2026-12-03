@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { REQUEST_JOURNEY_LESSON } from "@/engine/lessons";
 import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import {
   type CameraPreset,
@@ -13,6 +12,8 @@ import {
 import {
   SCENE_OPTIONS,
   type SceneId,
+  getActiveLessonDefinition,
+  isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import {
@@ -63,10 +64,13 @@ export function DraftingHeader() {
 
   const currentDomain =
     LEARNING_DOMAINS.find((d) => d.id === activeDomain) ?? LEARNING_DOMAINS[0];
-  const sheetCode =
-    activeSceneId === "lesson-request-journey"
-      ? REQUEST_JOURNEY_LESSON.sheetCode
-      : SHELL_BLUEPRINT_PLACEHOLDER.sheetCode;
+  const isLessonScene = isInteractiveLessonSceneId(activeSceneId);
+  const activeLesson = isLessonScene
+    ? getActiveLessonDefinition(activeSceneId)
+    : null;
+  const sheetCode = activeLesson
+    ? activeLesson.sheetCode
+    : SHELL_BLUEPRINT_PLACEHOLDER.sheetCode;
   const lldCurrent = lldNavigation
     ? getLldNavigationCurrent(lldNavigation)
     : null;
@@ -157,6 +161,12 @@ export function DraftingHeader() {
                   {scene.label}
                 </option>
               ))}
+              {activeLesson &&
+                !SCENE_OPTIONS.some((s) => s.id === activeSceneId) && (
+                  <option value={activeSceneId}>
+                    {activeLesson.sheetCode} — {activeLesson.title}
+                  </option>
+                )}
             </select>
           </label>
 

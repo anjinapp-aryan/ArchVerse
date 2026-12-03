@@ -1,17 +1,16 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { DerivedCourseProgress } from "@/engine/learning/learningTypes";
+import type {
+  DerivedCourseProgress,
+  LearningPath,
+} from "@/engine/learning/learningTypes";
 import {
   createEmptyLearnerProgressState,
   deriveCourseProgress,
 } from "@/engine/learning/progressEngine";
-import {
-  getCourse,
-  getLearningPath,
-  LEARNING_PATHS,
-} from "@/engine/learning/publicCurriculum";
+import { LEARNING_PATHS } from "@/engine/learning/publicCurriculum";
 import { ApiError, fetchLearningPaths } from "./learningApi";
 import {
   DifficultyStamp,
@@ -29,8 +28,15 @@ export function CourseDetailView({
   readonly pathId: string;
   readonly courseId: string;
 }) {
-  const path = getLearningPath(pathId);
-  const course = getCourse(courseId);
+  const [paths, setPaths] = useState<readonly LearningPath[]>(LEARNING_PATHS);
+  const path = useMemo(
+    () => paths.find((candidate) => candidate.id === pathId),
+    [paths, pathId]
+  );
+  const course = useMemo(
+    () => path?.courses.find((candidate) => candidate.id === courseId),
+    [path, courseId]
+  );
   const validPair = Boolean(path && course && course.pathId === path.id);
 
   const [courseProgress, setCourseProgress] =
@@ -43,6 +49,7 @@ export function CourseDetailView({
     setError(null);
     try {
       const data = await fetchLearningPaths();
+      setPaths(data.paths);
       const dp = data.pathProgress.find((p) => p.pathId === pathId);
       const dc = dp?.courses.find((c) => c.courseId === courseId) ?? null;
       setCourseProgress(dc);
@@ -58,12 +65,21 @@ export function CourseDetailView({
   }, [pathId, courseId]);
 
   useEffect(() => {
-    if (validPair) {
-      void loadCourseProgress();
-    } else {
-      setLoading(false);
-    }
-  }, [validPair, loadCourseProgress]);
+    void loadCourseProgress();
+  }, [loadCourseProgress]);
+
+  if (loading && !validPair) {
+    return (
+      <main className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-5">
+        <div
+          aria-busy="true"
+          className="border border-slate-300 bg-white p-6 font-mono text-xs text-slate-600"
+        >
+          Loading course curriculum...
+        </div>
+      </main>
+    );
+  }
 
   if (!validPair || !path || !course) {
     return (
@@ -87,7 +103,7 @@ export function CourseDetailView({
   }
 
   const lessonTitleById = new Map(
-    LEARNING_PATHS.flatMap((p) =>
+    paths.flatMap((p) =>
       p.courses.flatMap((c) =>
         c.modules.flatMap((m) => m.lessons.map((l) => [l.id, l.title]))
       )
@@ -96,7 +112,11 @@ export function CourseDetailView({
 
   const effectiveCourseProgress =
     courseProgress ??
-    deriveCourseProgress(course, createEmptyLearnerProgressState("guest-preview"));
+    deriveCourseProgress(
+      course,
+      createEmptyLearnerProgressState("guest-preview"),
+      paths
+    );
   const totalLessons = effectiveCourseProgress.lessonsTotal;
   const unlocked = effectiveCourseProgress.unlockStatus.unlocked;
 

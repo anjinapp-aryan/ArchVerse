@@ -3,16 +3,18 @@ import {
   applyPathEnrollment,
   buildDashboardSummary,
   createEmptyLearnerProgressState,
-  getAssessment,
-  getCurriculumLesson,
-  getLearningPath,
   gradeAssessmentSubmission,
-  LEARNING_PATHS,
   LessonProgressUpdateInputSchema,
   recordAssessmentAttempt,
   stripAssessmentAnswers,
   SubmitAssessmentInputSchema,
 } from "@/engine/learning";
+import {
+  getDynamicAssessment,
+  getDynamicCatalogLearningPaths,
+  getDynamicCurriculumLesson,
+  listDynamicCatalogAssessments,
+} from "@/server/factory/publishedCatalogBridge";
 import type {
   AssessmentAttemptRecord,
   AssessmentAttemptSummary,
@@ -78,26 +80,38 @@ export interface SubmitAssessmentResult {
 
 export { getPersistedProgressState };
 
-export function listPublishedCatalogPaths(): readonly LearningPath[] {
-  return LEARNING_PATHS.filter((path) => path.status === "published");
+export function listPublishedCatalogPaths(
+  options?: ServiceOptions
+): readonly LearningPath[] {
+  return getDynamicCatalogLearningPaths(options).filter(
+    (path) => path.status === "published"
+  );
+}
+
+function getDynamicCatalogContext(options?: ServiceOptions) {
+  return {
+    paths: getDynamicCatalogLearningPaths(options),
+    assessments: listDynamicCatalogAssessments(options),
+  };
 }
 
 function findLessonsLinkedToAssessment(
   assessmentId: string,
-  primaryLessonId?: string
+  primaryLessonId?: string,
+  options?: ServiceOptions
 ): CurriculumLessonDefinition[] {
   const seen = new Set<string>();
   const lessons: CurriculumLessonDefinition[] = [];
 
   if (primaryLessonId) {
-    const primary = getCurriculumLesson(primaryLessonId);
+    const primary = getDynamicCurriculumLesson(primaryLessonId, options);
     if (primary && primary.status === "published") {
       seen.add(primary.id);
       lessons.push(primary);
     }
   }
 
-  for (const path of LEARNING_PATHS) {
+  for (const path of getDynamicCatalogLearningPaths(options)) {
     if (path.status !== "published") continue;
     for (const course of path.courses) {
       if (course.status !== "published") continue;
@@ -129,7 +143,8 @@ export function enrollLearnerInPath(
   pathId: string,
   options?: ServiceOptions & { readonly timestampIso?: string }
 ): EnrollResult {
-  const path = getLearningPath(pathId);
+  const catalog = getDynamicCatalogContext(options);
+  const path = catalog.paths.find((item) => item.id === pathId);
   if (!path) {
     throw new ServiceError(
       `Learning path "${pathId}" not found.`,
@@ -165,7 +180,11 @@ export function enrollLearnerInPath(
     return {
       enrollment,
       state: nextState,
-      dashboard: buildDashboardSummary(nextState),
+      dashboard: buildDashboardSummary(
+        nextState,
+        catalog.paths,
+        catalog.assessments
+      ),
     };
   });
 }
@@ -202,7 +221,8 @@ export function syncLearnerLessonProgress(
     );
   }
 
-  const lesson = getCurriculumLesson(parsed.data.lessonId);
+  const catalog = getDynamicCatalogContext(options);
+  const lesson = getDynamicCurriculumLesson(parsed.data.lessonId, options);
   if (!lesson) {
     throw new ServiceError(
       `Lesson "${parsed.data.lessonId}" not found.`,
@@ -268,7 +288,11 @@ export function syncLearnerLessonProgress(
 
   return withTransaction(db, () => {
     const state = getPersistedProgressState(learnerId, options?.dbPath);
-    const nextState = applyLessonProgressUpdate(state, sanitizedUpdate);
+    const nextState = applyLessonProgressUpdate(state, sanitizedUpdate, {
+      lesson,
+      paths: catalog.paths,
+      assessments: catalog.assessments,
+    });
     const record = nextState.lessonProgress[lesson.id];
     if (!record) {
       throw new ServiceError(
@@ -292,7 +316,11 @@ export function syncLearnerLessonProgress(
     return {
       lessonProgress: record,
       state: nextState,
-      dashboard: buildDashboardSummary(nextState),
+      dashboard: buildDashboardSummary(
+        nextState,
+        catalog.paths,
+        catalog.assessments
+      ),
     };
   });
 }
@@ -306,7 +334,7 @@ export function getPublicAssessmentWithHistory(
   assessmentId: string,
   options?: ServiceOptions
 ): PublicAssessmentWithHistory {
-  const def = getAssessment(assessmentId);
+  const def = getDynamicAssessment(assessmentId, options);
   if (!def) {
     throw new ServiceError(
       `Assessment "${assessmentId}" not found.`,
@@ -373,7 +401,8 @@ export function submitLearnerAssessment(
     );
   }
 
-  const def = getAssessment(parsed.data.assessmentId);
+  const catalog = getDynamicCatalogContext(options);
+  const def = getDynamicAssessment(parsed.data.assessmentId, options);
   if (!def) {
     throw new ServiceError(
       `Assessment "${parsed.data.assessmentId}" not found.`,
@@ -403,7 +432,11 @@ export function submitLearnerAssessment(
         return {
           attempt: existing,
           deduplicated: true,
-          dashboard: buildDashboardSummary(state),
+          dashboard: buildDashboardSummary(
+            state,
+            catalog.paths,
+            catalog.assessments
+          ),
         };
       }
     }
@@ -420,14 +453,22 @@ export function submitLearnerAssessment(
       return {
         attempt: recorded.attempt,
         deduplicated: true,
-        dashboard: buildDashboardSummary(recorded.state),
+        dashboard: buildDashboardSummary(
+          recorded.state,
+          catalog.paths,
+          catalog.assessments
+        ),
       };
     }
 
     insertAssessmentAttempt(learnerId, recorded.attempt, options?.dbPath);
 
     let nextState = recorded.state;
-    const linkedLessons = findLessonsLinkedToAssessment(def.id, def.lessonId);
+    const linkedLessons = findLessonsLinkedToAssessment(
+      def.id,
+      def.lessonId,
+      options
+    );
 
     for (const lesson of linkedLessons) {
       const hasExistingProgress = Boolean(nextState.lessonProgress[lesson.id]);
@@ -444,10 +485,18 @@ export function submitLearnerAssessment(
       }
 
       const prevRecord = nextState.lessonProgress[lesson.id];
-      const updatedState = applyLessonProgressUpdate(nextState, {
-        lessonId: lesson.id,
-        timestampIso: recorded.attempt.submittedAtIso,
-      });
+      const updatedState = applyLessonProgressUpdate(
+        nextState,
+        {
+          lessonId: lesson.id,
+          timestampIso: recorded.attempt.submittedAtIso,
+        },
+        {
+          lesson,
+          paths: catalog.paths,
+          assessments: catalog.assessments,
+        }
+      );
       const updatedRecord = updatedState.lessonProgress[lesson.id];
 
       if (
@@ -476,7 +525,11 @@ export function submitLearnerAssessment(
     return {
       attempt: recorded.attempt,
       deduplicated: false,
-      dashboard: buildDashboardSummary(nextState),
+      dashboard: buildDashboardSummary(
+        nextState,
+        catalog.paths,
+        catalog.assessments
+      ),
     };
   });
 }
@@ -489,9 +542,14 @@ export function getDashboardForLearner(
   learnerId: string | null,
   options?: ServiceOptions
 ): DashboardSummary {
+  const catalog = getDynamicCatalogContext(options);
   if (!learnerId) {
-    return buildDashboardSummary(createEmptyLearnerProgressState("guest"));
+    return buildDashboardSummary(
+      createEmptyLearnerProgressState("guest"),
+      catalog.paths,
+      catalog.assessments
+    );
   }
   const state = getPersistedProgressState(learnerId, options?.dbPath);
-  return buildDashboardSummary(state);
+  return buildDashboardSummary(state, catalog.paths, catalog.assessments);
 }

@@ -2,16 +2,19 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { PersistedLearnerProgressState } from "@/engine/learning/learningTypes";
+import { registerDynamicBundle } from "@/engine/factory/runtimeRegistry";
+import type {
+  LearningPath,
+  PersistedLearnerProgressState,
+  PublicAssessmentSummary,
+} from "@/engine/learning/learningTypes";
 import {
   createEmptyLearnerProgressState,
   deriveLessonProgress,
 } from "@/engine/learning/progressEngine";
 import {
-  getCourse,
+  LEARNING_PATHS,
   getCurriculumLesson,
-  getLearningPath,
-  getModule,
   listPublicAssessmentSummariesForLesson,
 } from "@/engine/learning/publicCurriculum";
 import { getLldBlueprint } from "@/engine/lld/lldCatalog";
@@ -20,6 +23,8 @@ import {
   ApiError,
   buildLessonWorkspaceHref,
   fetchLearnerProgress,
+  fetchLearningPaths,
+  fetchPublishedLessonBundle,
   postLessonProgress,
 } from "./learningApi";
 import {
@@ -45,10 +50,35 @@ export function LessonDetailView({
   readonly courseId: string;
   readonly lessonId: string;
 }) {
-  const path = getLearningPath(pathId);
-  const course = getCourse(courseId);
-  const lesson = getCurriculumLesson(lessonId);
-  const mod = lesson ? getModule(lesson.moduleId) : undefined;
+  const [paths, setPaths] = useState<readonly LearningPath[]>(LEARNING_PATHS);
+  const [dynamicAssessments, setDynamicAssessments] = useState<
+    readonly PublicAssessmentSummary[]
+  >([]);
+  const [hasDynamicScene, setHasDynamicScene] = useState<boolean>(false);
+
+  const path = useMemo(
+    () => paths.find((candidate) => candidate.id === pathId),
+    [paths, pathId]
+  );
+  const course = useMemo(
+    () => path?.courses.find((candidate) => candidate.id === courseId),
+    [path, courseId]
+  );
+  const resolvedHierarchy = useMemo(() => {
+    if (!course) return null;
+    for (const modItem of course.modules) {
+      const foundLesson = modItem.lessons.find(
+        (candidate) => candidate.id === lessonId
+      );
+      if (foundLesson) {
+        return { mod: modItem, lesson: foundLesson };
+      }
+    }
+    return null;
+  }, [course, lessonId]);
+
+  const lesson = resolvedHierarchy?.lesson;
+  const mod = resolvedHierarchy?.mod;
   const validHierarchy = Boolean(
     path &&
       course &&
@@ -69,7 +99,24 @@ export function LessonDetailView({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchLearnerProgress();
+      const isStaticLesson = Boolean(getCurriculumLesson(lessonId));
+      const [res, pathsRes, bundleRes] = await Promise.all([
+        fetchLearnerProgress(),
+        fetchLearningPaths().catch(() => null),
+        isStaticLesson
+          ? Promise.resolve(null)
+          : fetchPublishedLessonBundle(lessonId).catch(() => null),
+      ]);
+      if (pathsRes?.paths) {
+        setPaths(pathsRes.paths);
+      }
+      if (bundleRes?.item?.bundle) {
+        const registered = registerDynamicBundle(bundleRes.item.bundle, {
+          mode: "published",
+        });
+        setDynamicAssessments(registered.publicAssessmentSummaries);
+        setHasDynamicScene(true);
+      }
       setProgressState(
         res.state ??
           createEmptyLearnerProgressState(res.learner?.id ?? "guest-preview")
@@ -83,20 +130,33 @@ export function LessonDetailView({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lessonId]);
 
   useEffect(() => {
-    if (validHierarchy) {
-      void loadProgress();
-    } else {
-      setLoading(false);
-    }
-  }, [validHierarchy, loadProgress]);
+    void loadProgress();
+  }, [loadProgress]);
 
-  const lessonAssessments = useMemo(
-    () => (lesson ? listPublicAssessmentSummariesForLesson(lesson.id) : []),
-    [lesson]
-  );
+  const lessonAssessments = useMemo(() => {
+    if (!lesson) return [];
+    const staticSummaries = listPublicAssessmentSummariesForLesson(lesson.id);
+    if (staticSummaries.length > 0) {
+      return staticSummaries;
+    }
+    return dynamicAssessments;
+  }, [lesson, dynamicAssessments]);
+
+  if (loading && !validHierarchy) {
+    return (
+      <main className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-5">
+        <div
+          aria-busy="true"
+          className="border border-slate-300 bg-white p-6 font-mono text-xs text-slate-600"
+        >
+          Loading lesson blueprint and curriculum data...
+        </div>
+      </main>
+    );
+  }
 
   if (!validHierarchy || !path || !course || !lesson) {
     return (
@@ -121,7 +181,7 @@ export function LessonDetailView({
 
   const effectiveState =
     progressState ?? createEmptyLearnerProgressState("guest-preview");
-  const derived = deriveLessonProgress(lesson, effectiveState);
+  const derived = deriveLessonProgress(lesson, effectiveState, paths);
   const record = effectiveState.lessonProgress[lesson.id];
   const completedChapterSet = new Set(record?.completedChapterIds ?? []);
   const completedActivitySet = new Set(record?.completedActivityIds ?? []);
@@ -181,7 +241,8 @@ export function LessonDetailView({
     }
   };
 
-  const primary3dHref = lesson.phase5LessonId
+  const hasInteractive3dLesson = Boolean(lesson.phase5LessonId) || hasDynamicScene;
+  const primary3dHref = hasInteractive3dLesson
     ? buildLessonWorkspaceHref({
         curriculumLessonId: lesson.id,
         chapterId: derived.lastChapterId,
@@ -324,14 +385,14 @@ export function LessonDetailView({
               href={primary3dHref}
               className="border border-blue-700 bg-blue-700 px-3.5 py-2 font-mono text-xs font-semibold text-white transition-colors hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
-              {lesson.phase5LessonId
+              {hasInteractive3dLesson
                 ? derived.lastTimeMs !== undefined && derived.lastTimeMs > 0
                   ? `Resume Interactive 3D Lesson (${formatSecondsFromMs(derived.lastTimeMs)}) →`
                   : "Launch Interactive 3D Lesson →"
                 : "Open in 3D Workspace →"}
             </Link>
 
-            {lesson.phase5LessonId &&
+            {hasInteractive3dLesson &&
               derived.lastTimeMs !== undefined &&
               derived.lastTimeMs > 0 && (
                 <Link

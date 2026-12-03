@@ -8,6 +8,7 @@ import {
 } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { z } from "zod";
+import type { LearnerRole } from "@/engine/factory/factoryTypes";
 import { getDatabase, withTransaction } from "./db";
 
 export const SESSION_COOKIE_NAME = "archverse_session";
@@ -30,6 +31,7 @@ export interface LearnerProfileDTO {
   readonly kind: "anonymous" | "account";
   readonly displayName: string;
   readonly email?: string;
+  readonly role: LearnerRole;
 }
 
 export interface AuthSessionResult {
@@ -85,12 +87,20 @@ export const UpdateDisplayNameInputSchema = z.object({
   displayName: z.string().trim().min(1).max(80),
 });
 
+export const LearnerRoleSchema = z.enum([
+  "learner",
+  "author",
+  "reviewer",
+  "admin",
+]);
+
 interface LearnerRow {
   readonly id: string;
   readonly kind: "anonymous" | "account";
   readonly email: string | null;
   readonly password_hash: string | null;
   readonly display_name: string;
+  readonly role?: string | null;
 }
 
 function isTrustedProxyEnvironment(): boolean {
@@ -205,12 +215,31 @@ export function hashSessionToken(rawToken: string): string {
   return createHash("sha256").update(rawToken).digest("hex");
 }
 
+function normalizeLearnerRole(role?: string | null): LearnerRole {
+  const parsed = LearnerRoleSchema.safeParse(role);
+  return parsed.success ? parsed.data : "learner";
+}
+
+function resolveBootstrapRoleForEmail(email: string): LearnerRole {
+  const raw = process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS?.trim();
+  if (!raw) {
+    return "learner";
+  }
+  const normalized = normalizeEmail(email);
+  const allowedEmails = raw
+    .split(",")
+    .map((entry) => normalizeEmail(entry))
+    .filter((entry) => entry.length > 0);
+  return allowedEmails.includes(normalized) ? "reviewer" : "learner";
+}
+
 function toLearnerProfileDTO(row: LearnerRow): LearnerProfileDTO {
   return {
     id: row.id,
     kind: row.kind,
     displayName: row.display_name,
     ...(row.kind === "account" && row.email ? { email: row.email } : {}),
+    role: normalizeLearnerRole(row.role),
   };
 }
 
@@ -292,6 +321,7 @@ export function registerAccount(
   const defaultDisplayName = email.split("@")[0]?.slice(0, 80) || "Architect";
   const displayName = parsed.data.displayName ?? defaultDisplayName;
   const passwordHash = hashPassword(parsed.data.password);
+  const assignedRole = resolveBootstrapRoleForEmail(email);
   const nowIso = new Date().toISOString();
 
   const db = getDatabase(options?.dbPath);
@@ -323,9 +353,17 @@ export function registerAccount(
                email = ?,
                password_hash = ?,
                display_name = ?,
+               role = ?,
                updated_at = ?
            WHERE id = ? AND kind = 'anonymous'`
-        ).run(email, passwordHash, displayName, nowIso, anonRow.id);
+        ).run(
+          email,
+          passwordHash,
+          displayName,
+          assignedRole,
+          nowIso,
+          anonRow.id
+        );
         learnerId = anonRow.id;
       }
     }
@@ -333,14 +371,24 @@ export function registerAccount(
     if (!learnerId) {
       learnerId = `learner_${randomUUID()}`;
       db.prepare(
-        `INSERT INTO learners (id, kind, email, password_hash, display_name, created_at, updated_at)
-         VALUES (?, 'account', ?, ?, ?, ?, ?)`
-      ).run(learnerId, email, passwordHash, displayName, nowIso, nowIso);
+        `INSERT INTO learners (id, kind, email, password_hash, display_name, role, created_at, updated_at)
+         VALUES (?, 'account', ?, ?, ?, ?, ?, ?)`
+      ).run(
+        learnerId,
+        email,
+        passwordHash,
+        displayName,
+        assignedRole,
+        nowIso,
+        nowIso
+      );
     }
 
     const row = db
       .prepare(
-        "SELECT id, kind, email, password_hash, display_name FROM learners WHERE id = ?"
+        `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+         FROM learners
+         WHERE id = ?`
       )
       .get(learnerId) as LearnerRow | undefined;
 
@@ -384,7 +432,7 @@ export function loginWithPassword(
 
   const row = db
     .prepare(
-      `SELECT id, kind, email, password_hash, display_name
+      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
        FROM learners
        WHERE email = ? AND kind = 'account'`
     )
@@ -497,7 +545,56 @@ export function updateLearnerDisplayName(
 
   const row = db
     .prepare(
-      "SELECT id, kind, email, password_hash, display_name FROM learners WHERE id = ?"
+      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+       FROM learners
+       WHERE id = ?`
+    )
+    .get(learnerId) as LearnerRow | undefined;
+
+  if (!row) {
+    throw new AuthError("Learner not found.", 404, "LEARNER_NOT_FOUND");
+  }
+
+  return toLearnerProfileDTO(row);
+}
+
+/**
+ * Server-only helper to update an account learner's RBAC role.
+ */
+export function updateLearnerRole(
+  learnerId: string,
+  role: LearnerRole,
+  options?: AuthOptions
+): LearnerProfileDTO {
+  const parsedRole = LearnerRoleSchema.safeParse(role);
+  if (!parsedRole.success) {
+    throw new AuthError("Invalid learner role.", 400, "INVALID_ROLE");
+  }
+
+  const db = getDatabase(options?.dbPath);
+  const nowIso = new Date().toISOString();
+
+  const result = db
+    .prepare(
+      `UPDATE learners
+       SET role = ?, updated_at = ?
+       WHERE id = ? AND kind = 'account'`
+    )
+    .run(parsedRole.data, nowIso, learnerId);
+
+  if (Number(result.changes) === 0) {
+    throw new AuthError(
+      "Authenticated account learner not found.",
+      404,
+      "LEARNER_NOT_FOUND"
+    );
+  }
+
+  const row = db
+    .prepare(
+      `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
+       FROM learners
+       WHERE id = ?`
     )
     .get(learnerId) as LearnerRow | undefined;
 
@@ -527,7 +624,7 @@ export function resolveCurrentLearner(
       const nowIso = new Date().toISOString();
       const row = db
         .prepare(
-          `SELECT l.id, l.kind, l.email, l.password_hash, l.display_name
+          `SELECT l.id, l.kind, l.email, l.password_hash, l.display_name, COALESCE(l.role, 'learner') as role
            FROM sessions s
            JOIN learners l ON l.id = s.learner_id
            WHERE s.token_hash = ?
@@ -548,7 +645,7 @@ export function resolveCurrentLearner(
     if (anonLearnerId) {
       const row = db
         .prepare(
-          `SELECT id, kind, email, password_hash, display_name
+          `SELECT id, kind, email, password_hash, display_name, COALESCE(role, 'learner') as role
            FROM learners
            WHERE id = ? AND kind = 'anonymous'`
         )
@@ -561,6 +658,45 @@ export function resolveCurrentLearner(
   }
 
   return null;
+}
+
+/**
+ * Requires an authenticated registered account (rejects missing sessions and
+ * anonymous guest sessions with HTTP 401).
+ */
+export function requireAuthenticatedAccount(
+  cookieStore: CookieStoreLike,
+  options?: AuthOptions
+): LearnerProfileDTO {
+  const learner = resolveCurrentLearner(cookieStore, options);
+  if (!learner || learner.kind !== "account") {
+    throw new AuthError(
+      "Authentication with a registered account is required.",
+      401,
+      "UNAUTHORIZED"
+    );
+  }
+  return learner;
+}
+
+/**
+ * Requires an authenticated account whose role is included in `allowedRoles`.
+ * Rejects unauthenticated/anonymous callers with 401 and insufficient roles with 403.
+ */
+export function requireStudioRole(
+  cookieStore: CookieStoreLike,
+  allowedRoles: readonly LearnerRole[],
+  options?: AuthOptions
+): LearnerProfileDTO {
+  const learner = requireAuthenticatedAccount(cookieStore, options);
+  if (!allowedRoles.includes(learner.role)) {
+    throw new AuthError(
+      "Insufficient permissions for this studio action.",
+      403,
+      "FORBIDDEN"
+    );
+  }
+  return learner;
 }
 
 /**
@@ -582,8 +718,8 @@ export function getOrCreateLearnerForWrite(
   const displayName = "Guest Architect";
 
   db.prepare(
-    `INSERT INTO learners (id, kind, email, password_hash, display_name, created_at, updated_at)
-     VALUES (?, 'anonymous', NULL, NULL, ?, ?, ?)`
+    `INSERT INTO learners (id, kind, email, password_hash, display_name, role, created_at, updated_at)
+     VALUES (?, 'anonymous', NULL, NULL, ?, 'learner', ?, ?)`
   ).run(anonId, displayName, nowIso, nowIso);
 
   return {
@@ -591,6 +727,7 @@ export function getOrCreateLearnerForWrite(
       id: anonId,
       kind: "anonymous",
       displayName,
+      role: "learner",
     },
     isNewAnonymous: true,
   };

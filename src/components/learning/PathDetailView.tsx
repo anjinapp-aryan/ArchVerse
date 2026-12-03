@@ -2,15 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { DerivedPathProgress } from "@/engine/learning/learningTypes";
+import type {
+  DerivedPathProgress,
+  LearningPath,
+} from "@/engine/learning/learningTypes";
 import {
   createEmptyLearnerProgressState,
   derivePathProgress,
 } from "@/engine/learning/progressEngine";
-import {
-  getLearningPath,
-  LEARNING_PATHS,
-} from "@/engine/learning/publicCurriculum";
+import { LEARNING_PATHS } from "@/engine/learning/publicCurriculum";
 import { ApiError, enrollInPath, fetchLearningPaths } from "./learningApi";
 import {
   DifficultyStamp,
@@ -22,7 +22,11 @@ import {
 import { formatMinutes, getDomainLabel } from "./learningDisplay";
 
 export function PathDetailView({ pathId }: { readonly pathId: string }) {
-  const path = getLearningPath(pathId);
+  const [paths, setPaths] = useState<readonly LearningPath[]>(LEARNING_PATHS);
+  const path = useMemo(
+    () => paths.find((candidate) => candidate.id === pathId),
+    [paths, pathId]
+  );
   const [pathProgress, setPathProgress] = useState<DerivedPathProgress | null>(
     null
   );
@@ -36,6 +40,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
     setError(null);
     try {
       const data = await fetchLearningPaths();
+      setPaths(data.paths);
       const match =
         data.pathProgress.find((p) => p.pathId === pathId) ?? null;
       setPathProgress(match);
@@ -51,12 +56,8 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
   }, [pathId]);
 
   useEffect(() => {
-    if (path) {
-      void loadProgress();
-    } else {
-      setLoading(false);
-    }
-  }, [path, loadProgress]);
+    void loadProgress();
+  }, [loadProgress]);
 
   const resumeLessonLink = useMemo(() => {
     if (!path) return null;
@@ -89,6 +90,19 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
     return null;
   }, [path, pathProgress]);
 
+  if (loading && !path) {
+    return (
+      <main className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-5">
+        <div
+          aria-busy="true"
+          className="border border-slate-300 bg-white p-6 font-mono text-xs text-slate-600"
+        >
+          Loading learning path details...
+        </div>
+      </main>
+    );
+  }
+
   if (!path) {
     return (
       <main className="mx-auto w-full max-w-5xl px-3 py-8 sm:px-5">
@@ -111,13 +125,17 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
   }
 
   const courseTitleById = new Map(
-    LEARNING_PATHS.flatMap((p) => p.courses.map((c) => [c.id, c.title]))
+    paths.flatMap((p) => p.courses.map((c) => [c.id, c.title]))
   );
-  const pathTitleById = new Map(LEARNING_PATHS.map((p) => [p.id, p.title]));
+  const pathTitleById = new Map(paths.map((p) => [p.id, p.title]));
 
   const effectivePathProgress =
     pathProgress ??
-    derivePathProgress(path, createEmptyLearnerProgressState("guest-preview"));
+    derivePathProgress(
+      path,
+      createEmptyLearnerProgressState("guest-preview"),
+      paths
+    );
   const unlocked = effectivePathProgress.unlockStatus.unlocked;
   const enrolled = effectivePathProgress.enrolled;
   const status = effectivePathProgress.status;

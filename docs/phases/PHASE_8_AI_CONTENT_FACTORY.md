@@ -1,0 +1,18 @@
+# Phase 8 — AI Content Factory Architecture
+
+## 1. Objective & Design Pillars
+
+Phase 8 transforms ArchVerse from a hand-authored system design learning platform (Phases 1–7) into an **AI-powered architecture content creation, validation, preview, review, and publishing factory** while strictly preserving every pure-TypeScript, WebGL, deterministic simulation, security, and built-in curriculum guarantee:
+
+1. **Provider-Independent AI Generation (`src/server/factory/providers.ts`, `structuredOutput.ts`):** Unified `ContentModelProvider` interface supporting a zero-cost deterministic offline `MockProvider`, local `OllamaProvider`, `OpenAICompatibleProvider`, and `GeminiRestProvider` with `AbortController` timeouts, bounded exponential retries, JSON Schema / OpenAPI 3.0 tuple normalization, secret redaction (`redactSensitiveText`), and honest `UsageMetadata` reporting (`available: true | false`).
+2. **11-Stage Resumable Generation Pipeline (`src/server/factory/pipeline.ts`, `generators.ts`, `mockContentFactory.ts`):** Executes `brief-analysis -> curriculum-planning -> lesson-structure -> learning-content -> hld-architecture -> lld-blueprint -> simulation-scenario -> experiments -> assessment -> validation -> quality-review` with SQLite stage checkpoints, atomic `claimFactoryJobRunning` locking, cancellation, and partial downstream stage regeneration into immutable version snapshots.
+3. **Pure-TS Validation & Dynamic Runtime Bridge (`src/engine/factory/`):**
+   - `primitivePortCatalog.ts` & `autoLayout.ts`: Validates typed HLD ports across all 15 `PrimitiveType`s and eliminates XZ footprint collisions (`computeTieredHldPositions`, `detectFootprintCollisions`).
+   - `sanitizer.ts`: Rejects and neutralizes `<script>`, event handlers, and `javascript:` / unsafe URI schemes across arbitrary nested payloads.
+   - `simulationVerifier.ts`: Runs headless `SimulationEngine` sweeps across generated scenarios checking determinism, finite metrics, non-negative/bounded queue depths, and non-zero traffic activity.
+   - `bundleValidator.ts`: Evaluates Gates 1–4 (`structurallyValid`, `domainValid`, `crossArtifactConsistent`, `simulationVerified`) plus a 5-dimension `QualityScoreBreakdown` and `publicationBlocked` gatekeeper.
+   - `dynamicBundleStore.ts` & `runtimeRegistry.ts`: Registers sanitized, answer-stripped runtime bundles (`SanitizedRuntimeBundle`) cleanly for `"preview"` and `"published"` consumption without circular dependencies or DOM/Three/React/SQLite imports.
+4. **HLD & LLD 3D Integration (`src/engine/scenes/generatedHldScene.ts`, `ViewportController`, `useWorkspaceStore`, `LessonPlayer`):** Compiles validated AI `HldTopologySpec` and `LLDBlueprint` entries lazily inside the single persistent Three.js `WebGLRenderer`, complete with instanced port markers (`createInstancedPortMarkers`), revision-keyed HLD/LLD scene cache invalidation, interactive guided/exploration step highlights, HLD-to-LLD drill-down, and `ResourceManager` disposal.
+5. **Human Governance, RBAC & Immutable Versioning (`src/server/factory/factoryRepository.ts`, `src/app/api/factory/**`, `/studio`):**
+   - SQLite Migration `2` (`002_phase8_ai_content_factory`) adds `learners.role` and `factory_jobs`, `factory_versions`, `factory_review_decisions`, `factory_published_content`, and `factory_audit_logs`.
+   - Enforces `requireStudioRole` (`author`, `reviewer`, `admin`) and `assertSameOrigin` across Studio mutations, while `/api/factory/published` serves answer-stripped bundles that seamlessly overlay into `/learn/**`, `/dashboard`, and `/lesson` via `publishedCatalogBridge.ts` and `learningService.ts` without ever mutating the 5 built-in learning paths or `lesson-request-journey`.

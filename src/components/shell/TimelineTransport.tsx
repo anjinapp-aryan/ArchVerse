@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { REQUEST_JOURNEY_LESSON } from "@/engine/lessons";
 import { SHELL_BLUEPRINT_PLACEHOLDER } from "@/engines/content/shellSchema";
 import {
   type PlaybackSpeed,
+  getActiveLessonDefinition,
+  isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import {
@@ -82,8 +83,8 @@ export function TimelineTransport() {
   }, [isPlaying, viewportStatus, advancePlayback]);
 
   const phases = SHELL_BLUEPRINT_PLACEHOLDER.phases;
-  const chapters = REQUEST_JOURNEY_LESSON.chapters;
-  const isLessonScene = activeSceneId === "lesson-request-journey";
+  const isLessonScene = isInteractiveLessonSceneId(activeSceneId);
+  const chapters = getActiveLessonDefinition(activeSceneId).chapters;
 
   return (
     <div

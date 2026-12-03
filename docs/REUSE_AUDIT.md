@@ -116,3 +116,15 @@ See the full decision matrix and rationale in [`docs/research/PHASE_7_REUSE_AUDI
 - **REUSE:** Existing `zod@4.6.7`, `tailwindcss@4.3.5`, `LEARNING_DOMAINS`, `REQUEST_JOURNEY_LESSON`, `LLD_BLUEPRINT_CATALOGUE`, `lldNavigation.ts`, and `PersistentViewportHost.tsx`.
 - **ADAPT:** Built-in `Node v24.14.1` `node:sqlite` (`DatabaseSync` + `WAL` + `schema_migrations`, `serverExternalPackages: ["node:sqlite"]`), built-in `node:crypto` (*Copenhagen Book* `scryptSync` + HMAC-SHA256 `HttpOnly` cookies + SQLite `sessions`), and Phase 6 DFS cycle detection for Curriculum DAG validation — **0 new npm packages**.
 - **REFERENCE / REJECT:** Documented `postgres.js` + `drizzle-orm` as the clean PostgreSQL migration path for ephemeral serverless hosts; rejected `better-sqlite3` / `@libsql/client` (Windows native binary friction), `lucia` (deprecated), `next-auth@beta`, and `@dagrejs/graphlib`.
+
+---
+
+## 8. Phase 8 AI Content Factory & Studio Reuse Audit
+
+For Phase 8 (AI Providers, Structured Output, Spatial Auto-Layout, Validation Gates, Studio Governance, and Immutable Publishing), candidates were evaluated under strict zero-paid-dependency and Windows compatibility constraints.
+
+See [`docs/research/PHASE_8_REUSE_AUDIT.md`](./research/PHASE_8_REUSE_AUDIT.md) for the full decision breakdown.
+
+- **REUSE:** Native `zod@4.6.7` (`z.toJSONSchema()`), existing `node:sqlite` (`schema_migrations`), `node:crypto` auth/hashing, `PrimitiveAssetCache` + `createInstancedPortMarkers`, `SimulationEngine`, `validateGeneratedBundle` reuse of Phase 5–7 schemas, and `stripAssessmentAnswers`.
+- **BUILD / ADAPT:** Direct zero-dep `fetch` REST adapters (`MockProvider`, `OllamaProvider`, `OpenAICompatibleProvider`, `GeminiRestProvider`), deterministic tiered XZ layout (`autoLayout.ts`), pure port catalog (`primitivePortCatalog.ts`), XSS sanitizer (`sanitizer.ts`), and 11-stage resumable orchestrator (`pipeline.ts`) — **0 new npm packages**.
+- **REJECT:** Heavy LLM vendor SDKs (`ai`, `@google/genai`, `openai`) and `elkjs` (deferred until free-form multi-cycle graph authoring is added, as tiered distributed architecture placement resolves all Phase 8 HLD topologies deterministically with zero collisions).

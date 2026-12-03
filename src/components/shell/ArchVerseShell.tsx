@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
 import {
   type MobilePanelTab,
   type SceneId,
@@ -41,11 +42,19 @@ export function ArchVerseShell({
     if (typeof window === "undefined") {
       return;
     }
-    const sceneParam = new URLSearchParams(window.location.search).get("scene");
+    const params = new URLSearchParams(window.location.search);
+    const sceneParam = params.get("scene");
+    const previewJobParam = params.get("previewJobId");
+    const curriculumLessonParam = params.get("curriculumLessonId");
+    const isDynamicCurriculumLesson =
+      Boolean(curriculumLessonParam) &&
+      !getCurriculumLesson(curriculumLessonParam!);
     if (
       sceneParam === "demo-server-rack" ||
       sceneParam === "demo-distributed-web-platform" ||
-      sceneParam === "lesson-request-journey"
+      sceneParam === "lesson-request-journey" ||
+      Boolean(previewJobParam) ||
+      isDynamicCurriculumLesson
     ) {
       return;
     }

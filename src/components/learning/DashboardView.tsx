@@ -2,16 +2,21 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import type { DashboardSummary } from "@/engine/learning/learningTypes";
+import type {
+  DashboardSummary,
+  LearningPath,
+  PublicAssessmentSummary,
+} from "@/engine/learning/learningTypes";
 import {
-  getCurriculumLesson,
-  getLearningPath,
+  LEARNING_PATHS,
   getPublicAssessmentSummary,
 } from "@/engine/learning/publicCurriculum";
 import {
   ApiError,
   buildLessonWorkspaceHref,
   fetchDashboard,
+  fetchLearningPaths,
+  fetchPublishedFactoryCatalog,
   type LearnerSummary,
 } from "./learningApi";
 import {
@@ -30,6 +35,10 @@ import {
 export function DashboardView() {
   const [learner, setLearner] = useState<LearnerSummary | null>(null);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [paths, setPaths] = useState<readonly LearningPath[]>(LEARNING_PATHS);
+  const [publishedSummaries, setPublishedSummaries] = useState<
+    ReadonlyMap<string, PublicAssessmentSummary>
+  >(() => new Map());
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,9 +46,42 @@ export function DashboardView() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchDashboard();
+      const [res, pathsRes, publishedRes] = await Promise.all([
+        fetchDashboard(),
+        fetchLearningPaths().catch(() => null),
+        fetchPublishedFactoryCatalog().catch(() => null),
+      ]);
       setLearner(res.learner);
       setDashboard(res.dashboard);
+      if (pathsRes?.paths) {
+        setPaths(pathsRes.paths);
+      } else if (publishedRes?.paths) {
+        setPaths(publishedRes.paths);
+      }
+      if (publishedRes?.published) {
+        const nextMap = new Map<string, PublicAssessmentSummary>();
+        for (const item of publishedRes.published) {
+          const lesson = item.bundle.curriculumPlan.curriculumLesson;
+          for (const assess of item.bundle.assessments) {
+            nextMap.set(assess.id, {
+              id: assess.id,
+              title: assess.title,
+              description: assess.description,
+              domain: assess.domain,
+              difficulty: assess.difficulty,
+              passingScorePct: assess.passingScorePct,
+              questionCount: assess.questions.length,
+              estimatedMinutes: lesson.estimatedMinutes,
+              pathId: assess.pathId ?? lesson.pathId,
+              courseId: assess.courseId ?? lesson.courseId,
+              moduleId: assess.moduleId ?? lesson.moduleId,
+              lessonId: assess.lessonId ?? lesson.id,
+              ...(assess.sourceRef ? { sourceRef: assess.sourceRef } : {}),
+            });
+          }
+        }
+        setPublishedSummaries(nextMap);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -55,6 +97,28 @@ export function DashboardView() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  const pathById = useMemo(
+    () => new Map(paths.map((item) => [item.id, item])),
+    [paths]
+  );
+
+  const lessonById = useMemo(() => {
+    const map = new Map<
+      string,
+      LearningPath["courses"][number]["modules"][number]["lessons"][number]
+    >();
+    for (const path of paths) {
+      for (const course of path.courses) {
+        for (const mod of course.modules) {
+          for (const lesson of mod.lessons) {
+            map.set(lesson.id, lesson);
+          }
+        }
+      }
+    }
+    return map;
+  }, [paths]);
+
   const completedLessons = useMemo(() => {
     if (!dashboard) return [];
     const items: Array<{
@@ -68,7 +132,7 @@ export function DashboardView() {
     }> = [];
 
     for (const dp of dashboard.paths) {
-      const pathDef = getLearningPath(dp.pathId);
+      const pathDef = pathById.get(dp.pathId);
       if (!pathDef) continue;
       for (const dc of dp.courses) {
         const courseDef = pathDef.courses.find((c) => c.id === dc.courseId);
@@ -76,7 +140,7 @@ export function DashboardView() {
         for (const dm of dc.modules) {
           for (const dl of dm.lessons) {
             if (dl.status === "completed") {
-              const lessonDef = getCurriculumLesson(dl.lessonId);
+              const lessonDef = lessonById.get(dl.lessonId);
               if (lessonDef) {
                 items.push({
                   lessonId: lessonDef.id,
@@ -94,7 +158,7 @@ export function DashboardView() {
       }
     }
     return items;
-  }, [dashboard]);
+  }, [dashboard, pathById, lessonById]);
 
   if (loading && !dashboard) {
     return (
@@ -134,10 +198,10 @@ export function DashboardView() {
 
   const enrolledPaths = dashboard.paths.filter((p) => p.enrolled);
   const resumeLesson = dashboard.resumeTarget
-    ? getCurriculumLesson(dashboard.resumeTarget.lessonId)
+    ? lessonById.get(dashboard.resumeTarget.lessonId)
     : undefined;
   const resumePath = dashboard.resumeTarget
-    ? getLearningPath(dashboard.resumeTarget.pathId)
+    ? pathById.get(dashboard.resumeTarget.pathId)
     : undefined;
 
   return (
@@ -396,7 +460,7 @@ export function DashboardView() {
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {enrolledPaths.map((dp) => {
-                  const pathDef = getLearningPath(dp.pathId);
+                  const pathDef = pathById.get(dp.pathId);
                   if (!pathDef) return null;
                   return (
                     <article
@@ -504,9 +568,9 @@ export function DashboardView() {
               ) : (
                 <ul className="divide-y divide-slate-200">
                   {dashboard.recentAttempts.map((attempt) => {
-                    const def = getPublicAssessmentSummary(
-                      attempt.assessmentId
-                    );
+                    const def =
+                      getPublicAssessmentSummary(attempt.assessmentId) ??
+                      publishedSummaries.get(attempt.assessmentId);
                     const lessonHref =
                       def?.pathId && def?.courseId && def?.lessonId
                         ? `/learn/${def.pathId}/${def.courseId}/${def.lessonId}`

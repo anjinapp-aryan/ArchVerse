@@ -18,9 +18,11 @@ import {
   type ViewportDimensions,
   type ViewportMountStatus,
 } from "@/engines/visual/viewportContract";
+import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
 import { getLldSceneId } from "@/engine/lld/visual";
 import {
   type SceneId,
+  isInteractiveLessonSceneId,
   selectActiveLldBlueprint,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
@@ -87,11 +89,18 @@ export function PersistentViewportHost({
     if (!el) return;
 
     if (typeof window !== "undefined") {
-      const sceneParam = new URLSearchParams(window.location.search).get(
-        "scene"
-      );
+      const params = new URLSearchParams(window.location.search);
+      const sceneParam = params.get("scene");
+      const previewJobParam = params.get("previewJobId");
+      const curriculumLessonParam = params.get("curriculumLessonId");
+      const isDynamicLessonUrl =
+        Boolean(previewJobParam) ||
+        (Boolean(curriculumLessonParam) &&
+          !getCurriculumLesson(curriculumLessonParam!));
       const store = useWorkspaceStore.getState();
-      if (sceneParam === "lesson-request-journey") {
+      if (isDynamicLessonUrl) {
+        // Dynamic preview/published AI bundles are hydrated asynchronously by LessonPersistenceSync.
+      } else if (sceneParam === "lesson-request-journey") {
         if (store.activeSceneId !== "lesson-request-journey") {
           store.startRequestJourneyLesson();
         }
@@ -334,7 +343,7 @@ export function PersistentViewportHost({
 
         {/* Non-overlapping Bottom Viewport Overlay Bar */}
         <div className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex flex-wrap items-center justify-between gap-2 sm:inset-x-6 sm:bottom-5">
-          {activeSceneId === "lesson-request-journey" &&
+          {isInteractiveLessonSceneId(activeSceneId) &&
           !activeLldBlueprint &&
           status === "ready" ? (
             <div

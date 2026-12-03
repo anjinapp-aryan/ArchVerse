@@ -4,11 +4,15 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import {
   type FlowKind,
-  REQUEST_JOURNEY_LESSON,
   deriveLessonState,
 } from "@/engine/lessons";
+import { getDynamicBundleBySceneId } from "@/engine/factory/dynamicBundleStore";
+import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
-import { useWorkspaceStore } from "@/state/useWorkspaceStore";
+import {
+  getActiveLessonDefinition,
+  useWorkspaceStore,
+} from "@/state/useWorkspaceStore";
 
 const FLOW_KIND_META: Readonly<
   Record<FlowKind, { readonly label: string; readonly className: string }>
@@ -36,6 +40,10 @@ function formatEventTime(ms: number): string {
 }
 
 export function LessonPlayer() {
+  const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
+  const activeCurriculumLessonId = useWorkspaceStore(
+    (s) => s.activeCurriculumLessonId
+  );
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
   const lessonMode = useWorkspaceStore((s) => s.lessonMode);
@@ -55,15 +63,32 @@ export function LessonPlayer() {
   const returnToGuidedMode = useWorkspaceStore((s) => s.returnToGuidedMode);
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
 
+  const activeLesson = useMemo(
+    () => getActiveLessonDefinition(activeSceneId),
+    [activeSceneId]
+  );
+
   const simFrame = useMemo(
     () =>
       selectSceneSimulationFrame(
-        "lesson-request-journey",
+        activeSceneId,
         currentTimeMs,
         activeScenario
       ),
-    [currentTimeMs, activeScenario]
+    [activeSceneId, currentTimeMs, activeScenario]
   );
+
+  const curriculumHref = useMemo(() => {
+    const dynamicEntry = getDynamicBundleBySceneId(activeSceneId);
+    if (dynamicEntry) {
+      return `/learn/${dynamicEntry.curriculumPlan.targetPathId}/${dynamicEntry.curriculumPlan.courseId}/${dynamicEntry.curriculumLessonId}`;
+    }
+    const staticLesson = getCurriculumLesson(activeCurriculumLessonId);
+    if (staticLesson) {
+      return `/learn/${staticLesson.pathId}/${staticLesson.courseId}/${staticLesson.id}`;
+    }
+    return "/learn/path-distributed-systems/course-ds-request-lifecycle/lesson-ds-request-journey";
+  }, [activeSceneId, activeCurriculumLessonId]);
 
   const completedSet = useMemo(
     () => new Set(completedChapterIds),
@@ -82,17 +107,17 @@ export function LessonPlayer() {
 
   const lessonState = useMemo(
     () =>
-      deriveLessonState(REQUEST_JOURNEY_LESSON, simFrame, {
+      deriveLessonState(activeLesson, simFrame, {
         completedChapterIds: completedSet,
         answeredChecks,
         mode: lessonMode,
       }),
-    [simFrame, completedSet, answeredChecks, lessonMode]
+    [activeLesson, simFrame, completedSet, answeredChecks, lessonMode]
   );
 
   const { activeChapter, activeStep, globalStepIndex, totalSteps } =
     lessonState;
-  const totalChapters = REQUEST_JOURNEY_LESSON.chapters.length;
+  const totalChapters = activeLesson.chapters.length;
   const flowMeta = FLOW_KIND_META[activeStep.flowKind];
   const quiz = activeChapter.knowledgeCheck;
   const quizAnswer = quiz
@@ -379,9 +404,13 @@ export function LessonPlayer() {
             aria-label="Knowledge Check Options"
             className="mt-2 space-y-1"
           >
-            {quiz.options.map((opt) => {
+            {quiz.options.map((opt, optIdx) => {
               const isSelected = quizAnswer?.selectedOptionId === opt.id;
               const isCorrectOption = opt.id === quiz.correctOptionId;
+              const optionBadge =
+                opt.id.length <= 3
+                  ? opt.id
+                  : String.fromCharCode(65 + (optIdx % 26));
               let optionStyle =
                 "border-slate-300 bg-white text-slate-700 hover:border-slate-500";
               if (isSelected) {
@@ -400,7 +429,7 @@ export function LessonPlayer() {
                   className={`flex w-full items-start gap-2 border px-2 py-1.5 text-left text-[11px] transition-colors ${optionStyle}`}
                 >
                   <span className="font-mono text-[10px] font-semibold uppercase">
-                    {opt.id}.
+                    {optionBadge}.
                   </span>
                   <span>{opt.label}</span>
                 </button>
@@ -431,14 +460,14 @@ export function LessonPlayer() {
         </div>
       )}
 
-      {/* 11-Chapter Syllabus Strip */}
+      {/* Chapter Syllabus Strip */}
       <div>
         <div className="flex items-center justify-between">
           <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            11-Chapter Syllabus
+            {totalChapters}-Chapter Syllabus
           </span>
           <span className="font-mono text-[10px] text-slate-500">
-            {REQUEST_JOURNEY_LESSON.sheetCode}
+            {activeLesson.sheetCode}
           </span>
         </div>
 
@@ -446,7 +475,7 @@ export function LessonPlayer() {
           data-testid="lesson-syllabus-list"
           className="mt-1.5 max-h-48 space-y-1 overflow-y-auto pr-0.5"
         >
-          {REQUEST_JOURNEY_LESSON.chapters.map((chapter) => {
+          {activeLesson.chapters.map((chapter) => {
             const isCurrent = chapter.id === activeChapter.id;
             const completed = completedSet.has(chapter.id);
             const firstStep = chapter.steps[0];
@@ -498,7 +527,7 @@ export function LessonPlayer() {
       {/* Subtle Curriculum & Dashboard Return Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2 font-mono text-[10px] text-slate-600">
         <Link
-          href="/learn/path-distributed-systems/course-ds-request-lifecycle/lesson-ds-request-journey"
+          href={curriculumHref}
           data-testid="lesson-curriculum-link"
           className="font-medium text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >

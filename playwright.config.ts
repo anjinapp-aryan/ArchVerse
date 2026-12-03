@@ -22,5 +22,15 @@ export default defineConfig({
     url: "http://127.0.0.1:3000",
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,
+    env: {
+      ...(Object.fromEntries(
+        Object.entries(process.env).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string"
+        )
+      ) as Record<string, string>),
+      ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS:
+        process.env.ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS ||
+        "studio-reviewer@archverse.local",
+    },
   },
 });

@@ -1,4 +1,9 @@
 import type {
+  GeneratedContentBundle,
+  GenerationJobRecord,
+  ContentVersionRecord,
+} from "@/engine/factory/factoryTypes";
+import type {
   AssessmentAttemptRecord,
   AssessmentAttemptSummary,
   DashboardSummary,
@@ -11,6 +16,32 @@ import type {
   PublicAssessmentDefinition,
 } from "@/engine/learning/learningTypes";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
+
+export type PublicGeneratedContentBundle = Omit<
+  GeneratedContentBundle,
+  "assessments"
+> & {
+  readonly assessments: readonly PublicAssessmentDefinition[];
+};
+
+export interface DynamicPublishedLessonItem {
+  readonly versionNumber: number;
+  readonly bundleHash: string;
+  readonly validationScorePct: number;
+  readonly bundle: PublicGeneratedContentBundle;
+}
+
+export interface PublishedFactoryCatalogResponse {
+  readonly learner: LearnerSummary | null;
+  readonly published: readonly DynamicPublishedLessonItem[];
+  readonly paths: readonly LearningPath[];
+}
+
+export interface FactoryPreviewJobResponse {
+  readonly job: GenerationJobRecord;
+  readonly activeVersion: ContentVersionRecord | null;
+  readonly latestVersion: ContentVersionRecord | null;
+}
 
 export interface LearnerSummary {
   readonly id: string;
@@ -226,6 +257,33 @@ export function submitAssessment(
       body: JSON.stringify(payload),
       ...(options?.keepalive ? { keepalive: true } : {}),
     }
+  );
+}
+
+export function fetchPublishedFactoryCatalog(): Promise<PublishedFactoryCatalogResponse> {
+  return apiRequest<PublishedFactoryCatalogResponse>("/api/factory/published", {
+    cache: "no-store",
+  });
+}
+
+export function fetchPublishedLessonBundle(lessonId: string): Promise<{
+  readonly learner: LearnerSummary | null;
+  readonly item: DynamicPublishedLessonItem;
+}> {
+  return apiRequest<{
+    readonly learner: LearnerSummary | null;
+    readonly item: DynamicPublishedLessonItem;
+  }>(`/api/factory/published?lessonId=${encodeURIComponent(lessonId)}`, {
+    cache: "no-store",
+  });
+}
+
+export function fetchFactoryPreviewJob(
+  jobId: string
+): Promise<FactoryPreviewJobResponse> {
+  return apiRequest<FactoryPreviewJobResponse>(
+    `/api/factory/jobs/${encodeURIComponent(jobId)}`,
+    { cache: "no-store" }
   );
 }
 
