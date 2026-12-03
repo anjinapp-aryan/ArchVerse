@@ -1,0 +1,29 @@
+# Version control & editor artifacts
+.git
+.gitignore
+.DS_Store
+Thumbs.db
+
+# Dependencies & build outputs
+node_modules
+.next
+out
+build
+*.tsbuildinfo
+
+# Local runtime SQLite databases & logs
+data
+*.db
+*.db-*
+*.log
+
+# Test outputs & coverage
+playwright-report
+test-results
+blob-report
+playwright/.cache
+coverage
+
+# Environment files (keep .env.example only)
+.env*
+!.env.example

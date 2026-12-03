@@ -13,6 +13,10 @@ import {
   ServiceError,
   submitLearnerAssessment,
 } from "@/server/learning/learningService";
+import {
+  enforceRequestRateLimit,
+  getLearningRateLimitMax,
+} from "@/server/security";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,6 +27,10 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "learning_assessment_submit",
+      maxRequests: getLearningRateLimitMax(),
+    });
     const { assessmentId } = await context.params;
     const body = await readJsonBody(request);
 
@@ -65,6 +73,9 @@ export async function POST(
     }
     return response;
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, {
+      route: "/api/learning/assessments/[assessmentId]/submit",
+      request,
+    });
   }
 }

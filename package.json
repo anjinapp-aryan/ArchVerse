@@ -10,7 +10,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:backup": "node scripts/db-backup-restore.mjs backup",
+    "db:verify": "node scripts/db-backup-restore.mjs verify",
+    "db:restore": "node scripts/db-backup-restore.mjs restore",
+    "studio:promote": "node scripts/promote-studio-role.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

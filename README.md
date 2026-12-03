@@ -17,11 +17,11 @@ Instead of static 2D box-and-arrow diagrams, ArchVerse visualizes **how** system
 - **Phase 4 (Infrastructure Primitive Library + Open-Source Skill Adoption):** Complete.
 - **Phase 5 (First Interactive Learning Experience — *How a Request Travels Through a Distributed System*):** Complete.
 - **Phase 6 (LLD Visualization Engine — HLD-to-LLD Interactive Drill-Down):** Complete.
-- **Phase 7 (Learning Platform and Curriculum):** Complete (uncommitted working tree on `main`).
-  - Pure TypeScript curriculum, assessment, and derived progress engine under `src/engine/learning/` uniting 5 learning paths (integrating Phase 5 `lesson-request-journey`, synthesis capstone, and all 8 Phase 6 LLD blueprints across 3 LLD lessons) with DFS prerequisite validation, anti-spoiler stripping, and split client/server answer-key isolation (`publicCurriculum.ts` vs `standaloneAssessments.ts` / `learningCatalog.ts`).
-  - Server-side ACID persistence (`node:sqlite` `WAL` + `schema_migrations`) and free open-source auth (`node:crypto` `scryptSync` + HMAC-SHA256 `HttpOnly` signed cookies + SQLite `sessions`) under `src/server/learning/` and 11 `src/app/api/` Route Handlers.
-  - Drafting-sheet platform routes (`/learn`, `/learn/[pathId]`, `/learn/[pathId]/[courseId]`, `/learn/[pathId]/[courseId]/[lessonId]`, `/dashboard`, `/account`, `/login`, `/register`) plus `/` & `/lesson` hydration/sync and deep-linking (`?chapter=`, `?t=`, `?lld=`, `?scenario=`, `?resume=1`) with uninterrupted Free Exploration.
-- **Next Milestone:** Phase 8 — Automated Lesson Content Factory *(awaiting explicit approval)*.
+- **Phase 7 (Learning Platform and Curriculum):** Complete.
+- **Phase 8 (AI Content Factory & Studio):** Complete.
+- **Phase 9 (Production Readiness, Hardening & Launch Preparation):** Complete *(uncommitted working tree on `main`; awaiting explicit user authorization for live public deployment)*.
+  - Persistent Node.js 24 (`output: "standalone"`) container & PaaS architecture (`Dockerfile`, `docker-compose.yml`, `Caddyfile`, `fly.toml`, `.github/workflows/ci.yml`), SQLite Migration `3`, atomic `VACUUM INTO` backup/verify/restore CLI (`scripts/db-backup-restore.mjs`), Studio role promotion CLI (`scripts/promote-studio-role.mjs`), and `src/instrumentation.ts` startup orphan recovery + graceful `SIGTERM`/`SIGINT` WAL checkpointing.
+  - Security & AI reliability hardening: WebGL-compatible CSP & security headers, proxy-aware sliding-window rate limiting (`429`), bounded `256 KiB` JSON bodies (`413`), strict 32-char session secret enforcement, atomic factory quotas/idempotency, `AbortController` cancellation/timeouts, prompt-injection fencing, `/api/health` & `/api/ready` probes, and deep-redacting structured JSON logging.
 - **Repository Identity:** `system-design-archverse`
 
 ---
@@ -63,7 +63,7 @@ ArchVerse enforces strict separation of concerns across seven subsystems followi
 - **State & Schemas:** Zustand `5.1.0` + Zod `4.6.7`
 - **Persistence & Auth:** Node 24 built-in `node:sqlite` (`WAL` mode + versioned SQL migrations) + built-in `node:crypto` (`scryptSync` + HMAC-SHA256 `HttpOnly` signed cookies)
 - **Testing & QA:** Vitest `5.1.2` + Playwright `1.65.1`
-- **Target Deployment:** Persistent Node runtime (local/container SQLite) or Vercel (with future Postgres repository adapter)
+- **Target Deployment:** Persistent Node.js 24 (`output: "standalone"`) container with attached `/data` block volume (Self-Hosted Docker Compose + Caddy 2 or Fly.io) or future managed PostgreSQL adapter for serverless hosts.
 
 ---
 
@@ -161,4 +161,6 @@ archverse/
 - [Phase 6 LLD Visualization Engine](docs/phases/PHASE_6_LLD_VISUALIZATION_ENGINE.md) & [Phase 6 Completion Report](docs/phases/PHASE_6_COMPLETION_REPORT.md) — Declarative HLD-to-LLD drill-down engine, 8 blueprints, draw-call batching, and verification report.
 - [Phase 7 Learning Platform and Curriculum](docs/phases/PHASE_7_LEARNING_PLATFORM_AND_CURRICULUM.md) & [Phase 7 Completion Report](docs/phases/PHASE_7_COMPLETION_REPORT.md) — Curriculum DAG, assessments, SQLite persistence, auth sessions, dashboard, and verification report.
 - [Phase 8 AI Content Factory](docs/phases/PHASE_8_AI_CONTENT_FACTORY.md) & [Phase 8 Completion Report](docs/phases/PHASE_8_COMPLETION_REPORT.md) — Provider-independent 11-stage generation pipeline, validation/simulation gates, Content Studio `/studio`, RBAC, immutable versioning & rollback, and final verification report.
+- [Phase 9 Production Architecture Audit](docs/research/PHASE_9_PRODUCTION_ARCHITECTURE_AUDIT.md), [Phase 9 Production Readiness](docs/phases/PHASE_9_PRODUCTION_READINESS.md) & [Phase 9 Completion Report](docs/phases/PHASE_9_COMPLETION_REPORT.md) — Deployment model selection, security/AI/observability hardening, CI/CD, and release readiness report.
+- Operations Runbooks: [Deployment Guide](docs/operations/DEPLOYMENT_GUIDE.md), [Environment Configuration](docs/operations/ENVIRONMENT_CONFIGURATION.md), [Database Backup & Restore](docs/operations/DATABASE_BACKUP_RESTORE.md), [Incident Response](docs/operations/INCIDENT_RESPONSE.md), [Release Checklist](docs/operations/RELEASE_CHECKLIST.md), [Rollback Guide](docs/operations/ROLLBACK_GUIDE.md).
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md) — Consolidated MIT/Apache/CC0 attributions and GPL-3.0/CC-BY quarantine ledger.

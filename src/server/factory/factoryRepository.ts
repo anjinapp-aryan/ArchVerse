@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type {
   AIProviderId,
   ContentBrief,
@@ -14,7 +15,8 @@ import type {
   UsageMetadata,
   ValidationReport,
 } from "@/engine/factory/factoryTypes";
-import { getDatabase } from "@/server/learning/db";
+import { getDatabase, withTransaction } from "@/server/learning/db";
+import { logWarn, recordFactoryJobOutcome } from "@/server/observability";
 
 export interface FactoryRepositoryOptions {
   readonly dbPath?: string;
@@ -323,6 +325,7 @@ export function listFactoryJobsForActor(
   actor: { readonly id: string; readonly role: LearnerRole },
   options?: FactoryRepositoryOptions
 ): GenerationJobRecord[] {
+  recoverOrphanedFactoryJobsOnce(options);
   return canAccessAllFactoryJobs(actor.role)
     ? listAllFactoryJobs(options)
     : listFactoryJobsForOwner(actor.id, options);
@@ -927,4 +930,317 @@ export function listFactoryAuditLogsForJob(
     .all(jobId) as unknown as FactoryAuditLogRow[];
 
   return rows.map(rowToAuditLog);
+}
+
+/**
+ * Counts factory jobs created by `ownerLearnerId` since `sinceIso` (inclusive).
+ */
+export function countFactoryJobsByOwnerSince(
+  ownerLearnerId: string,
+  sinceIso: string,
+  options?: FactoryRepositoryOptions
+): number {
+  const db = getDatabase(options?.dbPath);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM factory_jobs
+       WHERE owner_learner_id = ? AND created_at >= ?`
+    )
+    .get(ownerLearnerId, sinceIso) as { count: number } | undefined;
+
+  return Number(row?.count ?? 0);
+}
+
+/**
+ * Counts pipeline executions (`job.executed`, `job.stages_regenerated`, `job.failed`)
+ * recorded for `actorLearnerId` since `sinceIso` (inclusive).
+ */
+export function countFactoryJobExecutionsByActorSince(
+  actorLearnerId: string,
+  sinceIso: string,
+  options?: FactoryRepositoryOptions
+): number {
+  const db = getDatabase(options?.dbPath);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM factory_audit_logs
+       WHERE actor_id = ?
+         AND action IN ('job.executed', 'job.stages_regenerated', 'job.failed')
+         AND created_at >= ?`
+    )
+    .get(actorLearnerId, sinceIso) as { count: number } | undefined;
+
+  return Number(row?.count ?? 0);
+}
+
+/**
+ * Counts currently active (`running` or `validating`) factory jobs globally.
+ */
+export function countActiveFactoryJobs(
+  options?: FactoryRepositoryOptions
+): number {
+  const db = getDatabase(options?.dbPath);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM factory_jobs
+       WHERE status IN ('running', 'validating')`
+    )
+    .get() as { count: number } | undefined;
+
+  return Number(row?.count ?? 0);
+}
+
+/**
+ * Counts currently active (`running` or `validating`) factory jobs for a single owner.
+ */
+export function countActiveFactoryJobsForOwner(
+  ownerLearnerId: string,
+  options?: FactoryRepositoryOptions
+): number {
+  const db = getDatabase(options?.dbPath);
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as count
+       FROM factory_jobs
+       WHERE owner_learner_id = ? AND status IN ('running', 'validating')`
+    )
+    .get(ownerLearnerId) as { count: number } | undefined;
+
+  return Number(row?.count ?? 0);
+}
+
+/**
+ * Sums reported AI tokens consumed by `ownerLearnerId`'s factory jobs updated
+ * since `sinceIso` (inclusive).
+ */
+export function sumUserFactoryTokensSince(
+  ownerLearnerId: string,
+  sinceIso: string,
+  options?: FactoryRepositoryOptions
+): number {
+  const db = getDatabase(options?.dbPath);
+  const rows = db
+    .prepare(
+      `SELECT usage_json
+       FROM factory_jobs
+       WHERE owner_learner_id = ? AND updated_at >= ?`
+    )
+    .all(ownerLearnerId, sinceIso) as Array<{ usage_json: string }>;
+
+  let total = 0;
+  for (const row of rows) {
+    const usage = parseJsonColumn<UsageMetadata>(row.usage_json, "usage_json");
+    if (!usage.available) {
+      continue;
+    }
+    const jobTokens =
+      typeof usage.totalTokens === "number" && Number.isFinite(usage.totalTokens)
+        ? usage.totalTokens
+        : (usage.promptTokens ?? 0) + (usage.completionTokens ?? 0);
+    if (Number.isFinite(jobTokens) && jobTokens > 0) {
+      total += jobTokens;
+    }
+  }
+  return total;
+}
+
+export const DEFAULT_ORPHAN_STALE_THRESHOLD_MS = 15 * 60 * 1000;
+export const DEFAULT_ORPHAN_SWEEP_COOLDOWN_MS = 60_000;
+export const ORPHAN_RECOVERY_ERROR_MESSAGE =
+  "Interrupted by server restart or timeout; safe to resume or retry.";
+
+const ORPHAN_RECOVERED_DBS_KEY = Symbol.for(
+  "archverse.factory.orphanRecoveredDbs"
+);
+
+type GlobalWithOrphanRecovery = typeof globalThis & {
+  [ORPHAN_RECOVERED_DBS_KEY]?: WeakMap<object, number>;
+};
+
+function getOrphanRecoveredDbMap(): WeakMap<object, number> {
+  const globalObj = globalThis as GlobalWithOrphanRecovery;
+  if (!globalObj[ORPHAN_RECOVERED_DBS_KEY]) {
+    globalObj[ORPHAN_RECOVERED_DBS_KEY] = new WeakMap<object, number>();
+  }
+  return globalObj[ORPHAN_RECOVERED_DBS_KEY];
+}
+
+export interface RecoverOrphanedFactoryJobsOptions
+  extends FactoryRepositoryOptions {
+  readonly staleThresholdMs?: number;
+  readonly nowIso?: string;
+}
+
+export interface OrphanRecoveryResult {
+  readonly recoveredCount: number;
+  readonly recoveredJobIds: readonly string[];
+  readonly recoveredJobs: readonly GenerationJobRecord[];
+}
+
+function resolveOrphanStaleThresholdMs(explicitMs?: number): number {
+  if (typeof explicitMs === "number" && Number.isFinite(explicitMs)) {
+    return Math.max(0, explicitMs);
+  }
+  const envRaw = process.env.ARCHVERSE_FACTORY_ORPHAN_THRESHOLD_MS?.trim();
+  if (envRaw) {
+    const parsed = Number.parseInt(envRaw, 10);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return parsed;
+    }
+  }
+  return DEFAULT_ORPHAN_STALE_THRESHOLD_MS;
+}
+
+/**
+ * Transitions stale `running` / `validating` jobs older than `staleThresholdMs`
+ * into retryable `failed` state with a non-sensitive error message and audit log.
+ */
+export function recoverOrphanedFactoryJobs(
+  options?: RecoverOrphanedFactoryJobsOptions
+): OrphanRecoveryResult {
+  const staleThresholdMs = resolveOrphanStaleThresholdMs(
+    options?.staleThresholdMs
+  );
+  const parsedNowMs = options?.nowIso ? Date.parse(options.nowIso) : Date.now();
+  const effectiveNowMs = Number.isFinite(parsedNowMs) ? parsedNowMs : Date.now();
+  const nowIso = options?.nowIso ?? new Date(effectiveNowMs).toISOString();
+  const cutoffMs = effectiveNowMs - staleThresholdMs;
+
+  const db = getDatabase(options?.dbPath);
+  const recoveredEntries: Array<{
+    readonly job: GenerationJobRecord;
+    readonly previousStatus: GenerationJobStatus;
+  }> = [];
+
+  withTransaction(db, () => {
+    const activeRows = db
+      .prepare(
+        `SELECT id, owner_learner_id, idempotency_key, brief_json,
+                provider_id, model_id, status, current_stage, stages_json,
+                retry_count, error_message, usage_json, active_version_id,
+                created_at, updated_at
+         FROM factory_jobs
+         WHERE status IN ('running', 'validating')
+         ORDER BY updated_at ASC`
+      )
+      .all() as unknown as FactoryJobRow[];
+
+    for (const row of activeRows) {
+      const updatedMs = Date.parse(row.updated_at);
+      const isStale = !Number.isFinite(updatedMs) || updatedMs <= cutoffMs;
+      if (!isStale) {
+        continue;
+      }
+
+      const job = rowToFactoryJob(row);
+      const nextStages = job.stages.map((stage) =>
+        stage.status === "running"
+          ? {
+              ...stage,
+              status: "failed" as const,
+              completedAtIso: nowIso,
+              errorMessage: ORPHAN_RECOVERY_ERROR_MESSAGE,
+            }
+          : stage
+      );
+
+      const updateResult = db
+        .prepare(
+          `UPDATE factory_jobs
+           SET status = 'failed',
+               stages_json = ?,
+               error_message = ?,
+               updated_at = ?
+           WHERE id = ? AND status IN ('running', 'validating')`
+        )
+        .run(
+          JSON.stringify(nextStages),
+          ORPHAN_RECOVERY_ERROR_MESSAGE,
+          nowIso,
+          job.id
+        );
+
+      if (updateResult.changes === 1) {
+        insertFactoryAuditLog(
+          {
+            id: `audit_${randomUUID()}`,
+            actorLearnerId: "system",
+            action: "job.orphan_recovered",
+            jobId: job.id,
+            ...(job.activeVersionId ? { versionId: job.activeVersionId } : {}),
+            details: {
+              previousStatus: job.status,
+              stageId: job.currentStage,
+              staleThresholdMs,
+              reason: ORPHAN_RECOVERY_ERROR_MESSAGE,
+            },
+            createdAtIso: nowIso,
+          },
+          options
+        );
+        const updated = getFactoryJobById(job.id, options);
+        if (updated) {
+          recoveredEntries.push({
+            job: updated,
+            previousStatus: job.status,
+          });
+        }
+      }
+    }
+  });
+
+  getOrphanRecoveredDbMap().set(db, Date.now());
+
+  for (const entry of recoveredEntries) {
+    recordFactoryJobOutcome({
+      status: "failed",
+      providerId: entry.job.providerId,
+    });
+    logWarn("factory.job.orphan_recovered", {
+      jobId: entry.job.id,
+      previousStatus: entry.previousStatus,
+      stageId: entry.job.currentStage,
+      staleThresholdMs,
+    });
+  }
+
+  const recoveredJobs = recoveredEntries.map((e) => e.job);
+  return {
+    recoveredCount: recoveredJobs.length,
+    recoveredJobIds: recoveredJobs.map((j) => j.id),
+    recoveredJobs,
+  };
+}
+
+/**
+ * Triggers `recoverOrphanedFactoryJobs` with a per-database cooldown (60s)
+ * so startup orphan recovery runs immediately and subsequent stale/wedged
+ * jobs continue to be recovered periodically without scanning on every call.
+ */
+export function recoverOrphanedFactoryJobsOnce(
+  options?: RecoverOrphanedFactoryJobsOptions
+): OrphanRecoveryResult | null {
+  const db = getDatabase(options?.dbPath);
+  const recoveredMap = getOrphanRecoveredDbMap();
+  const lastSweepMs = recoveredMap.get(db);
+  const nowMs = Date.now();
+  if (
+    lastSweepMs !== undefined &&
+    nowMs - lastSweepMs < DEFAULT_ORPHAN_SWEEP_COOLDOWN_MS
+  ) {
+    return null;
+  }
+  recoveredMap.set(db, nowMs);
+  return recoverOrphanedFactoryJobs(options);
+}
+
+/**
+ * Resets the one-time orphan recovery guard (primarily for unit tests).
+ */
+export function resetOrphanRecoveryForTests(): void {
+  const globalObj = globalThis as GlobalWithOrphanRecovery;
+  delete globalObj[ORPHAN_RECOVERED_DBS_KEY];
 }

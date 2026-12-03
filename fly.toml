@@ -1,0 +1,56 @@
+# Fly.io Production Deployment Template for ArchVerse
+# Before first deploy:
+#   1. Replace `app` with your globally unique Fly.io app name.
+#   2. Create the persistent volume for SQLite:
+#        fly volumes create archverse_data --region iad --size 1
+#   3. Set required session secret (never commit secrets to this file):
+#        fly secrets set ARCHVERSE_SESSION_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+#   4. Optionally set studio reviewer bootstrap emails or AI keys:
+#        fly secrets set ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS="reviewer@example.com"
+
+app = "archverse-app"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+  [build.args]
+    ARCHVERSE_ENABLE_HSTS = "true"
+
+[deploy]
+  # SQLite on a single Fly volume requires immediate replacement (no concurrent machine mounts)
+  strategy = "immediate"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  HOSTNAME = "0.0.0.0"
+  ARCHVERSE_DB_PATH = "/data/archverse-learning.db"
+  ARCHVERSE_TRUST_PROXY = "true"
+  ARCHVERSE_REQUIRE_SESSION_SECRET = "true"
+  ARCHVERSE_ENABLE_HSTS = "true"
+
+[mounts]
+  source = "archverse_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/health"
+    timeout = "5s"
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/ready"
+    timeout = "5s"

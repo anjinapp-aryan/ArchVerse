@@ -3,10 +3,16 @@ import { CreateJobInputSchema } from "@/engine/factory";
 import { assertSameOrigin, requireStudioRole } from "@/server/learning/auth";
 import { jsonNoStore, readJsonBody } from "@/server/learning/http";
 import {
+  enforceRequestRateLimit,
+  getFactoryMutationRateLimitMax,
+} from "@/server/security/rateLimiter";
+import {
   createFactoryJob,
   executeFactoryJob,
   handleFactoryRouteError,
+  isAsyncExecutionRequested,
   listFactoryJobsForStudioActor,
+  startFactoryJobInBackground,
 } from "@/server/factory";
 
 export const dynamic = "force-dynamic";
@@ -23,17 +29,22 @@ export async function GET() {
       jobs,
     });
   } catch (error) {
-    return handleFactoryRouteError(error);
+    return handleFactoryRouteError(error, { route: "/api/factory/jobs" });
   }
 }
 
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "factory_mutation",
+      maxRequests: getFactoryMutationRateLimitMax(),
+    });
     const cookieStore = await cookies();
     const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
     const body = await readJsonBody(request);
     const parsed = CreateJobInputSchema.parse(body);
+    const asyncMode = isAsyncExecutionRequested(request, body);
 
     const created = createFactoryJob(actor, parsed);
     if (
@@ -41,6 +52,18 @@ export async function POST(request: Request) {
       !created.deduplicated &&
       created.job.status === "queued"
     ) {
+      if (asyncMode) {
+        const runningJob = startFactoryJobInBackground(created.job.id, actor);
+        return jsonNoStore(
+          {
+            accepted: true,
+            job: runningJob,
+            deduplicated: false,
+          },
+          { status: 202 }
+        );
+      }
+
       const executed = await executeFactoryJob(created.job.id, actor);
       return jsonNoStore(
         {
@@ -61,6 +84,6 @@ export async function POST(request: Request) {
       { status: created.deduplicated ? 200 : 201 }
     );
   } catch (error) {
-    return handleFactoryRouteError(error);
+    return handleFactoryRouteError(error, { request, route: "/api/factory/jobs" });
   }
 }

@@ -9,6 +9,10 @@ import {
   jsonNoStore,
   readJsonBody,
 } from "@/server/learning/http";
+import {
+  enforceRequestRateLimit,
+  getAuthRateLimitMax,
+} from "@/server/security";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +20,10 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "auth_login",
+      maxRequests: getAuthRateLimitMax(),
+    });
     const body = await readJsonBody(request);
     const parsed = LoginInputSchema.parse(body);
 
@@ -28,6 +36,6 @@ export async function POST(request: Request) {
     attachAuthCookie(response, "session", result.sessionToken, request);
     return response;
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { route: "/api/auth/login", request });
   }
 }

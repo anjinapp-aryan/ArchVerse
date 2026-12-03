@@ -14,6 +14,35 @@ export interface AppliedMigrationRecord {
   readonly appliedAt: string;
 }
 
+export interface DatabaseDiagnostics {
+  readonly dbPath: string;
+  readonly appliedMigrations: readonly AppliedMigrationRecord[];
+  readonly journalMode: string;
+  readonly foreignKeysEnabled: boolean;
+  readonly busyTimeoutMs: number;
+  readonly integrityCheckOk: boolean;
+  readonly tableRowCounts: Readonly<Record<string, number>>;
+}
+
+export const ARCHVERSE_PERSISTED_TABLES = [
+  "learners",
+  "sessions",
+  "enrollments",
+  "lesson_progress",
+  "assessment_attempts",
+  "resume_state",
+  "factory_jobs",
+  "factory_versions",
+  "factory_review_decisions",
+  "factory_published_content",
+  "factory_audit_logs",
+] as const;
+
+const DIAGNOSTIC_TABLE_ALLOWLIST: readonly string[] = [
+  ...ARCHVERSE_PERSISTED_TABLES,
+  "schema_migrations",
+];
+
 const DB_REGISTRY_KEY = Symbol.for("archverse.learning.dbRegistry");
 
 type GlobalWithDbRegistry = typeof globalThis & {
@@ -223,6 +252,26 @@ export const LEARNING_MIGRATIONS: readonly SchemaMigration[] = [
         ON factory_audit_logs(actor_id, created_at DESC);
     `,
   },
+  {
+    version: 3,
+    name: "003_phase9_production_indexes_and_integrity",
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_sessions_expires_revoked
+        ON sessions(expires_at, revoked_at);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_versions_job_version
+        ON factory_versions(job_id, version_number DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_published_lesson_status
+        ON factory_published_content(target_lesson_id, status, published_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_factory_audit_job_created
+        ON factory_audit_logs(job_id, created_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_assessment_attempts_learner_submitted
+        ON assessment_attempts(learner_id, submitted_at DESC);
+    `,
+  },
 ];
 
 /**
@@ -366,8 +415,61 @@ export function listAppliedMigrations(
 }
 
 /**
+ * Returns read-only health diagnostics and non-sensitive aggregate row counts
+ * per table (zero PII, email, or session token fields).
+ */
+export function getDatabaseDiagnostics(dbPath?: string): DatabaseDiagnostics {
+  const resolvedPath = resolveDatabasePath(dbPath);
+  const db = getDatabase(dbPath);
+  const appliedMigrations = listAppliedMigrations(dbPath);
+
+  const journalRow = db.prepare("PRAGMA journal_mode;").get() as
+    | { journal_mode?: string }
+    | undefined;
+  const fkRow = db.prepare("PRAGMA foreign_keys;").get() as
+    | { foreign_keys?: number }
+    | undefined;
+  const timeoutRow = db.prepare("PRAGMA busy_timeout;").get() as
+    | { timeout?: number }
+    | undefined;
+  const quickCheckRows = db.prepare("PRAGMA quick_check;").all() as Array<{
+    quick_check?: string;
+  }>;
+
+  const existingTablesRows = db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name ASC"
+    )
+    .all() as Array<{ name: string }>;
+  const existingTableNames = new Set(existingTablesRows.map((row) => row.name));
+
+  const tableRowCounts: Record<string, number> = {};
+  for (const tableName of DIAGNOSTIC_TABLE_ALLOWLIST) {
+    if (!existingTableNames.has(tableName)) {
+      continue;
+    }
+    const countRow = db
+      .prepare(`SELECT COUNT(*) AS count FROM "${tableName}"`)
+      .get() as { count?: number } | undefined;
+    tableRowCounts[tableName] = Number(countRow?.count ?? 0);
+  }
+
+  return {
+    dbPath: resolvedPath,
+    appliedMigrations,
+    journalMode: String(journalRow?.journal_mode ?? "unknown").toLowerCase(),
+    foreignKeysEnabled: Number(fkRow?.foreign_keys ?? 0) === 1,
+    busyTimeoutMs: Number(timeoutRow?.timeout ?? 0),
+    integrityCheckOk:
+      quickCheckRows.length === 1 && quickCheckRows[0]?.quick_check === "ok",
+    tableRowCounts,
+  };
+}
+
+/**
  * Returns the path-keyed singleton `DatabaseSync` connection with WAL mode
- * (for file-backed databases), foreign keys enabled, and migrations applied.
+ * (for file-backed databases), foreign keys enabled, busy timeout configured,
+ * and migrations applied.
  */
 export function getDatabase(dbPath?: string): DatabaseSync {
   const resolvedPath = resolveDatabasePath(dbPath);
@@ -401,6 +503,30 @@ export function getDatabase(dbPath?: string): DatabaseSync {
 }
 
 /**
+ * Closes any tracked `DatabaseSync` connection for the given path without
+ * deleting files. Returns `true` if an open connection was closed.
+ */
+export function closeDatabaseAtPath(dbPath?: string): boolean {
+  const resolved = resolveDatabasePath(dbPath);
+  const registry = getDbRegistry();
+  const existing = registry.get(resolved);
+  if (!existing) {
+    return false;
+  }
+
+  let wasOpen = false;
+  try {
+    if (existing.isOpen) {
+      wasOpen = true;
+      existing.close();
+    }
+  } finally {
+    registry.delete(resolved);
+  }
+  return wasOpen;
+}
+
+/**
  * Closes all tracked `DatabaseSync` connections without deleting files.
  */
 export function closeAllDatabases(): void {
@@ -408,6 +534,13 @@ export function closeAllDatabases(): void {
   for (const [key, db] of registry.entries()) {
     try {
       if (db.isOpen) {
+        if (key !== ":memory:") {
+          try {
+            db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+          } catch {
+            // Ignore checkpoint errors during shutdown (e.g., read-only DB)
+          }
+        }
         db.close();
       }
     } finally {
@@ -425,16 +558,7 @@ export function resetDatabaseForTests(dbPath?: string): void {
 
   if (dbPath !== undefined) {
     const resolved = resolveDatabasePath(dbPath);
-    const existing = registry.get(resolved);
-    if (existing) {
-      try {
-        if (existing.isOpen) {
-          existing.close();
-        }
-      } finally {
-        registry.delete(resolved);
-      }
-    }
+    closeDatabaseAtPath(resolved);
     if (resolved !== ":memory:") {
       fs.rmSync(resolved, { force: true });
       fs.rmSync(`${resolved}-wal`, { force: true });

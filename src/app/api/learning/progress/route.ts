@@ -16,6 +16,10 @@ import {
   getPersistedProgressState,
   syncLearnerLessonProgress,
 } from "@/server/learning/learningService";
+import {
+  enforceRequestRateLimit,
+  getLearningRateLimitMax,
+} from "@/server/security";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,13 +39,17 @@ export async function GET() {
       dashboard,
     });
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { route: "/api/learning/progress" });
   }
 }
 
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "learning_progress",
+      maxRequests: getLearningRateLimitMax(),
+    });
     const body = await readJsonBody(request);
     if (
       typeof body === "object" &&
@@ -84,6 +92,9 @@ export async function POST(request: Request) {
     }
     return response;
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, {
+      route: "/api/learning/progress",
+      request,
+    });
   }
 }

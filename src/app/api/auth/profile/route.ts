@@ -11,6 +11,10 @@ import {
   jsonNoStore,
   readJsonBody,
 } from "@/server/learning/http";
+import {
+  enforceRequestRateLimit,
+  getAuthRateLimitMax,
+} from "@/server/security/rateLimiter";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,6 +22,10 @@ export const runtime = "nodejs";
 export async function PATCH(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "auth_profile",
+      maxRequests: getAuthRateLimitMax(),
+    });
     const cookieStore = await cookies();
     const learner = resolveCurrentLearner(cookieStore);
     if (!learner || learner.kind !== "account") {
@@ -36,6 +44,6 @@ export async function PATCH(request: Request) {
       learner: updated,
     });
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { request, route: "/api/auth/profile" });
   }
 }

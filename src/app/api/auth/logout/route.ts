@@ -5,6 +5,10 @@ import {
   logoutSession,
 } from "@/server/learning/auth";
 import { handleRouteError, jsonNoStore } from "@/server/learning/http";
+import {
+  enforceRequestRateLimit,
+  getAuthRateLimitMax,
+} from "@/server/security/rateLimiter";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,6 +16,10 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "auth_logout",
+      maxRequests: getAuthRateLimitMax(),
+    });
     const cookieStore = await cookies();
     logoutSession(cookieStore);
 
@@ -22,6 +30,6 @@ export async function POST(request: Request) {
     clearAuthCookies(response, request);
     return response;
   } catch (error) {
-    return handleRouteError(error);
+    return handleRouteError(error, { request, route: "/api/auth/logout" });
   }
 }

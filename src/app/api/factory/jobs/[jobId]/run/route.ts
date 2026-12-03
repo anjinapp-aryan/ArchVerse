@@ -1,7 +1,17 @@
 import { cookies } from "next/headers";
 import { assertSameOrigin, requireStudioRole } from "@/server/learning/auth";
 import { jsonNoStore } from "@/server/learning/http";
-import { executeFactoryJob, handleFactoryRouteError } from "@/server/factory";
+import {
+  enforceRequestRateLimit,
+  getFactoryMutationRateLimitMax,
+} from "@/server/security/rateLimiter";
+import {
+  executeFactoryJob,
+  handleFactoryRouteError,
+  isAsyncExecutionRequested,
+  readOptionalJsonBody,
+  startFactoryJobInBackground,
+} from "@/server/factory";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,9 +22,26 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "factory_mutation",
+      maxRequests: getFactoryMutationRateLimitMax(),
+    });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
     const actor = requireStudioRole(cookieStore, ["author", "reviewer", "admin"]);
+    const body = await readOptionalJsonBody(request);
+
+    if (isAsyncExecutionRequested(request, body)) {
+      const job = startFactoryJobInBackground(jobId, actor);
+      return jsonNoStore(
+        {
+          accepted: true,
+          job,
+        },
+        { status: 202 }
+      );
+    }
+
     const result = await executeFactoryJob(jobId, actor);
 
     return jsonNoStore({
@@ -23,6 +50,9 @@ export async function POST(
       validationReport: result.validationReport,
     });
   } catch (error) {
-    return handleFactoryRouteError(error);
+    return handleFactoryRouteError(error, {
+      request,
+      route: "/api/factory/jobs/[jobId]/run",
+    });
   }
 }

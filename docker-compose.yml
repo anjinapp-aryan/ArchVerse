@@ -1,0 +1,84 @@
+services:
+  archverse:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        ARCHVERSE_ENABLE_HSTS: ${ARCHVERSE_ENABLE_HSTS:-false}
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      ARCHVERSE_DB_PATH: /data/archverse-learning.db
+      ARCHVERSE_TRUST_PROXY: "true"
+      ARCHVERSE_REQUIRE_SESSION_SECRET: "true"
+      ARCHVERSE_ENABLE_HSTS: ${ARCHVERSE_ENABLE_HSTS:-true}
+      # Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+      ARCHVERSE_SESSION_SECRET: ${ARCHVERSE_SESSION_SECRET:?Set ARCHVERSE_SESSION_SECRET (>= 32 chars) in .env or environment}
+      ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS: ${ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS:-}
+      # Optional AI providers (built-in `mock` provider works offline at zero cost)
+      # When enabling `--profile local-ai`, set OLLAMA_BASE_URL=http://ollama:11434
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      OPENAI_COMPAT_BASE_URL: ${OPENAI_COMPAT_BASE_URL:-}
+      OPENAI_COMPAT_API_KEY: ${OPENAI_COMPAT_API_KEY:-}
+      OPENAI_COMPAT_MODEL: ${OPENAI_COMPAT_MODEL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+    expose:
+      - "3000"
+    volumes:
+      - archverse_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/ready').then((r) => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      archverse:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # Set ARCHVERSE_DOMAIN=archverse.example.com in .env for automatic Let's Encrypt HTTPS.
+      # Defaults to :80 (plain HTTP) for local/IP verification without DNS.
+      ARCHVERSE_DOMAIN: ${ARCHVERSE_DOMAIN:-:80}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  ollama:
+    profiles: ["local-ai"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    expose:
+      - "11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+volumes:
+  archverse_data:
+  caddy_data:
+  caddy_config:
+  ollama_data:

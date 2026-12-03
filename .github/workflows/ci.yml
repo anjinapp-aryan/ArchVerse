@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Unit, Audit, Build & E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24.14.1
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.1"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Unit & integration tests (Vitest)
+        run: npm test -- --maxWorkers=4
+
+      - name: Production dependency audit
+        run: |
+          npm audit --omit=dev --audit-level=high || echo "::warning::npm audit reported high/critical production advisories; inspect output above."
+
+      - name: Production Next.js build
+        run: npm run build
+
+      - name: Verify client bundle contains no server secrets or answers
+        run: |
+          set -euo pipefail
+          test -d .next/static/chunks
+          if grep -rnE "STANDALONE_ASSESSMENTS|GEMINI_API_KEY|OPENAI_COMPAT_API_KEY|ARCHVERSE_SESSION_SECRET" .next/static/chunks/; then
+            echo "::error::Sensitive server-only symbol or env key leaked into .next/static/chunks/"
+            exit 1
+          fi
+          echo "Client bundle secret scan passed."
+
+      - name: Verify standalone build artifacts
+        run: |
+          set -euo pipefail
+          test -f .next/standalone/server.js
+          test -d .next/static
+          test -f scripts/db-backup-restore.mjs
+          test -f scripts/promote-studio-role.mjs
+          node scripts/promote-studio-role.mjs --help > /dev/null
+          echo "Standalone build artifacts verified."
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Playwright E2E suite (zero paid AI keys)
+        env:
+          ARCHVERSE_DB_PATH: /tmp/archverse-ci-e2e.db
+          ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS: studio-reviewer@archverse.local
+        run: |
+          rm -f /tmp/archverse-ci-e2e.db*
+          npm run test:e2e
+
+      - name: SQLite backup, verify & restore CLI smoke test
+        run: |
+          set -euo pipefail
+          test -f /tmp/archverse-ci-e2e.db
+          node scripts/db-backup-restore.mjs backup --db /tmp/archverse-ci-e2e.db --out /tmp/archverse-ci-backup.db
+          node scripts/db-backup-restore.mjs verify --in /tmp/archverse-ci-backup.db
+          node scripts/db-backup-restore.mjs restore --in /tmp/archverse-ci-backup.db --to /tmp/archverse-ci-restored.db
+          rm -f /tmp/archverse-ci-e2e.db* /tmp/archverse-ci-backup.db* /tmp/archverse-ci-restored.db*

@@ -13,6 +13,8 @@ import { getDatabase, withTransaction } from "./db";
 
 export const SESSION_COOKIE_NAME = "archverse_session";
 export const ANON_COOKIE_NAME = "archverse_anon";
+export const MIN_SESSION_SECRET_LENGTH = 32;
+export const DEFAULT_ANONYMOUS_LEARNER_MAX_AGE_DAYS = 90;
 
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const ANON_TTL_SECONDS = 180 * 24 * 60 * 60; // 180 days
@@ -103,7 +105,7 @@ interface LearnerRow {
   readonly role?: string | null;
 }
 
-function isTrustedProxyEnvironment(): boolean {
+export function isTrustedProxyEnvironment(): boolean {
   return (
     process.env.ARCHVERSE_TRUST_PROXY === "true" ||
     process.env.VERCEL === "1"
@@ -112,22 +114,36 @@ function isTrustedProxyEnvironment(): boolean {
 
 function getSessionSecret(): string {
   const configured = process.env.ARCHVERSE_SESSION_SECRET?.trim();
-  if (configured && configured.length > 0) {
+  const strictRequired =
+    process.env.ARCHVERSE_REQUIRE_SESSION_SECRET === "true";
+
+  if (strictRequired) {
+    if (!configured || configured.length < MIN_SESSION_SECRET_LENGTH) {
+      throw new AuthError(
+        `ARCHVERSE_SESSION_SECRET must be configured with at least ${MIN_SESSION_SECRET_LENGTH} characters when ARCHVERSE_REQUIRE_SESSION_SECRET=true.`,
+        500,
+        "MISCONFIGURED_SESSION_SECRET"
+      );
+    }
     return configured;
   }
 
-  if (
-    process.env.NODE_ENV === "production" &&
-    process.env.ARCHVERSE_REQUIRE_SESSION_SECRET === "true"
-  ) {
-    throw new AuthError(
-      "ARCHVERSE_SESSION_SECRET is required in production when ARCHVERSE_REQUIRE_SESSION_SECRET=true.",
-      500,
-      "MISSING_SESSION_SECRET"
-    );
+  const globalObj = globalThis as GlobalWithAuthState;
+
+  if (configured && configured.length > 0) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      configured.length < MIN_SESSION_SECRET_LENGTH &&
+      !globalObj[SECRET_WARNED_KEY]
+    ) {
+      globalObj[SECRET_WARNED_KEY] = true;
+      console.error(
+        `[ArchVerse Auth] ARCHVERSE_SESSION_SECRET is shorter than ${MIN_SESSION_SECRET_LENGTH} characters in production; configure a strong random secret (>= ${MIN_SESSION_SECRET_LENGTH} characters).`
+      );
+    }
+    return configured;
   }
 
-  const globalObj = globalThis as GlobalWithAuthState;
   if (!globalObj[EPHEMERAL_SECRET_KEY]) {
     globalObj[EPHEMERAL_SECRET_KEY] = randomBytes(32).toString("hex");
   }
@@ -268,14 +284,65 @@ const DUMMY_PASSWORD_HASH = hashPassword(
   "archverse-constant-time-dummy-password"
 );
 
-function pruneExpiredOrRevokedSessions(
+export function pruneExpiredOrRevokedSessions(
   db: ReturnType<typeof getDatabase>,
   nowIso: string
-): void {
-  db.prepare(
-    `DELETE FROM sessions
-     WHERE expires_at <= ? OR revoked_at IS NOT NULL`
-  ).run(nowIso);
+): number {
+  const result = db
+    .prepare(
+      `DELETE FROM sessions
+       WHERE expires_at <= ? OR revoked_at IS NOT NULL`
+    )
+    .run(nowIso);
+  return Number(result.changes ?? 0);
+}
+
+/**
+ * Prunes abandoned anonymous guest learner rows (and cascaded child progress)
+ * whose last recorded activity is older than `maxAgeDays` (default 90 days).
+ */
+export function pruneStaleAnonymousLearners(
+  db: ReturnType<typeof getDatabase>,
+  nowIso: string,
+  maxAgeDays = DEFAULT_ANONYMOUS_LEARNER_MAX_AGE_DAYS
+): number {
+  const safeMaxAgeDays =
+    Number.isFinite(maxAgeDays) && maxAgeDays > 0
+      ? maxAgeDays
+      : DEFAULT_ANONYMOUS_LEARNER_MAX_AGE_DAYS;
+  const nowMs = Date.parse(nowIso);
+  if (!Number.isFinite(nowMs)) {
+    return 0;
+  }
+  const cutoffIso = new Date(
+    nowMs - safeMaxAgeDays * 24 * 60 * 60 * 1000
+  ).toISOString();
+
+  const result = db
+    .prepare(
+      `DELETE FROM learners
+       WHERE kind = 'anonymous'
+         AND updated_at <= ?
+         AND NOT EXISTS (
+           SELECT 1 FROM enrollments e
+           WHERE e.learner_id = learners.id AND e.last_accessed_at > ?
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM lesson_progress lp
+           WHERE lp.learner_id = learners.id AND lp.updated_at > ?
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM assessment_attempts aa
+           WHERE aa.learner_id = learners.id AND aa.submitted_at > ?
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM resume_state rs
+           WHERE rs.learner_id = learners.id AND rs.updated_at > ?
+         )`
+    )
+    .run(cutoffIso, cutoffIso, cutoffIso, cutoffIso, cutoffIso);
+
+  return Number(result.changes ?? 0);
 }
 
 function createSessionRecord(
@@ -285,6 +352,7 @@ function createSessionRecord(
 ): { readonly sessionToken: string; readonly expiresAtIso: string } {
   const db = getDatabase(options?.dbPath);
   pruneExpiredOrRevokedSessions(db, nowIso);
+  pruneStaleAnonymousLearners(db, nowIso);
   const sessionToken = randomBytes(32).toString("base64url");
   const tokenHash = hashSessionToken(sessionToken);
   const sessionId = `sess_${randomUUID()}`;
@@ -503,6 +571,7 @@ export function logoutSession(
     .run(nowIso, tokenHash);
 
   pruneExpiredOrRevokedSessions(db, nowIso);
+  pruneStaleAnonymousLearners(db, nowIso);
 
   return Number(result.changes) > 0;
 }
@@ -708,12 +777,21 @@ export function getOrCreateLearnerForWrite(
   options?: AuthOptions
 ): { readonly learner: LearnerProfileDTO; readonly isNewAnonymous: boolean } {
   const existing = resolveCurrentLearner(cookieStore, options);
+  const db = getDatabase(options?.dbPath);
+  const nowIso = new Date().toISOString();
+
   if (existing) {
+    if (existing.kind === "anonymous") {
+      db.prepare(
+        `UPDATE learners
+         SET updated_at = ?
+         WHERE id = ? AND kind = 'anonymous'`
+      ).run(nowIso, existing.id);
+    }
     return { learner: existing, isNewAnonymous: false };
   }
 
-  const db = getDatabase(options?.dbPath);
-  const nowIso = new Date().toISOString();
+  pruneStaleAnonymousLearners(db, nowIso);
   const anonId = `anon_${randomUUID()}`;
   const displayName = "Guest Architect";
 

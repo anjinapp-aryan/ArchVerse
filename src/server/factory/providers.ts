@@ -35,6 +35,7 @@ export interface GenerateJsonParams {
   readonly timeoutMs: number;
   readonly maxOutputBytes: number;
   readonly mockFallbackPayload?: unknown;
+  readonly signal?: AbortSignal;
 }
 
 export interface GenerateJsonResult {
@@ -172,14 +173,39 @@ async function performProviderFetch(
   init: RequestInit,
   timeoutMs: number,
   providerLabel: string,
-  extraSecrets: readonly (string | undefined)[] = []
+  extraSecrets: readonly (string | undefined)[] = [],
+  externalSignal?: AbortSignal
 ): Promise<Response> {
+  if (externalSignal?.aborted) {
+    throw new ProviderError(
+      `${providerLabel} request was aborted.`,
+      499,
+      "PROVIDER_ABORTED",
+      false,
+      extraSecrets
+    );
+  }
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combinedSignal =
+    externalSignal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([timeoutSignal, externalSignal])
+      : timeoutSignal;
+
   try {
     return await fetchFn(url, {
       ...init,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: combinedSignal,
     });
   } catch (error) {
+    if (externalSignal?.aborted) {
+      throw new ProviderError(
+        `${providerLabel} request was aborted.`,
+        499,
+        "PROVIDER_ABORTED",
+        false,
+        extraSecrets
+      );
+    }
     if (
       error instanceof Error &&
       (error.name === "TimeoutError" || error.name === "AbortError")
@@ -255,12 +281,93 @@ function buildHttpStatusError(
   );
 }
 
+const MAX_ENVELOPE_OVERHEAD_BYTES = 256 * 1024;
+const MIN_ENVELOPE_CAP_BYTES = 1024 * 1024;
+
+async function readBoundedResponseText(
+  response: Response,
+  maxBytes: number,
+  providerLabel: string,
+  extraSecrets: readonly (string | undefined)[]
+): Promise<string> {
+  const effectiveCap = Math.max(
+    MIN_ENVELOPE_CAP_BYTES,
+    maxBytes * 2 + MAX_ENVELOPE_OVERHEAD_BYTES
+  );
+  const rawContentLength = response.headers?.get("content-length");
+  if (rawContentLength) {
+    const parsedLength = Number(rawContentLength.trim());
+    if (Number.isFinite(parsedLength) && parsedLength > effectiveCap) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ProviderError(
+        `${providerLabel} response envelope exceeded maximum byte limit (${parsedLength} > ${effectiveCap} bytes).`,
+        413,
+        "OUTPUT_TOO_LARGE",
+        false,
+        extraSecrets
+      );
+    }
+  }
+
+  if (response.body && typeof response.body.getReader === "function") {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > effectiveCap) {
+            await reader.cancel().catch(() => undefined);
+            throw new ProviderError(
+              `${providerLabel} response envelope exceeded maximum byte limit (${totalBytes} > ${effectiveCap} bytes).`,
+              413,
+              "OUTPUT_TOO_LARGE",
+              false,
+              extraSecrets
+            );
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    return Buffer.concat(chunks, totalBytes).toString("utf8");
+  }
+
+  const text = await response.text();
+  const actualBytes = Buffer.byteLength(text, "utf8");
+  if (actualBytes > effectiveCap) {
+    throw new ProviderError(
+      `${providerLabel} response envelope exceeded maximum byte limit (${actualBytes} > ${effectiveCap} bytes).`,
+      413,
+      "OUTPUT_TOO_LARGE",
+      false,
+      extraSecrets
+    );
+  }
+  return text;
+}
+
 async function readResponseJson<T>(
   response: Response,
   providerLabel: string,
-  extraSecrets: readonly (string | undefined)[] = []
+  extraSecrets: readonly (string | undefined)[] = [],
+  maxOutputBytes = 512 * 1024
 ): Promise<T> {
-  const text = await response.text();
+  const text = await readBoundedResponseText(
+    response,
+    maxOutputBytes,
+    providerLabel,
+    extraSecrets
+  );
   if (!response.ok) {
     throw buildHttpStatusError(response.status, text, providerLabel, extraSecrets);
   }
@@ -357,31 +464,42 @@ export class OllamaProvider implements ContentModelProvider {
     const model = params.model.trim() || this.defaultModel;
     const url = `${this.baseUrl}/api/chat`;
 
-    const response = await performProviderFetch(
-      this.fetchFn,
-      url,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+    const sendOllamaRequest = (format: unknown) =>
+      performProviderFetch(
+        this.fetchFn,
+        url,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            format,
+            messages: [
+              { role: "system", content: params.systemPrompt },
+              { role: "user", content: params.userPrompt },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model,
-          stream: false,
-          format: params.jsonSchema ?? "json",
-          messages: [
-            { role: "system", content: params.systemPrompt },
-            { role: "user", content: params.userPrompt },
-          ],
-        }),
-      },
-      params.timeoutMs,
-      this.label
-    );
+        params.timeoutMs,
+        this.label,
+        [],
+        params.signal
+      );
+
+    let response = await sendOllamaRequest(params.jsonSchema ?? "json");
+    if (response.status === 400 && params.jsonSchema) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await sendOllamaRequest("json");
+    }
 
     const payload = await readResponseJson<OllamaChatResponse>(
       response,
-      this.label
+      this.label,
+      [],
+      params.maxOutputBytes
     );
     const rawText = payload.message?.content ?? "";
     if (!rawText.trim()) {
@@ -517,7 +635,8 @@ export class OpenAICompatibleProvider implements ContentModelProvider {
       },
       params.timeoutMs,
       this.label,
-      [this.apiKey]
+      [this.apiKey],
+      params.signal
     );
   }
 
@@ -551,7 +670,8 @@ export class OpenAICompatibleProvider implements ContentModelProvider {
     const payload = await readResponseJson<OpenAIChatCompletionResponse>(
       response,
       this.label,
-      [this.apiKey]
+      [this.apiKey],
+      params.maxOutputBytes
     );
 
     const firstChoice = payload.choices?.[0];
@@ -702,7 +822,8 @@ export class GeminiRestProvider implements ContentModelProvider {
         },
         params.timeoutMs,
         this.label,
-        [this.apiKey]
+        [this.apiKey],
+        params.signal
       );
     };
 
@@ -715,7 +836,8 @@ export class GeminiRestProvider implements ContentModelProvider {
     const payload = await readResponseJson<GeminiGenerateContentResponse>(
       response,
       this.label,
-      [this.apiKey]
+      [this.apiKey],
+      params.maxOutputBytes
     );
 
     const firstCandidate = payload.candidates?.[0];

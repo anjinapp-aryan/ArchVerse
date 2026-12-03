@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AIProviderId, UsageMetadata } from "@/engine/factory/factoryTypes";
 import { findUnsafeStringsInPayload } from "@/engine/factory/sanitizer";
+import { recordAiProviderCall } from "@/server/observability";
 import {
   type ContentModelProvider,
   ProviderError,
@@ -37,6 +38,7 @@ export interface GenerateStructuredOptions<T> {
   readonly mockBuilder?: (seed: number) => T | unknown;
   readonly maxRetries?: number;
   readonly transientRetryDelayMs?: number;
+  readonly signal?: AbortSignal;
 }
 
 function stripOpenApiDisallowedKeys(value: unknown): unknown {
@@ -280,6 +282,7 @@ export async function generateStructuredObject<T>(
           );
 
     let providerResult: Awaited<ReturnType<ContentModelProvider["generateJson"]>>;
+    const callStartedMs = performance.now();
     try {
       providerResult = await provider.generateJson({
         model,
@@ -289,8 +292,27 @@ export async function generateStructuredObject<T>(
         openApiSchema,
         timeoutMs,
         maxOutputBytes,
+        signal: options.signal,
+      });
+      recordAiProviderCall({
+        providerId: provider.id,
+        modelId: providerResult.modelId,
+        durationMs: performance.now() - callStartedMs,
+        success: true,
       });
     } catch (error) {
+      const errCode =
+        error instanceof ProviderError ? error.code : "PROVIDER_UNHANDLED";
+      recordAiProviderCall({
+        providerId: provider.id,
+        modelId: model,
+        durationMs: performance.now() - callStartedMs,
+        success: false,
+        errorCode: errCode,
+      });
+      if (options.signal?.aborted) {
+        throw error;
+      }
       if (
         error instanceof ProviderError &&
         error.retryable &&

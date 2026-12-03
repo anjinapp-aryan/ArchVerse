@@ -2,6 +2,10 @@ import { cookies } from "next/headers";
 import { assertSameOrigin, requireStudioRole } from "@/server/learning/auth";
 import { jsonNoStore } from "@/server/learning/http";
 import {
+  enforceRequestRateLimit,
+  getFactoryMutationRateLimitMax,
+} from "@/server/security/rateLimiter";
+import {
   handleFactoryRouteError,
   publishApprovedVersion,
   readOptionalJsonBody,
@@ -16,6 +20,10 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "factory_mutation",
+      maxRequests: getFactoryMutationRateLimitMax(),
+    });
     const { jobId } = await context.params;
     const cookieStore = await cookies();
     const reviewer = requireStudioRole(cookieStore, ["reviewer", "admin"]);
@@ -28,6 +36,9 @@ export async function POST(
       version: result.version,
     });
   } catch (error) {
-    return handleFactoryRouteError(error);
+    return handleFactoryRouteError(error, {
+      request,
+      route: "/api/factory/jobs/[jobId]/publish",
+    });
   }
 }

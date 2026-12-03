@@ -128,3 +128,14 @@ See [`docs/research/PHASE_8_REUSE_AUDIT.md`](./research/PHASE_8_REUSE_AUDIT.md) 
 - **REUSE:** Native `zod@4.6.7` (`z.toJSONSchema()`), existing `node:sqlite` (`schema_migrations`), `node:crypto` auth/hashing, `PrimitiveAssetCache` + `createInstancedPortMarkers`, `SimulationEngine`, `validateGeneratedBundle` reuse of Phase 5–7 schemas, and `stripAssessmentAnswers`.
 - **BUILD / ADAPT:** Direct zero-dep `fetch` REST adapters (`MockProvider`, `OllamaProvider`, `OpenAICompatibleProvider`, `GeminiRestProvider`), deterministic tiered XZ layout (`autoLayout.ts`), pure port catalog (`primitivePortCatalog.ts`), XSS sanitizer (`sanitizer.ts`), and 11-stage resumable orchestrator (`pipeline.ts`) — **0 new npm packages**.
 - **REJECT:** Heavy LLM vendor SDKs (`ai`, `@google/genai`, `openai`) and `elkjs` (deferred until free-form multi-cycle graph authoring is added, as tiered distributed architecture placement resolves all Phase 8 HLD topologies deterministically with zero collisions).
+
+---
+
+## 9. Phase 9 Production Readiness, Observability & Hosting Audit
+
+For Phase 9 (Deployment Architecture, Database Backup/Restore, Security Hardening, Observability, and CI/CD), hosting candidates (`Fly.io`, `Self-Hosted Docker + Caddy`, `Railway`, `Render`, `Vercel`, `Cloudflare Workers`) and operational tooling were evaluated against `Node 24.14.1`, `Next.js 16.4.6`, and `node:sqlite`.
+
+See [`docs/research/PHASE_9_PRODUCTION_ARCHITECTURE_AUDIT.md`](./research/PHASE_9_PRODUCTION_ARCHITECTURE_AUDIT.md) for the complete compatibility and cost matrix.
+
+- **REUSE / ADAPT:** Built-in `node:sqlite` (`VACUUM INTO`, `PRAGMA integrity_check`, `PRAGMA foreign_key_check`), built-in `node:crypto` (`scryptSync`, `timingSafeEqual`, `sha256`), Next.js `output: "standalone"` + `headers()` + `src/instrumentation.ts`, official `node:24.14.1-slim` Docker image, `caddy:2-alpine` auto-TLS proxy, and GitHub Actions (`actions/checkout@v4`, `actions/setup-node@v4`) — **0 new runtime npm dependencies**.
+- **REJECT (Current Single-Node SQLite Architecture):** Stateless ephemeral serverless hosts (`Vercel` without Postgres refactor, `Render` Free ephemeral disks, `Cloudflare Workers` where `node:sqlite` is an unimplemented stub), plus heavy SaaS APM/rate-limit dependencies (`@sentry/*`, `@upstash/*`) unnecessary for single-container production.

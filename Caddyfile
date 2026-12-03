@@ -1,0 +1,20 @@
+# ArchVerse Reverse Proxy (Caddy 2)
+# Set ARCHVERSE_DOMAIN=archverse.example.com in `.env` for automatic Let's Encrypt TLS.
+# Without ARCHVERSE_DOMAIN set, defaults to `:80` for local/LAN testing.
+#
+# For custom TLS certificates instead of Let's Encrypt:
+#   tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem
+
+{$ARCHVERSE_DOMAIN::80} {
+	encode zstd gzip
+
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	reverse_proxy archverse:3000
+}

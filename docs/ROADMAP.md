@@ -121,11 +121,11 @@ flowchart LR
 
 ---
 
-## Phase 9: Production Rollout and Optimization
-- **Objective:** Harden performance, accessibility, observability, and production deployment on Vercel.
-- **Key Deliverables:**
-  - Bundle splitting and lazy loading for lesson definitions and non-critical UI.
-  - GPU adaptive quality scaling (DPR clamping, instancing tuning for low-power devices).
-  - Keyboard shortcuts for transport/inspection controls and accessible text alternatives for synchronized explanations.
-  - Production Vercel deployment pipeline, error monitoring, and Lighthouse / Web Vitals optimization.
-- **Exit Criteria:** Production deployment meets target load times, 60 FPS interactive budgets, and passes full CI QA suite.
+## Phase 9: Production Rollout and Optimization *(Completed)*
+- **Objective:** Harden persistence, security, AI Content Factory reliability, observability, container/PaaS packaging, CI/CD, and release/rollback operations for production launch.
+- **Key Deliverables Implemented:**
+  - Production architecture & hosting matrix (`docs/research/PHASE_9_PRODUCTION_ARCHITECTURE_AUDIT.md`), selecting Model A/C (`output: "standalone"` Node.js 24 container + persistent `/data` SQLite block volume) with `Dockerfile`, `docker-compose.yml` + `Caddyfile`, `fly.toml`, `.dockerignore`, and `.github/workflows/ci.yml`.
+  - Database Migration `3` (`003_phase9_production_indexes_and_integrity`), atomic `VACUUM INTO` online backup & restore CLI (`scripts/db-backup-restore.mjs`), Studio role-promotion CLI (`scripts/promote-studio-role.mjs`), and `src/instrumentation.ts` startup orphan recovery + graceful `SIGTERM`/`SIGINT` WAL checkpointing.
+  - Security & AI reliability hardening: Next.js `headers()` (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, opt-in HSTS), sliding-window rate limiting across auth/learning/factory mutation routes, bounded `256 KiB` JSON bodies (`413`), strict 32-char `ARCHVERSE_REQUIRE_SESSION_SECRET`, atomic factory quota/idempotency transactions, `AbortController` stage timeouts/cancellation, cooldown-throttled orphan sweeps, and prompt-injection tag fencing.
+  - Observability & QA: `/api/health`, `/api/ready`, redacting structured logger, operational telemetry metrics, controlled Vitest concurrency (`maxWorkers: 4`), Phase 9 unit & Playwright responsive/accessibility QA suites, operations runbooks (`docs/operations/*.md`), and independent principal production review + remediation.
+- **Exit Criteria Verification:** Passed `npm run typecheck`, `npm test` (`27` files / `180` tests), `npm audit --omit=dev` (`0` vulnerabilities), `npm run build` (`35` routes, `0` leaked secrets), `npm run test:e2e` (`22/22` Chromium specs across `1440`/`1280`/`768`/`390`/`360`), and isolated standalone server + backup/restore disaster-recovery drill (`PASS WITH LIMITATIONS` pending user authorization for live public deploy).
