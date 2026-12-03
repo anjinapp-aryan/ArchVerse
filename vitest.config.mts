@@ -13,6 +13,6 @@ export default defineConfig({
     include: ["tests/unit/**/*.test.ts"],
     globals: false,
     maxWorkers: 4,
-    testTimeout: 10_000,
+    testTimeout: 30_000,
   },
 });

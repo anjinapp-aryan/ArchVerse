@@ -74,6 +74,7 @@ jobs:
       - name: Run Playwright E2E suite (zero paid AI keys)
         env:
           ARCHVERSE_DB_PATH: /tmp/archverse-ci-e2e.db
+          E2E_ARCHVERSE_DB_PATH: /tmp/archverse-ci-e2e.db
           ARCHVERSE_STUDIO_BOOTSTRAP_EMAILS: studio-reviewer@archverse.local
         run: |
           rm -f /tmp/archverse-ci-e2e.db*
