@@ -40,8 +40,12 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${instrumentSerif.variable} ${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
     >
-      <body className="min-h-screen bg-[var(--paper)] font-sans text-[var(--ink)] antialiased">
+      <body
+        className="min-h-screen bg-[var(--paper)] font-sans text-[var(--ink)] antialiased"
+        suppressHydrationWarning
+      >
         {children}
       </body>
     </html>
