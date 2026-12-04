@@ -380,7 +380,7 @@ export function StudioBriefForm({
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
             AV-STUDIO · Content Brief Builder
           </p>
           <h2 className="mt-0.5 text-sm font-semibold text-slate-950">
@@ -400,7 +400,7 @@ export function StudioBriefForm({
 
       {/* Quick Topic Templates */}
       <div className="space-y-1.5">
-        <span className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+        <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
           Quick Topic Templates
         </span>
         <div className="flex flex-wrap gap-1.5">
@@ -430,7 +430,7 @@ export function StudioBriefForm({
       <div className="space-y-1">
         <label
           htmlFor="studio-brief-topic"
-          className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+          className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
         >
           Topic Title
         </label>
@@ -452,7 +452,7 @@ export function StudioBriefForm({
         <div className="min-w-0 space-y-1">
           <label
             htmlFor="studio-brief-domain"
-            className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Domain
           </label>
@@ -473,7 +473,7 @@ export function StudioBriefForm({
         <div className="min-w-0 space-y-1">
           <label
             htmlFor="studio-brief-path"
-            className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Target Learning Path
           </label>
@@ -494,7 +494,7 @@ export function StudioBriefForm({
         <div className="min-w-0 space-y-1">
           <label
             htmlFor="studio-brief-difficulty"
-            className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Difficulty
           </label>
@@ -513,7 +513,7 @@ export function StudioBriefForm({
         <div className="min-w-0 space-y-1">
           <label
             htmlFor="studio-brief-depth"
-            className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Technical Depth
           </label>
@@ -534,7 +534,7 @@ export function StudioBriefForm({
         <div className="min-w-0 space-y-1">
           <label
             htmlFor="studio-brief-duration"
-            className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Target Duration (Minutes)
           </label>
@@ -558,11 +558,11 @@ export function StudioBriefForm({
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="studio-brief-objectives"
-            className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+            className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
           >
             Learning Objectives (1 per line, max 8)
           </label>
-          <span className="font-mono text-[10px] tabular-nums text-slate-500">
+          <span className="font-mono text-[11px] tabular-nums text-slate-500">
             {splitLines(objectivesText).length}/8
           </span>
         </div>
@@ -582,11 +582,11 @@ export function StudioBriefForm({
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="studio-brief-concepts"
-              className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+              className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
             >
               Desired Concepts (comma/line)
             </label>
-            <span className="font-mono text-[10px] tabular-nums text-slate-500">
+            <span className="font-mono text-[11px] tabular-nums text-slate-500">
               {splitList(desiredConceptsText).length}/12
             </span>
           </div>
@@ -604,11 +604,11 @@ export function StudioBriefForm({
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="studio-brief-prerequisites"
-              className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+              className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
             >
               Prerequisites (comma/line)
             </label>
-            <span className="font-mono text-[10px] tabular-nums text-slate-500">
+            <span className="font-mono text-[11px] tabular-nums text-slate-500">
               {splitList(prerequisitesText).length}/8
             </span>
           </div>
@@ -627,7 +627,7 @@ export function StudioBriefForm({
       <div className="space-y-1">
         <label
           htmlFor="studio-brief-constraints"
-          className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+          className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
         >
           Architecture Constraints (optional, 1 per line)
         </label>
@@ -643,7 +643,7 @@ export function StudioBriefForm({
 
       {/* Generation Scope Toggles */}
       <fieldset className="space-y-2 border border-slate-200 bg-slate-50 p-3">
-        <legend className="px-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+        <legend className="px-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
           Generation Scope
         </legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -690,7 +690,7 @@ export function StudioBriefForm({
             <div className="space-y-1">
               <label
                 htmlFor="studio-focus-hld"
-                className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600"
               >
                 HLD Focus Note
               </label>
@@ -705,7 +705,7 @@ export function StudioBriefForm({
             <div className="space-y-1">
               <label
                 htmlFor="studio-focus-lld"
-                className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600"
               >
                 LLD Focus Note
               </label>
@@ -720,7 +720,7 @@ export function StudioBriefForm({
             <div className="space-y-1">
               <label
                 htmlFor="studio-focus-sim"
-                className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600"
               >
                 Simulation Focus Note
               </label>
@@ -735,7 +735,7 @@ export function StudioBriefForm({
             <div className="space-y-1">
               <label
                 htmlFor="studio-focus-assess"
-                className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+                className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600"
               >
                 Assessment Focus Note
               </label>
@@ -754,12 +754,12 @@ export function StudioBriefForm({
       {/* Provider & Model */}
       <div className="space-y-2 border border-slate-200 bg-slate-50 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
             Model Provider Configuration
           </span>
           {activeProviderInfo && (
             <span
-              className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+              className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
                 activeProviderInfo.configured
                   ? "border-emerald-700 bg-emerald-50 text-emerald-800"
                   : "border-amber-700 bg-amber-50 text-amber-900"
@@ -774,7 +774,7 @@ export function StudioBriefForm({
           <div className="min-w-0 space-y-1">
             <label
               htmlFor="studio-brief-provider"
-              className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
             >
               AI Provider
             </label>
@@ -802,7 +802,7 @@ export function StudioBriefForm({
           <div className="min-w-0 space-y-1">
             <label
               htmlFor="studio-brief-model"
-              className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700"
             >
               Model
             </label>

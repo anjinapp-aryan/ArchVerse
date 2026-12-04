@@ -106,7 +106,7 @@ export function ExplanationPanel() {
             0{activePhase.order}
           </span>
           <div className="min-w-0">
-            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
               Synchronized Explanation
             </span>
             <h2 className="atlas-serif-title text-[21px] leading-tight text-[var(--ink)]">
@@ -114,13 +114,13 @@ export function ExplanationPanel() {
             </h2>
           </div>
         </div>
-        <span className="shrink-0 border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[#1e40af]">
+        <span className="shrink-0 border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#1e40af]">
           PHASE {String(activePhase.order).padStart(2, "0")} /{" "}
           {String(phases.length).padStart(2, "0")}
         </span>
       </div>
 
-      <p className="font-mono text-[10.5px] text-[var(--ink-3)]">
+      <p className="font-mono text-[11px] text-[var(--ink-3)]">
         Focus: {activePhase.focusArea}
       </p>
 
@@ -143,12 +143,12 @@ export function ExplanationPanel() {
               }`}
             >
               <span className="truncate">
-                <span className="mr-1.5 font-mono text-[9.5px] text-[var(--ink-3)]">
+                <span className="mr-1.5 font-mono text-[11px] text-[var(--ink-3)]">
                   0{phase.order}
                 </span>
                 {phase.title}
               </span>
-              <span className="ml-2 shrink-0 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+              <span className="ml-2 shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
                 {(phase.startMs / 1000).toFixed(0)}s
               </span>
             </button>

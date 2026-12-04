@@ -81,10 +81,10 @@ export function StructuredLearningGuide({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="border border-[var(--ink)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink)]">
+            <span className="border border-[var(--ink)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)]">
               {entry.tierLabel}
             </span>
-            <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-3)]">
               {entry.primitiveType}
             </span>
           </div>
@@ -96,7 +96,7 @@ export function StructuredLearningGuide({
         <button
           type="button"
           onClick={toggleAllDeep}
-          className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
         >
           {allExpanded ? "Collapse E–I" : "Expand E–I"}
         </button>
@@ -107,7 +107,7 @@ export function StructuredLearningGuide({
           type="button"
           data-testid="guide-lld-drilldown-btn"
           onClick={onDrillToLld}
-          className="flex w-full items-center justify-between border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 text-left font-mono text-[10.5px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+          className="flex w-full items-center justify-between border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 text-left font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
         >
           <span>Drill Down to Internal LLD: {overrideLldResolution.blueprint.title}</span>
           <span aria-hidden="true">→</span>
@@ -118,7 +118,7 @@ export function StructuredLearningGuide({
       <div className="border-t border-[var(--rule)] pt-2">
         <div className="flex items-center gap-2">
           <span className="atlas-section-index">A</span>
-          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
             What is this?
           </span>
         </div>
@@ -131,7 +131,7 @@ export function StructuredLearningGuide({
       <div className="border-t border-[var(--rule-soft)] pt-2">
         <div className="flex items-center gap-2">
           <span className="atlas-section-index">B</span>
-          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
             Why do we need it?
           </span>
         </div>
@@ -144,7 +144,7 @@ export function StructuredLearningGuide({
       <div className="border-t border-[var(--rule-soft)] pt-2">
         <div className="flex items-center gap-2">
           <span className="atlas-section-index">C</span>
-          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
             How does it work?
           </span>
         </div>
@@ -154,7 +154,7 @@ export function StructuredLearningGuide({
               key={`${entry.primitiveType}-how-${idx}`}
               className="flex items-start gap-2 text-[12px] leading-[1.4] text-[var(--ink-2)]"
             >
-              <span className="mt-0.5 shrink-0 font-mono text-[10px] font-semibold tabular-nums text-[var(--ink)]">
+              <span className="mt-0.5 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]">
                 0{idx + 1}
               </span>
               <span>{stepText}</span>
@@ -167,7 +167,7 @@ export function StructuredLearningGuide({
       <div className="border-t border-[var(--rule-soft)] pt-2">
         <div className="flex items-center gap-2">
           <span className="atlas-section-index">D</span>
-          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
             Request lifecycle
           </span>
         </div>
@@ -186,7 +186,7 @@ export function StructuredLearningGuide({
                     {stage.label}
                   </span>
                   <span
-                    className={`font-mono text-[9px] font-semibold uppercase tracking-wider ${phaseAccent}`}
+                    className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${phaseAccent}`}
                   >
                     {stage.phase}
                   </span>
@@ -210,11 +210,11 @@ export function StructuredLearningGuide({
         >
           <span className="flex items-center gap-2">
             <span className="atlas-section-index">E</span>
-            <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
               Internal architecture
             </span>
           </span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {openSections.E ? "−" : "+"}
           </span>
         </button>
@@ -230,13 +230,13 @@ export function StructuredLearningGuide({
                     <span className="text-[11.5px] font-semibold text-[var(--ink)]">
                       {mod.name}
                     </span>
-                    <span className="font-mono text-[9px] text-[var(--ink-3)]">
+                    <span className="font-mono text-[11px] text-[var(--ink-3)]">
                       {mod.partId}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--ink-2)]">{mod.role}</p>
                   {mod.lldModule && (
-                    <p className="mt-0.5 font-mono text-[9.5px] text-[var(--flow-sync)]">
+                    <p className="mt-0.5 font-mono text-[11px] text-[var(--flow-sync)]">
                       LLD: {mod.lldModule}
                     </p>
                   )}
@@ -257,11 +257,11 @@ export function StructuredLearningGuide({
         >
           <span className="flex items-center gap-2">
             <span className="atlas-section-index">F</span>
-            <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
               Real-world example
             </span>
           </span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {openSections.F ? "−" : "+"}
           </span>
         </button>
@@ -272,7 +272,7 @@ export function StructuredLearningGuide({
                 key={ex.system}
                 className="border border-[var(--rule)] bg-[var(--desk)] px-2.5 py-1.5"
               >
-                <div className="font-mono text-[10.5px] font-semibold text-[var(--ink)]">
+                <div className="font-mono text-[11px] font-semibold text-[var(--ink)]">
                   {ex.system}
                 </div>
                 <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--ink-2)]">
@@ -294,16 +294,16 @@ export function StructuredLearningGuide({
         >
           <span className="flex items-center gap-2">
             <span className="atlas-section-index">G</span>
-            <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
               Failure scenarios
             </span>
             {activeScenario !== "nominal" && (
-              <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 font-mono text-[8.5px] font-semibold uppercase text-[#92400e]">
+              <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]">
                 {activeScenario}
               </span>
             )}
           </span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {openSections.G ? "−" : "+"}
           </span>
         </button>
@@ -354,11 +354,11 @@ export function StructuredLearningGuide({
         >
           <span className="flex items-center gap-2">
             <span className="atlas-section-index">H</span>
-            <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
               Performance considerations
             </span>
           </span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {openSections.H ? "−" : "+"}
           </span>
         </button>
@@ -366,7 +366,7 @@ export function StructuredLearningGuide({
           <div className="mt-1.5 space-y-1.5 pb-1 text-[11.5px]">
             <dl className="divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
               <div className="px-2 py-1">
-                <dt className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
                   Latency Profile
                 </dt>
                 <dd className="text-[var(--ink)]">
@@ -374,7 +374,7 @@ export function StructuredLearningGuide({
                 </dd>
               </div>
               <div className="px-2 py-1">
-                <dt className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
                   Throughput Driver
                 </dt>
                 <dd className="text-[var(--ink)]">
@@ -382,7 +382,7 @@ export function StructuredLearningGuide({
                 </dd>
               </div>
               <div className="px-2 py-1">
-                <dt className="font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
                   Primary Bottleneck
                 </dt>
                 <dd className="text-[var(--ink)]">
@@ -409,11 +409,11 @@ export function StructuredLearningGuide({
         >
           <span className="flex items-center gap-2">
             <span className="atlas-section-index">I</span>
-            <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
               Interview perspective
             </span>
           </span>
-          <span className="font-mono text-[10px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {openSections.I ? "−" : "+"}
           </span>
         </button>
@@ -440,12 +440,12 @@ export function StructuredLearningGuide({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="atlas-section-index">J</span>
-              <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--flow-sync)]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--flow-sync)]">
                 Knowledge check
               </span>
             </div>
             {isChapterCompleted && (
-              <span className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-[#065f46]">
+              <span className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#065f46]">
                 ✓ Chapter Completed
               </span>
             )}
@@ -484,7 +484,7 @@ export function StructuredLearningGuide({
                   onClick={() => onAnswerChapterQuiz(opt.id)}
                   className={`flex w-full items-start gap-2 border px-2 py-1.5 text-left text-[11.5px] transition-colors ${optionStyle}`}
                 >
-                  <span className="font-mono text-[10px] font-semibold uppercase">
+                  <span className="font-mono text-[11px] font-semibold uppercase">
                     {optionBadge}.
                   </span>
                   <span>{opt.label}</span>
@@ -521,7 +521,7 @@ export function StructuredLearningGuide({
         >
           <div className="flex items-center gap-2">
             <span className="atlas-section-index">J</span>
-            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--flow-sync)]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--flow-sync)]">
               Knowledge check
             </span>
           </div>
@@ -560,7 +560,7 @@ export function StructuredLearningGuide({
                   }
                   className={`flex w-full items-start gap-2 border px-2 py-1.5 text-left text-[11.5px] transition-colors ${optionStyle}`}
                 >
-                  <span className="font-mono text-[10px] font-semibold uppercase">
+                  <span className="font-mono text-[11px] font-semibold uppercase">
                     {opt.id}.
                   </span>
                   <span>{opt.label}</span>

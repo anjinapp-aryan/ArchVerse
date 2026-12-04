@@ -120,7 +120,7 @@ export function ArchVerseShell({
                 activateMobileTab(MOBILE_TABS.length - 1);
               }
             }}
-            className="grid grid-cols-3 border-b border-[var(--rule)] bg-[var(--desk)] font-mono text-[10.5px] lg:hidden"
+            className="grid grid-cols-3 border-b border-[var(--rule)] bg-[var(--desk)] font-mono text-[11px] lg:hidden"
           >
             <button
               ref={(el) => {

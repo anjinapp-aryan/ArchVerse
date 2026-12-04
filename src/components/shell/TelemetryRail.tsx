@@ -140,13 +140,13 @@ export function TelemetryRail() {
       <div className="atlas-datasheet flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="atlas-section-index">C</span>
-          <span className="font-mono text-[10.5px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
             {activeLldBlueprint ? "Parent HLD Telemetry" : "Telemetry & Scenarios"}
           </span>
         </div>
         <span
           data-testid="telemetry-fidelity-badge"
-          className={`border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold ${
+          className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
             isPlaying
               ? "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]"
               : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)]"
@@ -162,18 +162,18 @@ export function TelemetryRail() {
           className="mt-2.5 border border-[var(--flow-sync)] bg-[#eff6ff] p-2 text-[11px] text-[var(--ink-2)]"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[#1e40af]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
               Inside LLD · {activeLldBlueprint.title}
             </span>
             <button
               type="button"
               onClick={returnToLldHld}
-              className="border border-[var(--flow-sync)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[#1e40af] hover:bg-[var(--flow-sync)] hover:text-white"
+              className="border border-[var(--flow-sync)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1e40af] hover:bg-[var(--flow-sync)] hover:text-white"
             >
               Return to HLD
             </button>
           </div>
-          <p className="mt-1 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
+          <p className="mt-1 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
             Parent HLD node:{" "}
             <strong className="text-[var(--ink)]">
               {lldCurrent.hldComponentId ??
@@ -188,59 +188,59 @@ export function TelemetryRail() {
       {/* Live Quantitative Telemetry Readouts */}
       <div className="mt-2.5 grid grid-cols-2 gap-1.5">
         <div className="min-w-0 border border-[var(--rule)] bg-[var(--paper)] p-2">
-          <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+          <div className="flex items-center justify-between gap-1 font-mono text-[11px] uppercase text-[var(--ink-3)]">
             <span>End-to-End</span>
-            <span className="text-[8.5px]">
+            <span className="text-[11px]">
               Windowed ({(breakdown.windowed3s.windowMs / 1000).toFixed(0)}s)
             </span>
           </div>
           <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
             {breakdown.windowed3s.endToEndLatencyMs.toFixed(1)} ms
           </div>
-          <div className="mt-0.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
             Avg · p95: {breakdown.average.p95LatencyMs.toFixed(1)} ms
           </div>
         </div>
 
         <div className="min-w-0 border border-[var(--rule)] bg-[var(--paper)] p-2">
-          <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+          <div className="flex items-center justify-between gap-1 font-mono text-[11px] uppercase text-[var(--ink-3)]">
             <span>Throughput</span>
-            <span className="text-[8.5px]">
+            <span className="text-[11px]">
               Windowed ({(breakdown.windowed3s.windowMs / 1000).toFixed(0)}s)
             </span>
           </div>
           <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
             {breakdown.windowed3s.throughputRps.toFixed(2)} req/s
           </div>
-          <div className="mt-0.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
             Instant · active: {breakdown.instantaneous.activePackets} pkt
           </div>
         </div>
 
         <div className="min-w-0 border border-[var(--rule)] bg-[var(--paper)] p-2">
-          <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+          <div className="flex items-center justify-between gap-1 font-mono text-[11px] uppercase text-[var(--ink-3)]">
             <span>Queue Depth</span>
-            <span className="text-[8.5px]">Instantaneous</span>
+            <span className="text-[11px]">Instantaneous</span>
           </div>
           <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-[var(--ink)]">
             {breakdown.instantaneous.totalQueueDepth} /{" "}
             {breakdown.instantaneous.totalQueueCapacity}
           </div>
-          <div className="mt-0.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
             avg node: {breakdown.average.avgNodeLatencyMs.toFixed(1)} ms
           </div>
         </div>
 
         <div className="min-w-0 border border-[var(--rule)] bg-[var(--paper)] p-2">
-          <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] uppercase text-[var(--ink-3)]">
+          <div className="flex items-center justify-between gap-1 font-mono text-[11px] uppercase text-[var(--ink-3)]">
             <span>Total / Ok / Fail</span>
-            <span className="text-[8.5px]">Cumulative</span>
+            <span className="text-[11px]">Cumulative</span>
           </div>
           <div className="mt-1 font-mono text-[13px] font-semibold tabular-nums text-[var(--ink)]">
             {breakdown.cumulative.failedCount} failed /{" "}
             {breakdown.cumulative.requestCount} total
           </div>
-          <div className="mt-0.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
             ok: {breakdown.cumulative.successfulCount} · in-flight:{" "}
             {breakdown.cumulative.inFlightCount}
           </div>
@@ -250,10 +250,10 @@ export function TelemetryRail() {
       {/* Compact Node Health & Queues Breakdown (clickable to inspect) */}
       <div className="mt-3">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)]">
             Node Health &amp; Queues
           </span>
-          <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
             t={(frame.time.currentMs / 1000).toFixed(2)}s
           </span>
         </div>
@@ -294,14 +294,14 @@ export function TelemetryRail() {
                   <div className="truncate text-xs font-medium text-[var(--ink)]">
                     {node.label}
                   </div>
-                  <div className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+                  <div className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
                     Q {node.metrics.queueDepth}/{node.metrics.maxQueueCapacity}{" "}
                     · Act {node.metrics.activeCount} ·{" "}
                     {node.metrics.processingLatencyMs.toFixed(0)} ms
                   </div>
                 </div>
                 <span
-                  className={`shrink-0 border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                  className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                     HEALTH_BADGE_STYLES[node.metrics.health]
                   }`}
                 >
@@ -316,10 +316,10 @@ export function TelemetryRail() {
       {/* Deterministic Scenario Presets */}
       <div className="mt-3">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)]">
             {isLessonScene ? "Experiments & Scenarios" : "Scenario Injection"}
           </span>
-          <span className="font-mono text-[9.5px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             DETERMINISTIC
           </span>
         </div>
@@ -350,7 +350,7 @@ export function TelemetryRail() {
               >
                 <span>{displayLabel}</span>
                 <span
-                  className={`font-mono text-[9.5px] ${
+                  className={`font-mono text-[11px] ${
                     selected
                       ? "font-semibold text-[var(--flow-sync)]"
                       : "text-[var(--ink-3)]"
@@ -370,7 +370,7 @@ export function TelemetryRail() {
             className="mt-2 space-y-1.5 border border-[var(--rule)] bg-[var(--paper)] p-2.5 text-[11px]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#1e40af]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
                 {activeExperiment.title}
               </span>
               <button
@@ -387,7 +387,7 @@ export function TelemetryRail() {
                         : undefined,
                   })
                 }
-                className="shrink-0 border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="shrink-0 border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 Inspect t={(
                   activeExperiment.recommendedInspectTimeMs / 1000
@@ -417,15 +417,15 @@ export function TelemetryRail() {
             className="mt-2 space-y-2 border border-[var(--flow-sync)] bg-[#eff6ff]/60 p-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#1e40af]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
                 vs Normal Operation Comparison
               </span>
-              <span className="font-mono text-[9.5px] tabular-nums text-[#1e40af]">
+              <span className="font-mono text-[11px] tabular-nums text-[#1e40af]">
                 t={(currentTimeMs / 1000).toFixed(2)}s
               </span>
             </div>
 
-            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+            <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
               <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
                 <dt className="text-[var(--ink-3)]">End-to-End Δ</dt>
                 <dd className="font-semibold tabular-nums text-[var(--ink)]">
@@ -468,7 +468,7 @@ export function TelemetryRail() {
             </dl>
 
             {experimentComparison.bottleneckNode && (
-              <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)]">
+              <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] text-[var(--ink-2)]">
                 <span className="font-semibold text-[var(--ink)]">
                   Bottleneck:
                 </span>{" "}
@@ -490,10 +490,10 @@ export function TelemetryRail() {
 
       {/* Active Viewport Inspection Summary */}
       <div className="mt-3 border-t border-[var(--rule)] pt-2.5">
-        <div className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
           Inspection State
         </div>
-        <dl className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)] font-mono text-[10.5px]">
+        <dl className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)] font-mono text-[11px]">
           <div className="flex justify-between px-2 py-1 text-[var(--ink-2)]">
             <dt>Camera</dt>
             <dd className="text-[var(--ink)]">{cameraPreset}</dd>

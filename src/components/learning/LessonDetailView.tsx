@@ -316,15 +316,15 @@ export function LessonDetailView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {mod && (
-              <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-700">
+              <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-slate-700">
                 {mod.title}
               </span>
             )}
-            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-700">
+            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] uppercase text-slate-700">
               {getDomainLabel(lesson.domain)}
             </span>
             <DifficultyStamp difficulty={lesson.difficulty} />
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[11px] text-slate-500">
               ~{formatMinutes(lesson.estimatedMinutes)}
             </span>
           </div>
@@ -344,7 +344,7 @@ export function LessonDetailView({
         {/* Objectives */}
         {lesson.learningObjectives.length > 0 && (
           <div className="mt-4 border border-slate-200 bg-slate-50/70 p-3">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Learning Objectives
             </div>
             <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-700">
@@ -358,7 +358,7 @@ export function LessonDetailView({
         {/* Lock Notice */}
         {!derived.unlockStatus.unlocked && derived.unlockStatus.reason && (
           <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-            <span className="font-mono text-[10px] font-semibold uppercase">
+            <span className="font-mono text-[11px] font-semibold uppercase">
               Prerequisite Pending
             </span>
             <p className="mt-0.5">{derived.unlockStatus.reason}</p>
@@ -445,7 +445,7 @@ export function LessonDetailView({
                 className="flex flex-col justify-between gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5"
               >
                 <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                     <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-semibold text-slate-700">
                       CH {String(chapter.order).padStart(2, "0")}
                     </span>
@@ -522,7 +522,7 @@ export function LessonDetailView({
                   className="flex flex-col justify-between border border-slate-300 bg-white p-4"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-slate-500">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-slate-500">
                       <span className="uppercase">Concept Reading</span>
                       <span>~{act.estimatedMinutes} min</span>
                     </div>
@@ -587,7 +587,7 @@ export function LessonDetailView({
                   className="flex flex-col justify-between border border-slate-300 bg-white p-4"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                       <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-semibold uppercase text-blue-800">
                         LLD Blueprint
                       </span>
@@ -602,7 +602,7 @@ export function LessonDetailView({
                       {act.description}
                     </p>
                     {blueprint && (
-                      <p className="mt-2 font-mono text-[10px] text-slate-500">
+                      <p className="mt-2 font-mono text-[11px] text-slate-500">
                         {blueprint.internalComponents.length} internal
                         components · {blueprint.processingStages.length} stages
                       </p>
@@ -663,7 +663,7 @@ export function LessonDetailView({
                   className="flex flex-col justify-between border border-slate-300 bg-white p-4"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                       <span className="border border-violet-700 bg-violet-50 px-1.5 py-0.5 font-semibold uppercase text-violet-800">
                         {act.scenarioPresetId
                           ? SCENARIO_LABEL_MAP[act.scenarioPresetId]

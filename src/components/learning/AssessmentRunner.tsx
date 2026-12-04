@@ -211,16 +211,16 @@ export function AssessmentRunner({
       <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               {getDomainLabel(assessment.domain)}
             </span>
             <DifficultyStamp difficulty={assessment.difficulty} />
-            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Pass: {assessment.passingScorePct}%
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
             {bestScorePct !== null && (
               <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-semibold tabular-nums text-slate-800">
                 Best: {bestScorePct}%
@@ -272,7 +272,7 @@ export function AssessmentRunner({
         >
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+              className={`border px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider ${
                 latestAttempt.passed
                   ? "border-emerald-700 bg-emerald-700 text-white"
                   : "border-amber-800 bg-amber-800 text-white"
@@ -368,7 +368,7 @@ export function AssessmentRunner({
                       {attempt.scorePct}% ({attempt.score}/{attempt.maxScore})
                     </span>
                     <span
-                      className={`border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                      className={`border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${
                         attempt.passed
                           ? "border-emerald-700 bg-emerald-50 text-emerald-800"
                           : "border-amber-700 bg-amber-50 text-amber-900"
@@ -414,7 +414,7 @@ function QuestionBlock({
 
   return (
     <fieldset className="border border-slate-200 bg-slate-50/40 p-3">
-      <legend className="px-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+      <legend className="px-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
         Question {index + 1} · {formatHint} · {question.points} pt
         {question.points === 1 ? "" : "s"}
       </legend>
@@ -473,7 +473,7 @@ function QuestionBlock({
                 )}
               </div>
               {grade && optFeedback && (
-                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase">
+                <span className="shrink-0 font-mono text-[11px] font-semibold uppercase">
                   {optFeedback.isCorrectOption
                     ? "Correct"
                     : optFeedback.selected
@@ -495,7 +495,7 @@ function QuestionBlock({
               : "border-amber-300 bg-amber-50 text-amber-950"
           }`}
         >
-          <div className="flex items-center justify-between gap-2 font-mono text-[10px] font-semibold uppercase">
+          <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold uppercase">
             <span>{grade.isCorrect ? "✓ Correct" : "✕ Incorrect"}</span>
             <span className="tabular-nums">
               {grade.pointsEarned} / {grade.pointsPossible} pts

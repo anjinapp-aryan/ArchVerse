@@ -27,7 +27,7 @@ function MetaList({
   }
   return (
     <div>
-      <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+      <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
         {title}
       </div>
       <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
@@ -145,10 +145,10 @@ export function LldContextPanel() {
       {/* Blueprint identity & learning framing */}
       <div className="border border-[var(--rule)] bg-[var(--desk)] p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#1e40af]">
+          <span className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
             LLD · Level {blueprint.hierarchyLevel}
           </span>
-          <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-3)]">
             {blueprint.id}
           </span>
         </div>
@@ -156,7 +156,7 @@ export function LldContextPanel() {
         <h2 className="atlas-serif-title mt-1.5 text-[22px] leading-tight text-[var(--ink)]">
           {blueprint.title}
         </h2>
-        <p className="font-mono text-[10px] text-[var(--ink-3)]">
+        <p className="font-mono text-[11px] text-[var(--ink-3)]">
           {blueprint.subtitle}
         </p>
 
@@ -165,7 +165,7 @@ export function LldContextPanel() {
         </p>
 
         <div className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#eff6ff]/70 px-2 py-1.5">
-          <div className="font-mono text-[9px] font-semibold uppercase tracking-wider text-[#1e40af]">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
             Conceptual Distinction
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
@@ -174,7 +174,7 @@ export function LldContextPanel() {
         </div>
 
         <div className="mt-2">
-          <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
             Learning Objectives
           </div>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
@@ -188,10 +188,10 @@ export function LldContextPanel() {
       {/* Simulation-derived stage activation & verbatim mapped metrics */}
       <div className="border border-[var(--rule)] bg-[var(--paper)] p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
             Active Processing Stage
           </span>
-          <span className="border border-[var(--flow-async)] bg-[#f5f3ff] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-[#5b21b6]">
+          <span className="border border-[var(--flow-async)] bg-[#f5f3ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5b21b6]">
             Derived from simulation events
           </span>
         </div>
@@ -204,23 +204,23 @@ export function LldContextPanel() {
             : "No stage active at this lesson time"}
         </p>
         {projection && (
-          <p className="mt-1 font-mono text-[10px] leading-relaxed text-[var(--ink-3)]">
+          <p className="mt-1 font-mono text-[11px] leading-relaxed text-[var(--ink-3)]">
             {projection.note}
           </p>
         )}
 
         <div className="mt-2 border-t border-[var(--rule-soft)] pt-2">
           <div className="flex items-center justify-between gap-1.5">
-            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
               Simulated HLD Node Metrics
             </span>
-            <span className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[var(--ink-2)]">
+            <span className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-2)]">
               Verbatim · {projection?.hldNodeId ?? hldNodeId}
             </span>
           </div>
 
           {projection?.simulatedMetricsAvailable && projection.nodeMetrics ? (
-            <dl className="mt-1.5 grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+            <dl className="mt-1.5 grid grid-cols-2 gap-1.5 font-mono text-[11px]">
               <div className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-1">
                 <dt className="text-[var(--ink-3)]">Active / Util</dt>
                 <dd className="font-semibold tabular-nums text-[var(--ink)]">
@@ -250,7 +250,7 @@ export function LldContextPanel() {
               </div>
             </dl>
           ) : (
-            <p className="mt-1 font-mono text-[10px] leading-relaxed text-[var(--ink-3)]">
+            <p className="mt-1 font-mono text-[11px] leading-relaxed text-[var(--ink-3)]">
               No simulated node metrics are mapped for this blueprint at the
               current lesson time. Stage activation above remains derived from
               real simulation events.
@@ -261,7 +261,7 @@ export function LldContextPanel() {
 
       {/* Ordered processing stages */}
       <div className="border border-[var(--rule)] bg-[var(--paper)] p-2.5">
-        <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
           Processing Stages ({blueprint.processingStages.length})
         </div>
         <ol className="mt-1.5 space-y-1">
@@ -282,23 +282,23 @@ export function LldContextPanel() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-[11px] font-medium text-[var(--ink)]">
-                    <span className="mr-1 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+                    <span className="mr-1 font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
                       {String(stage.order).padStart(2, "0")}
                     </span>
                     {stage.name}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {isActive && (
-                      <span className="border border-[#1e40af] bg-[var(--flow-sync)] px-1 py-0.5 font-mono text-[8px] font-semibold uppercase text-white">
+                      <span className="border border-[#1e40af] bg-[var(--flow-sync)] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-white">
                         Active
                       </span>
                     )}
-                    <span className="font-mono text-[9px] uppercase text-[var(--ink-3)]">
+                    <span className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
                       {stage.stageKind}
                     </span>
                   </span>
                 </div>
-                <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--ink-2)]">
+                <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
                   {stage.description}
                 </p>
               </li>
@@ -315,12 +315,12 @@ export function LldContextPanel() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1 font-mono text-[9.5px] uppercase tracking-wider text-[#1e40af]">
+              <div className="flex flex-wrap items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
                 <span>
                   {selectedComponent.role} · {selectedComponent.classification}
                 </span>
                 {selectedComponent.optional && (
-                  <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 text-[8px] font-semibold text-[#92400e]">
+                  <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 text-[11px] font-semibold text-[#92400e]">
                     Optional
                   </span>
                 )}
@@ -328,7 +328,7 @@ export function LldContextPanel() {
               <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
                 {selectedComponent.name}
               </h3>
-              <p className="font-mono text-[10px] text-[var(--ink-3)]">
+              <p className="font-mono text-[11px] text-[var(--ink-3)]">
                 Parent: {current.parentTitle ?? current.title}
               </p>
             </div>
@@ -339,7 +339,7 @@ export function LldContextPanel() {
                 onClick={() =>
                   requestCameraFocus("focus-component", selectedComponent.id)
                 }
-                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 Focus Component
               </button>
@@ -348,7 +348,7 @@ export function LldContextPanel() {
                 data-testid="lld-highlight-dependencies"
                 aria-pressed={lldHighlightDependencies}
                 onClick={toggleLldHighlightDependencies}
-                className={`border px-2 py-0.5 font-mono text-[10px] font-medium transition-colors ${
+                className={`border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
                   lldHighlightDependencies
                     ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
                     : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
@@ -361,7 +361,7 @@ export function LldContextPanel() {
                   type="button"
                   data-testid="lld-enter-nested"
                   onClick={() => enterNestedLld(selectedComponent.id)}
-                  className="border border-[var(--flow-sync)] bg-[#eff6ff] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+                  className="border border-[var(--flow-sync)] bg-[#eff6ff] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
                 >
                   Open Nested LLD
                 </button>
@@ -374,7 +374,7 @@ export function LldContextPanel() {
           </p>
 
           <div>
-            <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
               Why It Exists
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-[var(--ink-2)]">
@@ -396,7 +396,7 @@ export function LldContextPanel() {
           </div>
 
           <div>
-            <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
               Processing Behavior
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-[var(--ink-2)]">
@@ -410,7 +410,7 @@ export function LldContextPanel() {
           />
 
           {selectedComponent.configuredNote && (
-            <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10px] leading-relaxed text-[var(--ink-2)]">
+            <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] leading-relaxed text-[var(--ink-2)]">
               {selectedComponent.configuredNote}
             </div>
           )}
@@ -432,7 +432,7 @@ export function LldContextPanel() {
               <div className="space-y-1.5 border-t border-[var(--rule)] pt-2">
                 {linkedConns.length > 0 && (
                   <div>
-                    <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                       Connected Internal Flows ({linkedConns.length})
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -446,7 +446,7 @@ export function LldContextPanel() {
                               id: conn.id,
                             })
                           }
-                          className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                          className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
                         >
                           {conn.label} ({conn.kind})
                         </button>
@@ -456,10 +456,10 @@ export function LldContextPanel() {
                 )}
                 {componentDeps.length > 0 && (
                   <div>
-                    <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                    <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                       Architectural Dependencies ({componentDeps.length})
                     </div>
-                    <ul className="mt-1 space-y-1 font-mono text-[10px] text-[var(--ink-2)]">
+                    <ul className="mt-1 space-y-1 font-mono text-[11px] text-[var(--ink-2)]">
                       {componentDeps.map((dep) => (
                         <li
                           key={dep.id}
@@ -490,7 +490,7 @@ export function LldContextPanel() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#1e40af]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
                 {selectedConnection.kind} · {selectedConnection.direction}
               </div>
               <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -503,7 +503,7 @@ export function LldContextPanel() {
               onClick={() =>
                 requestCameraFocus("focus-connection", selectedConnection.id)
               }
-              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
             >
               Focus Connection
             </button>
@@ -513,7 +513,7 @@ export function LldContextPanel() {
             {selectedConnection.semantics}
           </p>
 
-          <dl className="space-y-1 border-t border-[var(--rule)] pt-2 font-mono text-[10px]">
+          <dl className="space-y-1 border-t border-[var(--rule)] pt-2 font-mono text-[11px]">
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[var(--ink-3)]">Source</dt>
               <dd className="truncate text-right font-medium text-[var(--ink)]">
@@ -544,7 +544,7 @@ export function LldContextPanel() {
         </div>
       ) : (
         <div className="border border-dashed border-[var(--rule)] bg-[var(--desk)]/60 p-2.5">
-          <p className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--ink-3)]">
+          <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-3)]">
             No Internal Component Selected
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[var(--ink-2)]">
@@ -561,7 +561,7 @@ export function LldContextPanel() {
                 onClick={() =>
                   setSelectedTarget({ kind: "primitive", id: comp.id })
                 }
-                className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 {comp.shortLabel ?? comp.name}
               </button>
@@ -573,7 +573,7 @@ export function LldContextPanel() {
       {/* Interfaces & structural dependencies overview */}
       {(blueprint.interfaces.length > 0 || blueprint.dependencies.length > 0) && (
         <div className="border border-[var(--rule)] bg-[var(--paper)] p-2.5">
-          <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
             Interfaces &amp; Dependencies
           </div>
           {blueprint.interfaces.length > 0 && (
@@ -583,7 +583,7 @@ export function LldContextPanel() {
                   key={iface.id}
                   className="border border-[var(--rule-soft)] bg-[var(--desk)]/60 px-2 py-1 text-[11px]"
                 >
-                  <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                  <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                     <span className="font-semibold text-[var(--ink)]">
                       {iface.name}
                     </span>
@@ -622,7 +622,7 @@ export function LldContextPanel() {
                 data-testid={`lld-quiz-${quiz.id}`}
                 className="border border-[var(--rule)] bg-[var(--desk)] p-2.5"
               >
-                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#1e40af]">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
                   LLD Knowledge Check
                 </div>
                 <p className="mt-1 text-xs font-medium text-[var(--ink)]">

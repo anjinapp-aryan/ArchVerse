@@ -10,6 +10,7 @@ import {
   FLOW_CONDUIT,
   FLOW_IDLE_CORE_PAPER_BLEND,
   FLOW_PAPER,
+  FLOW_SEMANTIC_COLORS,
   polylineLength,
 } from "./flowStyle";
 import {
@@ -47,7 +48,12 @@ const DEFAULT_LEAD_MIN = 0.08;
 const DEFAULT_LEAD_MAX = 0.45;
 const DEFAULT_LEAD_RATIO = 0.22;
 
-export const CONDUIT_SELECTED_COLOR = INK_PALETTE.accentRed;
+/**
+ * Selected / focused conduits use the strong request blue. Red is reserved for
+ * error semantics (`FLOW_SEMANTIC_COLORS.error`) so a focused path never reads
+ * as a failure.
+ */
+export const CONDUIT_SELECTED_COLOR = FLOW_SEMANTIC_COLORS.request;
 
 /**
  * Semantic drafting colors per `PortType`, tuned for crisp contrast against the

@@ -188,20 +188,20 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
       <section className="border border-slate-300 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-900">
+            <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-slate-900">
               PATH {String(path.order).padStart(2, "0")}
             </span>
-            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-700">
+            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] uppercase text-slate-700">
               {getDomainLabel(path.domain)}
             </span>
             <DifficultyStamp difficulty={path.difficulty} />
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[11px] text-slate-500">
               ~{formatMinutes(path.estimatedMinutes)}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             {enrolled && (
-              <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-blue-800">
+              <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-blue-800">
                 Enrolled
               </span>
             )}
@@ -222,7 +222,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
         {/* Prerequisite Status */}
         {path.prerequisitePathIds.length > 0 && (
           <div className="mt-4 border border-slate-200 bg-slate-50 p-3">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Prerequisite Paths
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -258,7 +258,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
         {/* Learning Outcomes */}
         {path.learningOutcomes.length > 0 && (
           <div className="mt-4">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Learning Outcomes
             </div>
             <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-700">
@@ -332,11 +332,11 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-700">
+                      <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-slate-700">
                         Course {String(course.order).padStart(2, "0")}
                       </span>
                       <DifficultyStamp difficulty={course.difficulty} />
-                      <span className="font-mono text-[10px] text-slate-500">
+                      <span className="font-mono text-[11px] text-slate-500">
                         ~{formatMinutes(course.estimatedMinutes)} ·{" "}
                         {course.modules.length} modules · {lessonCount} lessons
                       </span>
@@ -361,7 +361,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                 </div>
 
                 {course.prerequisiteCourseIds.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                     <span className="text-slate-500">Prerequisites:</span>
                     {course.prerequisiteCourseIds.map((prereqId) => (
                       <span

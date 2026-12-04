@@ -194,7 +194,8 @@ function createDraftingGridLines(
       new THREE.LineBasicMaterial({
         color: 0xcfd6e0,
         transparent: true,
-        opacity: 0.55,
+        // ~40% of the original weight so the grid recedes behind the flow.
+        opacity: 0.24,
         depthWrite: false,
       }),
       scope
@@ -213,7 +214,7 @@ function createDraftingGridLines(
     new THREE.LineBasicMaterial({
       color: 0x94a3b8,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.3,
       depthWrite: false,
     }),
     scope

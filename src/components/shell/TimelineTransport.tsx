@@ -18,6 +18,16 @@ import {
 
 const SPEEDS: ReadonlyArray<PlaybackSpeed> = [0.5, 1, 2];
 
+const SHORT_TITLE_STOP_WORDS = new Set(["the", "a", "an", "and", "of", "to", "&"]);
+
+/** Compact chip caption: drops filler words ("The User Sends a Request" -> "User Sends Request"). */
+export function shortChapterTitle(title: string): string {
+  const words = title
+    .split(/\s+/)
+    .filter((word) => word && !SHORT_TITLE_STOP_WORDS.has(word.toLowerCase()));
+  return (words.length > 0 ? words : [title]).join(" ");
+}
+
 function formatSeconds(ms: number): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
@@ -109,7 +119,7 @@ export function TimelineTransport() {
             onClick={togglePlay}
             aria-label={isPlaying ? "Pause Timeline" : "Play Timeline"}
             aria-pressed={isPlaying}
-            className={`inline-flex h-7 min-w-[68px] items-center justify-center gap-1 rounded-full border px-2.5 font-mono text-[10.5px] font-medium transition-colors ${
+            className={`inline-flex h-7 min-w-[68px] items-center justify-center gap-1 rounded-full border px-2.5 font-mono text-[11px] font-medium transition-colors ${
               isPlaying
                 ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
                 : "border-[var(--ink)] bg-[var(--ink)] text-white hover:bg-[#232938]"
@@ -145,7 +155,8 @@ export function TimelineTransport() {
         </div>
 
         {/* Scrubber + Chapter / Phase Pills */}
-        <div className="order-3 min-w-0 w-full basis-full sm:order-2 sm:w-auto sm:basis-auto sm:flex-1 sm:min-w-[180px]">
+        {/* basis-0 so chip captions never inflate the flex basis and wrap the bar */}
+        <div className="order-3 min-w-0 w-full basis-full sm:order-2 sm:w-auto sm:basis-0 sm:flex-1 sm:min-w-[180px]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap">
             <input
               type="range"
@@ -159,7 +170,7 @@ export function TimelineTransport() {
             />
             <span
               data-testid="timeline-timestamp"
-              className="ml-auto shrink-0 font-mono text-[10.5px] font-semibold tabular-nums text-[var(--ink)]"
+              className="ml-auto shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]"
             >
               {formatSeconds(currentTimeMs)} / {formatSeconds(durationMs)}
             </span>
@@ -204,27 +215,38 @@ export function TimelineTransport() {
                             : undefined,
                       })
                     }
-                    className={`flex min-w-0 w-full items-center justify-center gap-0.5 sm:gap-1 overflow-hidden border px-0.5 sm:px-1 py-0.5 font-mono text-[9px] sm:text-[9.5px] transition-colors ${
+                    className={`flex min-w-0 w-full flex-col items-stretch justify-center overflow-hidden border px-0.5 py-0.5 font-mono text-[11px] leading-tight transition-colors sm:px-1 ${
                       isActive
                         ? "border-[var(--ink)] bg-[var(--ink)] font-semibold text-white"
                         : isCompleted
                           ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46] hover:border-[var(--ink)]"
                           : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                     }`}
-                    title={`Jump to Chapter ${chapter.order}: ${chapter.title}`}
+                    title={`Chapter ${chapter.order}: ${chapter.title}`}
                   >
+                    <span className="flex items-center justify-center gap-0.5 sm:gap-1">
+                      <span
+                        aria-hidden="true"
+                        className={`hidden h-1.5 w-1.5 shrink-0 rounded-full sm:inline-block ${
+                          isActive ? "bg-white" : dotColor
+                        }`}
+                      />
+                      <span className="shrink-0">{code}</span>
+                      {isCompleted && !isActive && (
+                        <span aria-hidden="true" className="hidden sm:inline">
+                          ✓
+                        </span>
+                      )}
+                    </span>
                     <span
                       aria-hidden="true"
-                      className={`hidden h-1.5 w-1.5 shrink-0 rounded-full sm:inline-block ${
-                        isActive ? "bg-white" : dotColor
+                      data-testid="timeline-chapter-short-title"
+                      className={`hidden truncate text-center font-sans text-[11px] font-medium lg:block ${
+                        isActive ? "text-white/90" : "text-[var(--ink-2)]"
                       }`}
-                    />
-                    <span className="shrink-0">{code}</span>
-                    {isCompleted && !isActive && (
-                      <span aria-hidden="true" className="hidden text-[8.5px] sm:inline">
-                        ✓
-                      </span>
-                    )}
+                    >
+                      {shortChapterTitle(chapter.title)}
+                    </span>
                   </button>
                 );
               })}
@@ -250,7 +272,7 @@ export function TimelineTransport() {
                     key={phase.id}
                     type="button"
                     onClick={() => scrubTo(phase.startMs)}
-                    className={`flex min-w-0 w-full items-center gap-1.5 overflow-hidden truncate border px-1.5 py-0.5 text-left font-mono text-[9.5px] transition-colors ${
+                    className={`flex min-w-0 w-full items-center gap-1.5 overflow-hidden truncate border px-1.5 py-0.5 text-left font-mono text-[11px] transition-colors ${
                       isActive
                         ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-white"
                         : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
@@ -277,7 +299,7 @@ export function TimelineTransport() {
         <div
           role="group"
           aria-label="Playback Speed"
-          className="order-2 ml-auto flex h-7 border border-[var(--rule)] bg-[var(--paper)] font-mono text-[10px] sm:order-3 sm:ml-0"
+          className="order-2 ml-auto flex h-7 border border-[var(--rule)] bg-[var(--paper)] font-mono text-[11px] sm:order-3 sm:ml-0"
         >
           {SPEEDS.map((speed) => (
             <button

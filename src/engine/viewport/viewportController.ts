@@ -72,7 +72,10 @@ import {
   type SelectionTarget,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
-import { projectAnnotations } from "./annotationProjector";
+import { layoutNodeBadges } from "./nodeBadgeLayout";
+
+/** XZ radius (world units) within which an active hop endpoint lights a badge. */
+const ACTIVE_BADGE_RADIUS = 2.4;
 import { InteractionPicker } from "./interactionPicker";
 import {
   DEMO_CONDUIT_ROUTES,
@@ -653,6 +656,7 @@ export class ViewportController {
   private smoothedFps = 60;
   private latestStats: EngineRenderStats = emptyStats();
   private latestAnnotations: ProjectedAnnotation[] = [];
+  private activeAnnotationIds: ReadonlySet<string> = new Set<string>();
 
   private unsubscribeStore: (() => void) | null = null;
   private simulationOverlay: SimulationVisualOverlay | null = null;
@@ -1508,11 +1512,13 @@ export class ViewportController {
       if (changed) {
         this.needsRender = true;
       }
+      this.refreshActiveBadges();
       return;
     }
     if (this.simulationOverlay.applySimulationFrame(frame)) {
       this.needsRender = true;
     }
+    this.refreshActiveBadges();
   }
 
   private applyLessonHighlightsForTime(
@@ -1940,19 +1946,72 @@ export class ViewportController {
     const isCompactWidth = this.currentDims.width < 700;
     const isCompactHeight = this.currentDims.height < 520;
 
-    this.latestAnnotations = projectAnnotations(
+    this.latestAnnotations = layoutNodeBadges(
       activeScene.annotations,
       this.cameraManager.getCamera(),
       this.currentDims.width,
       this.currentDims.height,
       {
-        marginX: isCompactWidth ? 16 : 20,
+        marginX: isCompactWidth ? 16 : 28,
         marginTop: isCompactHeight ? 52 : 64,
-        marginBottom: isCompactHeight ? 46 : 58,
-        minGap: isCompactHeight ? 22 : 28,
+        marginBottom: isCompactHeight ? 46 : 54,
+        activeIds: this.activeAnnotationIds,
       }
     );
     this.emitAnnotations();
+  }
+
+  /**
+   * Recomputes which annotation badges sit on an active request hop. Only
+   * re-emits when the set changes, so playback does not re-render React on
+   * every frame.
+   */
+  private refreshActiveBadges(): void {
+    const activeScene = this.sceneManager.getActiveScene();
+    // In guided lessons the current step's focused components define "where
+    // the request is" (one clear accent); otherwise fall back to the hops that
+    // are carrying packets right now.
+    const endpoints: Array<readonly [number, number, number]> = [];
+    if (activeScene?.primitives && this.lessonHighlightedComponentIds.size > 0) {
+      for (const primitive of activeScene.primitives) {
+        if (this.lessonHighlightedComponentIds.has(primitive.id)) {
+          const p = primitive.root.position;
+          endpoints.push([p.x, p.y, p.z]);
+        }
+      }
+    }
+    if (endpoints.length === 0) {
+      endpoints.push(...(this.simulationOverlay?.getActiveFlowEndpoints() ?? []));
+    }
+    const next = new Set<string>();
+    if (activeScene && endpoints.length > 0) {
+      const radiusSq = ACTIVE_BADGE_RADIUS * ACTIVE_BADGE_RADIUS;
+      for (const anchor of activeScene.annotations) {
+        const [ax, , az] = anchor.worldPosition;
+        for (const [ex, , ez] of endpoints) {
+          const dx = ax - ex;
+          const dz = az - ez;
+          if (dx * dx + dz * dz <= radiusSq) {
+            next.add(anchor.id);
+            break;
+          }
+        }
+      }
+    }
+    if (
+      next.size === this.activeAnnotationIds.size &&
+      [...next].every((id) => this.activeAnnotationIds.has(id))
+    ) {
+      return;
+    }
+    this.activeAnnotationIds = next;
+    if (this.latestAnnotations.length > 0) {
+      this.latestAnnotations = this.latestAnnotations.map((annotation) => ({
+        ...annotation,
+        active: next.has(annotation.id),
+      }));
+      this.emitAnnotations();
+    }
   }
 
   private startLoop(): void {

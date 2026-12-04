@@ -638,6 +638,15 @@ export class SimulationVisualOverlay {
   private readonly flowChevronMesh: THREE.InstancedMesh;
   private readonly connectionRootsById = new Map<string, THREE.Object3D>();
   private flowActiveRoots = new Set<THREE.Object3D>();
+  private activeFlowEndpoints: ReadonlyArray<readonly [number, number, number]> =
+    [];
+
+  /** World-space endpoints of the hops carrying packets in the last frame. */
+  public getActiveFlowEndpoints(): ReadonlyArray<
+    readonly [number, number, number]
+  > {
+    return this.activeFlowEndpoints;
+  }
   private readonly beaconMesh: THREE.InstancedMesh | null;
   private readonly dummy = new THREE.Object3D();
   private readonly tangentScratch = new THREE.Vector3();
@@ -937,6 +946,17 @@ export class SimulationVisualOverlay {
       }
     }
 
+    // Both ends of every active hop: the node a request is leaving and the
+    // node it is arriving at (read by the badge overlay for the active accent).
+    const endpoints: Array<readonly [number, number, number]> = [];
+    for (const route of routes) {
+      const first = route.points[0];
+      const last = route.points[route.points.length - 1];
+      if (first) endpoints.push(first);
+      if (last) endpoints.push(last);
+    }
+    this.activeFlowEndpoints = endpoints;
+
     for (const root of this.flowActiveRoots) {
       if (!nextRoots.has(root)) {
         delete root.userData.flowActive;
@@ -1185,6 +1205,7 @@ export class SimulationVisualOverlay {
       delete root.userData.flowActive;
     }
     this.flowActiveRoots.clear();
+    this.activeFlowEndpoints = [];
     this.group.removeFromParent();
   }
 }

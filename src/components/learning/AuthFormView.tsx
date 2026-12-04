@@ -81,7 +81,7 @@ export function AuthFormView({
   return (
     <main className="mx-auto w-full max-w-md px-3 py-8 sm:px-5">
       <section className="border border-slate-300 bg-white p-5 sm:p-6">
-        <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-900">
+        <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-slate-900">
           {isRegister ? "LEARNER REGISTRATION" : "LEARNER SIGN IN"}
         </span>
         <h1 className="mt-2.5 text-xl font-semibold tracking-tight text-slate-950">

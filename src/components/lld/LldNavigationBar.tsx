@@ -27,7 +27,7 @@ export function LldUnavailableBanner() {
       role="status"
       className="flex items-start justify-between gap-2 border border-amber-300 bg-amber-50 px-2.5 py-1.5"
     >
-      <p className="min-w-0 font-mono text-[10px] leading-relaxed text-amber-900">
+      <p className="min-w-0 font-mono text-[11px] leading-relaxed text-amber-900">
         <span className="mr-1 font-semibold uppercase tracking-wider">
           LLD unavailable
         </span>
@@ -38,7 +38,7 @@ export function LldUnavailableBanner() {
         data-testid="lld-dismiss-unavailable"
         aria-label="Dismiss LLD unavailable notice"
         onClick={dismissLldUnavailable}
-        className="shrink-0 border border-amber-800 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900 transition-colors hover:bg-amber-900 hover:text-white"
+        className="shrink-0 border border-amber-800 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-900 hover:text-white"
       >
         Dismiss
       </button>
@@ -96,7 +96,7 @@ export function LldNavigationBar() {
       <div className="flex flex-wrap items-center gap-2 px-4 py-1.5 sm:px-5">
         <span
           data-testid="lld-mode-badge"
-          className={`shrink-0 border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${
+          className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
             isLld
               ? "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]"
               : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)]"
@@ -116,7 +116,7 @@ export function LldNavigationBar() {
           aria-label="HLD to LLD breadcrumb"
           className="min-w-0 flex-1 overflow-x-auto"
         >
-          <ol className="flex items-center gap-1 whitespace-nowrap font-mono text-[10px]">
+          <ol className="flex items-center gap-1 whitespace-nowrap font-mono text-[11px]">
             {breadcrumbs.map((crumb) => (
               <li
                 key={`${crumb.level}-${crumb.index}`}
@@ -151,7 +151,7 @@ export function LldNavigationBar() {
             data-testid="lld-back-button"
             disabled={!canNavigateBack}
             onClick={navigateLldBack}
-            className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-slate-800 transition-colors hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800 transition-colors hover:border-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             ← Back
           </button>
@@ -160,7 +160,7 @@ export function LldNavigationBar() {
             data-testid="lld-return-hld-button"
             disabled={!isLld}
             onClick={returnToLldHld}
-            className="border border-slate-900 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-slate-900 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             Return to HLD
           </button>

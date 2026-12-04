@@ -339,6 +339,12 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
     await expect(page.getByTestId("viewport-stats")).toContainText(
       `${stats.calls} DC · DESKTOP`
     );
+    // Learner view hides the engineering readout; counts stay as data-* attrs.
+    await expect(page.getByTestId("viewport-stats")).toBeHidden();
+    await expect(page.getByTestId("viewport-stats")).toHaveAttribute(
+      "data-draw-calls",
+      String(stats.calls)
+    );
 
     // 3. Save Desktop ISO verification screenshot (with callouts visible)
     await expect(annotationsSvg).toBeVisible();
@@ -376,6 +382,16 @@ test.describe("ArchVerse Real Chromium WebGL Visual, Camera & Performance QA", (
     // 5. Verify camera presets from ViewportToolbar & DraftingHeader + rAF frame timings
     const isoAnnotations = await readAnnotationSnapshots(page);
     expect(isoAnnotations).toHaveLength(4);
+    // On-node pill badges: one per anchor, each attached close to its node
+    // (no margin-pinned leader lines).
+    await expect(
+      page.locator('[data-testid="viewport-node-badges"] [data-badge-id]')
+    ).toHaveCount(4);
+    for (const ann of isoAnnotations) {
+      expect(
+        Math.hypot(ann.labelX - ann.anchorX, ann.labelY - ann.anchorY)
+      ).toBeLessThan(160);
+    }
 
     // Measure actual rAF frame deltas in Chromium during ISO -> TOP camera flight
     const rafTimingPromise = page.evaluate(

@@ -171,28 +171,28 @@ export function LessonPlayer() {
         <div className="flex flex-wrap items-center gap-1">
           <span
             data-testid="lesson-chapter-badge"
-            className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[#1e40af]"
+            className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#1e40af]"
           >
             CH {String(activeChapter.order).padStart(2, "0")} /{" "}
             {String(totalChapters).padStart(2, "0")}
           </span>
           <span
             data-testid="lesson-step-badge"
-            className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums text-[var(--ink)]"
+            className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]"
           >
             STEP {String(globalStepIndex + 1).padStart(2, "0")} /{" "}
             {String(totalSteps).padStart(2, "0")}
           </span>
           <span
             data-testid="lesson-completion-progress"
-            className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]"
+            className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]"
           >
             {completedChapterIds.length} / {totalChapters} chapters
           </span>
           {lessonState.isLessonCompleted && (
             <span
               data-testid="lesson-complete-badge"
-              className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-[#065f46]"
+              className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#065f46]"
             >
               COMPLETE
             </span>
@@ -201,7 +201,7 @@ export function LessonPlayer() {
 
         <span
           data-testid="lesson-mode-badge"
-          className={`border px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase ${
+          className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
             lessonMode === "guided"
               ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
               : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
@@ -214,14 +214,14 @@ export function LessonPlayer() {
       {/* Explicit Return to Guided Mode Banner */}
       {lessonMode === "exploration" && (
         <div className="flex items-center justify-between gap-2 border border-[var(--flow-alert)] bg-[#fffbeb] px-2.5 py-1.5">
-          <span className="font-mono text-[10px] text-[#92400e]">
+          <span className="font-mono text-[11px] text-[#92400e]">
             Free camera exploration active
           </span>
           <button
             type="button"
             data-testid="return-to-guided-btn"
             onClick={returnToGuidedMode}
-            className="shrink-0 border border-[#92400e] bg-[var(--paper)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#92400e] hover:bg-[#92400e] hover:text-white"
+            className="shrink-0 border border-[#92400e] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#92400e] hover:bg-[#92400e] hover:text-white"
           >
             Return to Guided Mode
           </button>
@@ -231,12 +231,12 @@ export function LessonPlayer() {
       {/* Editorial Chapter & Active Step Hero Block */}
       <div className="border border-[var(--rule)] bg-[var(--desk)] p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
             {activeChapter.order}. {activeChapter.title}
           </span>
           <span
             data-testid="lesson-flow-badge"
-            className={`border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${flowMeta.className}`}
+            className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${flowMeta.className}`}
           >
             {flowMeta.label}
           </span>
@@ -256,7 +256,7 @@ export function LessonPlayer() {
         </p>
 
         {activeStep.inspectHint && (
-          <p className="mt-1.5 border-l-2 border-[var(--flow-sync)] pl-2 font-mono text-[10px] text-[var(--ink-2)]">
+          <p className="mt-1.5 border-l-2 border-[var(--flow-sync)] pl-2 font-mono text-[11px] text-[var(--ink-2)]">
             {activeStep.inspectHint}
           </p>
         )}
@@ -268,7 +268,7 @@ export function LessonPlayer() {
             aria-label="Previous Lesson Step"
             disabled={!lessonState.prevStep}
             onClick={prevLessonStep}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10.5px] font-medium text-[var(--ink)] hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             ← Prev Step
           </button>
@@ -277,7 +277,7 @@ export function LessonPlayer() {
             aria-label="Next Lesson Step"
             disabled={!lessonState.nextStep}
             onClick={nextLessonStep}
-            className="border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 font-mono text-[10.5px] font-medium text-white hover:bg-[#232938] disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 font-mono text-[11px] font-medium text-white hover:bg-[#232938] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Next Step →
           </button>
@@ -285,7 +285,7 @@ export function LessonPlayer() {
             type="button"
             aria-label="Restart Lesson"
             onClick={restartLesson}
-            className="ml-auto border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[10px] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+            className="ml-auto border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
           >
             Restart
           </button>
@@ -302,7 +302,7 @@ export function LessonPlayer() {
             onClick={() =>
               requestCameraFocus("focus-component", activeStep.primaryComponentId)
             }
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
           >
             Focus Component
           </button>
@@ -314,14 +314,14 @@ export function LessonPlayer() {
                 requestCameraFocus("focus-connection", primaryConnectionId);
               }
             }}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Focus Path
           </button>
           <button
             type="button"
             onClick={() => requestCameraFocus("overview")}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
           >
             Fit Architecture
           </button>
@@ -336,14 +336,14 @@ export function LessonPlayer() {
           aria-expanded={showLessonDetails}
           aria-controls="lesson-deep-dive-content"
           onClick={toggleLessonDetails}
-          className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[10.5px] font-medium text-[var(--ink)] hover:bg-[var(--desk)]"
+          className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-mono text-[11px] font-medium text-[var(--ink)] hover:bg-[var(--desk)]"
         >
           <span>
             {showLessonDetails
               ? "Hide Technical Deep Dive"
               : "Show Technical Deep Dive"}
           </span>
-          <span className="text-[10px] text-[var(--ink-3)]">
+          <span className="text-[11px] text-[var(--ink-3)]">
             {showLessonDetails ? "▲" : "▼"}
           </span>
         </button>
@@ -360,7 +360,7 @@ export function LessonPlayer() {
 
             {activeStep.keyTakeaways.length > 0 && (
               <div>
-                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                   Key Takeaways
                 </div>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-[var(--ink-2)]">
@@ -372,7 +372,7 @@ export function LessonPlayer() {
             )}
 
             <div className="flex items-center justify-between border-t border-[var(--rule-soft)] pt-2">
-              <span className="font-mono text-[10px] text-[var(--ink-3)]">
+              <span className="font-mono text-[11px] text-[var(--ink-3)]">
                 Primary Node:{" "}
                 <strong className="text-[var(--ink)]">
                   {activeStep.primaryComponentId}
@@ -386,7 +386,7 @@ export function LessonPlayer() {
                     id: activeStep.primaryComponentId,
                   })
                 }
-                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-0.5 font-mono text-[10px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
               >
                 Inspect Node
               </button>
@@ -394,10 +394,10 @@ export function LessonPlayer() {
 
             {lessonState.matchedEvents.length > 0 && (
               <div className="border-t border-[var(--rule-soft)] pt-2">
-                <div className="font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
                   Live Step Events ({lessonState.matchedEvents.length})
                 </div>
-                <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto font-mono text-[10px]">
+                <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto font-mono text-[11px]">
                   {lessonState.matchedEvents.map((ev) => (
                     <li
                       key={ev.id}
@@ -424,7 +424,7 @@ export function LessonPlayer() {
       {/* Sync Indicator when User Inspects a Different Node */}
       {selectedTarget?.kind === "primitive" &&
         selectedTarget.id !== activeStep.primaryComponentId && (
-          <div className="flex items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1 font-mono text-[10px] text-[#1e40af]">
+          <div className="flex items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1 font-mono text-[11px] text-[#1e40af]">
             <span className="truncate">
               Atlas synced to selected node:{" "}
               <strong>
@@ -461,10 +461,10 @@ export function LessonPlayer() {
       {/* Chapter Syllabus Strip */}
       <div className="border-t border-[var(--rule)] pt-2.5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
             {totalChapters}-Chapter Syllabus
           </span>
-          <span className="font-mono text-[9.5px] text-[var(--ink-3)]">
+          <span className="font-mono text-[11px] text-[var(--ink-3)]">
             {activeLesson.sheetCode}
           </span>
         </div>
@@ -498,12 +498,12 @@ export function LessonPlayer() {
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-1.5 truncate">
-                  <span className="font-mono text-[9.5px] tabular-nums text-[var(--ink-3)]">
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
                     {String(chapter.order).padStart(2, "0")}
                   </span>
                   <span className="truncate">{chapter.title}</span>
                 </span>
-                <span className="ml-2 flex shrink-0 items-center gap-1.5 font-mono text-[9.5px]">
+                <span className="ml-2 flex shrink-0 items-center gap-1.5 font-mono text-[11px]">
                   {completed && (
                     <span
                       aria-label={`Chapter ${chapter.order} completed`}
@@ -523,7 +523,7 @@ export function LessonPlayer() {
       </div>
 
       {/* Curriculum & Dashboard Return Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule-soft)] pt-2 font-mono text-[10px] text-[var(--ink-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule-soft)] pt-2 font-mono text-[11px] text-[var(--ink-2)]">
         <Link
           href={curriculumHref}
           data-testid="lesson-curriculum-link"

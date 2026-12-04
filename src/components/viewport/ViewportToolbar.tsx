@@ -20,6 +20,8 @@ export interface ViewportToolbarProps {
   readonly status: ViewportStatus;
   readonly stats: EngineRenderStats;
   readonly qualityTier: EngineQualityTier;
+  /** Show the FPS / draw-call readout (enabled with `?debug`). */
+  readonly showDebug?: boolean;
 }
 
 const VIEWPORT_CAMERA_PRESETS: ReadonlyArray<{
@@ -36,6 +38,7 @@ export function ViewportToolbar({
   status,
   stats,
   qualityTier,
+  showDebug = false,
 }: ViewportToolbarProps) {
   const cameraPreset = useWorkspaceStore((s) => s.cameraPreset);
   const explodedView = useWorkspaceStore((s) => s.explodedView);
@@ -59,7 +62,7 @@ export function ViewportToolbar({
       <div
         role="group"
         aria-label="Viewport Camera Presets"
-        className="hidden h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[10px] sm:flex"
+        className="hidden h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px] sm:flex"
       >
         {VIEWPORT_CAMERA_PRESETS.map((preset) => (
           <button
@@ -86,14 +89,14 @@ export function ViewportToolbar({
         onClick={requestCameraReset}
         aria-label="Reset Viewport Camera"
         title="Reset Viewport Camera"
-        className="hidden h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[10px] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] sm:inline-flex"
+        className="hidden h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] sm:inline-flex"
       >
         <ResetIcon className="h-3 w-3" />
         <span className="hidden md:inline">Reset</span>
       </button>
 
       {/* Spatial Inspection & Drafting Sheet Toggles */}
-      <div className="flex items-center border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[10px]">
+      <div className="flex items-center border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px]">
         <button
           type="button"
           onClick={toggleExplodedView}
@@ -159,11 +162,18 @@ export function ViewportToolbar({
         </button>
       </div>
 
-      {/* Render Telemetry Badge */}
+      {/* Render Telemetry Badge: learner-hidden unless `?debug`; the counts stay
+          in the DOM (text + data-* attributes) for QA and e2e assertions. */}
       {status === "ready" && (
         <div
           data-testid="viewport-stats"
-          className="inline-flex h-7 items-center border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[9.5px] tabular-nums text-[var(--ink-2)]"
+          data-draw-calls={stats.calls}
+          data-fps={stats.fps}
+          data-quality-tier={qualityTier}
+          aria-hidden={showDebug ? undefined : true}
+          className={`h-7 items-center border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] tabular-nums text-[var(--ink-2)] ${
+            showDebug ? "inline-flex" : "hidden"
+          }`}
         >
           {stats.fps} FPS · {stats.calls} DC · {qualityTier.toUpperCase()}
         </div>

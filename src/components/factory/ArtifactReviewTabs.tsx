@@ -105,7 +105,7 @@ function GateStamp({
       }`}
     >
       <span className="font-mono text-[11px] font-medium">{label}</span>
-      <span className="font-mono text-[10px] font-bold uppercase tracking-wider">
+      <span className="font-mono text-[11px] font-bold uppercase tracking-wider">
         {passed ? "PASS" : "FAIL"}
       </span>
     </div>
@@ -267,7 +267,7 @@ export function ArtifactReviewTabs({
       {/* Top Bar: Version Indicator + 3D Workspace Preview Link */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div className="min-w-0 space-y-0.5">
-          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
             Artifact Review & Inspection
           </p>
           <p className="text-xs text-slate-600">
@@ -349,7 +349,7 @@ export function ArtifactReviewTabs({
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <div className="min-w-0 space-y-2 border border-slate-200 bg-slate-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   Curriculum Plan Placement
                 </span>
                 <DifficultyStamp
@@ -358,25 +358,25 @@ export function ArtifactReviewTabs({
               </div>
               <dl className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
                 <div>
-                  <dt className="font-mono text-[10px] text-slate-500">Path</dt>
+                  <dt className="font-mono text-[11px] text-slate-500">Path</dt>
                   <dd className="font-medium text-slate-900">
                     {bundle.curriculumPlan.targetPathTitle}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-mono text-[10px] text-slate-500">Course</dt>
+                  <dt className="font-mono text-[11px] text-slate-500">Course</dt>
                   <dd className="font-medium text-slate-900">
                     {bundle.curriculumPlan.courseTitle}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-mono text-[10px] text-slate-500">Module</dt>
+                  <dt className="font-mono text-[11px] text-slate-500">Module</dt>
                   <dd className="font-medium text-slate-900">
                     {bundle.curriculumPlan.moduleTitle}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-mono text-[10px] text-slate-500">
+                  <dt className="font-mono text-[11px] text-slate-500">
                     Domain & Duration
                   </dt>
                   <dd className="font-mono text-[11px] tabular-nums text-slate-800">
@@ -390,7 +390,7 @@ export function ArtifactReviewTabs({
               <p className="text-xs leading-relaxed text-slate-600">
                 {bundle.curriculumPlan.moduleDescription}
               </p>
-              <p className="truncate font-mono text-[10px] text-slate-500">
+              <p className="truncate font-mono text-[11px] text-slate-500">
                 Lesson ID: {bundle.curriculumPlan.curriculumLesson.id} · Order #
                 {bundle.curriculumPlan.lessonOrder}
               </p>
@@ -398,10 +398,10 @@ export function ArtifactReviewTabs({
 
             <div className="min-w-0 space-y-2 border border-slate-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   Lesson Definition ({bundle.lessonDefinition.sheetCode})
                 </span>
-                <span className="font-mono text-[10px] tabular-nums text-slate-600">
+                <span className="font-mono text-[11px] tabular-nums text-slate-600">
                   Timeline:{" "}
                   {formatSecondsFromMs(bundle.lessonDefinition.durationMs)}
                 </span>
@@ -416,7 +416,7 @@ export function ArtifactReviewTabs({
                 {bundle.lessonDefinition.description}
               </p>
               <div className="space-y-1">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   Learning Objectives
                 </span>
                 <ul className="list-disc space-y-0.5 pl-4 text-xs text-slate-700">
@@ -441,14 +441,14 @@ export function ArtifactReviewTabs({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
                         Chapter {chapter.order} · {chapter.focusArea}
                       </span>
                       <h4 className="text-sm font-semibold text-slate-950">
                         {chapter.title}
                       </h4>
                     </div>
-                    <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-500">
                       {formatSecondsFromMs(chapter.startMs)} –{" "}
                       {formatSecondsFromMs(chapter.endMs)} ·{" "}
                       {chapter.steps.length} steps
@@ -468,7 +468,7 @@ export function ArtifactReviewTabs({
                           <span className="font-semibold text-slate-900">
                             {step.order}. {step.title}
                           </span>
-                          <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                          <span className="font-mono text-[11px] tabular-nums text-slate-500">
                             {step.flowKind} · {step.primaryComponentId} ·{" "}
                             {formatSecondsFromMs(step.startMs)}–
                             {formatSecondsFromMs(step.endMs)}
@@ -484,7 +484,7 @@ export function ArtifactReviewTabs({
 
                   {chapter.knowledgeCheck && (
                     <div className="border border-blue-200 bg-blue-50/60 p-2.5 text-xs">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-900">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-900">
                         Chapter Knowledge Check
                       </span>
                       <p className="mt-0.5 font-medium text-slate-900">
@@ -503,14 +503,14 @@ export function ArtifactReviewTabs({
           {/* Key Concepts, Tradeoffs, Failure Modes, Best Practices & Glossary */}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <div className="space-y-2 border border-slate-200 bg-slate-50 p-3 text-xs">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Key Concepts & Tradeoffs
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {bundle.keyConcepts.map((concept) => (
                   <span
                     key={concept}
-                    className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] text-slate-800"
+                    className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-800"
                   >
                     {concept}
                   </span>
@@ -524,7 +524,7 @@ export function ArtifactReviewTabs({
             </div>
 
             <div className="space-y-2 border border-slate-200 bg-slate-50 p-3 text-xs">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Failure Modes & Best Practices
               </h4>
               <ul className="list-disc space-y-1 pl-4 text-slate-700">
@@ -547,7 +547,7 @@ export function ArtifactReviewTabs({
           </div>
 
           <div className="space-y-2 border border-slate-200 bg-white p-3">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Glossary ({bundle.glossary.length})
             </h4>
             <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -580,7 +580,7 @@ export function ArtifactReviewTabs({
               <h3 className="text-sm font-semibold text-slate-950">
                 {bundle.hldTopology.title}
               </h3>
-              <span className="font-mono text-[10px] tabular-nums text-slate-600">
+              <span className="font-mono text-[11px] tabular-nums text-slate-600">
                 {bundle.hldTopology.primitives.length} primitives ·{" "}
                 {bundle.hldTopology.connections.length} connections ·{" "}
                 {bundle.hldTopology.annotations.length} callouts
@@ -592,7 +592,7 @@ export function ArtifactReviewTabs({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               3D Topology Primitives
             </h4>
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -605,11 +605,11 @@ export function ArtifactReviewTabs({
                     <span className="font-semibold text-slate-950">
                       {prim.displayName}
                     </span>
-                    <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                    <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
                       {prim.type}
                     </span>
                   </div>
-                  <p className="font-mono text-[10px] tabular-nums text-slate-500">
+                  <p className="font-mono text-[11px] tabular-nums text-slate-500">
                     ID: {prim.id} · Sim Node: {prim.simulationNodeId} · Pos: [
                     {prim.position.join(", ")}]
                   </p>
@@ -623,7 +623,7 @@ export function ArtifactReviewTabs({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Connections & Data Flows
             </h4>
             <div className="divide-y divide-slate-200 border border-slate-200">
@@ -633,11 +633,11 @@ export function ArtifactReviewTabs({
                     <span className="font-semibold text-slate-900">
                       {conn.label}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-500">
+                    <span className="font-mono text-[11px] text-slate-500">
                       {conn.routingStyle} · {conn.direction}
                     </span>
                   </div>
-                  <p className="font-mono text-[10px] text-blue-900">
+                  <p className="font-mono text-[11px] text-blue-900">
                     {conn.sourcePrimitiveId}:{conn.sourcePortId} →{" "}
                     {conn.targetPrimitiveId}:{conn.targetPortId} (sim:{" "}
                     {conn.simulationConnectionId})
@@ -649,7 +649,7 @@ export function ArtifactReviewTabs({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Callout Annotations
             </h4>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -664,7 +664,7 @@ export function ArtifactReviewTabs({
                     </span>
                     {ann.label}
                   </span>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <span className="font-mono text-[11px] text-slate-500">
                     {ann.anchorPrimitiveId}
                   </span>
                 </div>
@@ -694,7 +694,7 @@ export function ArtifactReviewTabs({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
                   <div>
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
                       Level {bp.hierarchyLevel} LLD · Parents:{" "}
                       {bp.parentHldComponentIds.join(", ")}
                     </span>
@@ -703,7 +703,7 @@ export function ArtifactReviewTabs({
                     </h3>
                     <p className="text-xs text-slate-600">{bp.subtitle}</p>
                   </div>
-                  <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                  <span className="font-mono text-[11px] tabular-nums text-slate-500">
                     {bp.internalComponents.length} components ·{" "}
                     {bp.internalConnections.length} links ·{" "}
                     {bp.processingStages.length} stages
@@ -727,7 +727,7 @@ export function ArtifactReviewTabs({
                         <span className="font-semibold text-slate-900">
                           {comp.name}
                         </span>
-                        <span className="font-mono text-[10px] text-slate-600">
+                        <span className="font-mono text-[11px] text-slate-600">
                           {comp.role} · {comp.classification}
                         </span>
                       </div>
@@ -740,7 +740,7 @@ export function ArtifactReviewTabs({
 
                 {bp.processingStages.length > 0 && (
                   <div className="space-y-1">
-                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                       Processing Stages
                     </span>
                     <div className="divide-y divide-slate-200 border border-slate-200">
@@ -752,7 +752,7 @@ export function ArtifactReviewTabs({
                           <span className="font-medium text-slate-900">
                             {stage.order}. {stage.name}
                           </span>
-                          <span className="font-mono text-[10px] text-slate-500">
+                          <span className="font-mono text-[11px] text-slate-500">
                             {stage.stageKind} · {stage.componentIds.length}{" "}
                             components
                           </span>
@@ -778,10 +778,10 @@ export function ArtifactReviewTabs({
           {/* Simulation Config */}
           <div className="space-y-2 border border-slate-200 bg-slate-50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Simulation Configuration ({bundle.simulationConfig.id})
               </span>
-              <span className="font-mono text-[10px] tabular-nums text-slate-600">
+              <span className="font-mono text-[11px] tabular-nums text-slate-600">
                 Seed: {bundle.simulationConfig.seed} · Tick:{" "}
                 {bundle.simulationConfig.tickResolutionMs}ms · Duration:{" "}
                 {formatSecondsFromMs(bundle.simulationConfig.durationMs)}
@@ -789,7 +789,7 @@ export function ArtifactReviewTabs({
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <div className="border border-slate-200 bg-white p-2">
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="font-mono text-[11px] text-slate-500">
                   Arrival Interval
                 </div>
                 <div className="font-mono font-semibold tabular-nums text-slate-900">
@@ -797,7 +797,7 @@ export function ArtifactReviewTabs({
                 </div>
               </div>
               <div className="border border-slate-200 bg-white p-2">
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="font-mono text-[11px] text-slate-500">
                   Cache Hit Rate
                 </div>
                 <div className="font-mono font-semibold tabular-nums text-slate-900">
@@ -805,7 +805,7 @@ export function ArtifactReviewTabs({
                 </div>
               </div>
               <div className="border border-slate-200 bg-white p-2">
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="font-mono text-[11px] text-slate-500">
                   Nodes
                 </div>
                 <div className="font-mono font-semibold tabular-nums text-slate-900">
@@ -813,7 +813,7 @@ export function ArtifactReviewTabs({
                 </div>
               </div>
               <div className="border border-slate-200 bg-white p-2">
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="font-mono text-[11px] text-slate-500">
                   Connections
                 </div>
                 <div className="font-mono font-semibold tabular-nums text-slate-900">
@@ -824,7 +824,7 @@ export function ArtifactReviewTabs({
 
             <div className="overflow-x-auto border border-slate-200 bg-white">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 font-mono text-[10px] uppercase text-slate-600">
+                <thead className="border-b border-slate-200 bg-slate-50 font-mono text-[11px] uppercase text-slate-600">
                   <tr>
                     <th className="px-2.5 py-1.5">Node</th>
                     <th className="px-2.5 py-1.5">Role</th>
@@ -860,7 +860,7 @@ export function ArtifactReviewTabs({
 
           {/* Scenarios */}
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Simulation Scenarios ({bundle.simulationScenarios.length})
             </h4>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -873,14 +873,14 @@ export function ArtifactReviewTabs({
                     <span className="font-semibold text-slate-950">
                       {scenario.name}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-500">
+                    <span className="font-mono text-[11px] text-slate-500">
                       {SCENARIO_LABEL_MAP[scenario.id] ?? scenario.id}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-600">
                     {scenario.description}
                   </p>
-                  <p className="font-mono text-[10px] tabular-nums text-slate-500">
+                  <p className="font-mono text-[11px] tabular-nums text-slate-500">
                     Fault rules: {scenario.faults.length}
                   </p>
                 </div>
@@ -890,7 +890,7 @@ export function ArtifactReviewTabs({
 
           {/* Guided Experiments */}
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Guided Experiments ({bundle.experiments.length})
             </h4>
             {bundle.experiments.length === 0 ? (
@@ -908,12 +908,12 @@ export function ArtifactReviewTabs({
                       <span className="font-semibold text-slate-950">
                         {exp.title}
                       </span>
-                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-800">
+                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-blue-800">
                         {SCENARIO_LABEL_MAP[exp.scenarioId] ?? exp.scenarioId}
                       </span>
                     </div>
                     <p className="text-slate-700">
-                      <span className="font-mono text-[10px] font-semibold uppercase text-slate-500">
+                      <span className="font-mono text-[11px] font-semibold uppercase text-slate-500">
                         Changed:{" "}
                       </span>
                       {exp.changedParameter}
@@ -961,7 +961,7 @@ export function ArtifactReviewTabs({
                   </div>
                   <div className="flex items-center gap-2">
                     <DifficultyStamp difficulty={assessment.difficulty} />
-                    <span className="font-mono text-[10px] tabular-nums text-slate-600">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-600">
                       Pass: {assessment.passingScorePct}% ·{" "}
                       {assessment.questions.length} Qs
                     </span>
@@ -978,7 +978,7 @@ export function ArtifactReviewTabs({
                         <span className="font-semibold text-slate-900">
                           Q{qIdx + 1}. {q.prompt}
                         </span>
-                        <span className="font-mono text-[10px] tabular-nums text-slate-500">
+                        <span className="font-mono text-[11px] tabular-nums text-slate-500">
                           {q.format} · {q.points} pts
                         </span>
                       </div>
@@ -1052,7 +1052,7 @@ export function ArtifactReviewTabs({
               role="alert"
               className="space-y-1 border border-red-400 bg-red-50 p-3 text-xs text-red-950"
             >
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-red-800">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-red-800">
                 Publication Blocked ({validation.blockingReasons.length}{" "}
                 {validation.blockingReasons.length === 1 ? "Reason" : "Reasons"})
               </p>
@@ -1068,20 +1068,20 @@ export function ArtifactReviewTabs({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="flex flex-col justify-between border border-slate-200 bg-slate-50 p-3">
               <div>
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                   Overall Quality Rubric Score
                 </span>
                 <div className="mt-1 font-mono text-3xl font-bold tabular-nums text-slate-950">
                   {Math.round(validation.overallQualityScorePct)}%
                 </div>
               </div>
-              <p className="mt-2 font-mono text-[10px] text-slate-500">
+              <p className="mt-2 font-mono text-[11px] text-slate-500">
                 Validated {formatIsoDateTime(validation.validatedAtIso)}
               </p>
             </div>
 
             <div className="space-y-2.5 border border-slate-200 bg-white p-3 lg:col-span-2">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Explainable Quality Dimensions
               </h4>
               {validation.dimensions.map((dim) => (
@@ -1099,10 +1099,10 @@ export function ArtifactReviewTabs({
           {/* Deterministic Simulation Verification Summary */}
           <div className="space-y-2 border border-slate-200 bg-slate-50 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Deterministic Simulation Verification
               </span>
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                 <span
                   className={`border px-1.5 py-0.5 font-semibold uppercase ${
                     validation.simulationSummary.verified
@@ -1140,7 +1140,7 @@ export function ArtifactReviewTabs({
                 return (
                   <span
                     key={sc}
-                    className="border border-slate-300 bg-white px-2 py-1 font-mono text-[10px] tabular-nums text-slate-800"
+                    className="border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums text-slate-800"
                   >
                     {sc}
                     {typeof latency === "number"
@@ -1162,7 +1162,7 @@ export function ArtifactReviewTabs({
 
           {/* Findings */}
           <div className="space-y-2">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Validation Findings ({validation.findings.length})
             </h4>
             {validation.findings.length === 0 ? (
@@ -1180,14 +1180,14 @@ export function ArtifactReviewTabs({
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${sev.className}`}
+                          className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${sev.className}`}
                         >
                           {sev.label}
                         </span>
-                        <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+                        <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
                           {finding.gate} · {finding.artifactType}
                         </span>
-                        <span className="truncate font-mono text-[10px] text-slate-500">
+                        <span className="truncate font-mono text-[11px] text-slate-500">
                           {finding.path}
                         </span>
                       </div>
@@ -1218,7 +1218,7 @@ export function ArtifactReviewTabs({
           {(activePublication || job.status === "published") && bundle && (
             <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-700 bg-emerald-50 p-3 text-xs text-emerald-950">
               <div>
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                   Live in Published Catalog
                 </span>
                 <p className="mt-0.5">
@@ -1246,7 +1246,7 @@ export function ArtifactReviewTabs({
           {/* Immutable Version Selector & Comparison (N vs N-1) */}
           <div className="space-y-2 border border-slate-200 bg-slate-50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Immutable Version History ({sortedVersions.length})
               </span>
               {sortedVersions.length > 0 && selectedVersion && (
@@ -1273,7 +1273,7 @@ export function ArtifactReviewTabs({
             {selectedVersion ? (
               <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 <div className="border border-slate-200 bg-white p-2">
-                  <div className="font-mono text-[10px] text-slate-500">
+                  <div className="font-mono text-[11px] text-slate-500">
                     Chapters
                   </div>
                   <div className="font-mono font-semibold tabular-nums text-slate-950">
@@ -1284,7 +1284,7 @@ export function ArtifactReviewTabs({
                   </div>
                 </div>
                 <div className="border border-slate-200 bg-white p-2">
-                  <div className="font-mono text-[10px] text-slate-500">
+                  <div className="font-mono text-[11px] text-slate-500">
                     HLD Primitives
                   </div>
                   <div className="font-mono font-semibold tabular-nums text-slate-950">
@@ -1295,7 +1295,7 @@ export function ArtifactReviewTabs({
                   </div>
                 </div>
                 <div className="border border-slate-200 bg-white p-2">
-                  <div className="font-mono text-[10px] text-slate-500">
+                  <div className="font-mono text-[11px] text-slate-500">
                     Quality Score
                   </div>
                   <div className="font-mono font-semibold tabular-nums text-slate-950">
@@ -1309,7 +1309,7 @@ export function ArtifactReviewTabs({
                   </div>
                 </div>
                 <div className="border border-slate-200 bg-white p-2">
-                  <div className="font-mono text-[10px] text-slate-500">
+                  <div className="font-mono text-[11px] text-slate-500">
                     LLD / Assessments
                   </div>
                   <div className="font-mono font-semibold tabular-nums text-slate-950">
@@ -1331,7 +1331,7 @@ export function ArtifactReviewTabs({
           {/* Role Permission Callout */}
           {!canReviewOrPublish && (
             <div className="border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
-              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-900">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-900">
                 Role Notice ({actor.role})
               </span>
               <p className="mt-0.5">
@@ -1349,7 +1349,7 @@ export function ArtifactReviewTabs({
           {/* Review Decision Form & Publication Controls */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="space-y-2.5 border border-slate-200 bg-white p-3">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Reviewer Decision Gate
               </h4>
               {reviewError && (
@@ -1363,7 +1363,7 @@ export function ArtifactReviewTabs({
               <div className="space-y-1">
                 <label
                   htmlFor="studio-review-notes"
-                  className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600"
+                  className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600"
                 >
                   Review Notes (min 4 characters)
                 </label>
@@ -1406,7 +1406,7 @@ export function ArtifactReviewTabs({
             </div>
 
             <div className="space-y-3 border border-slate-200 bg-white p-3">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Publication & Rollback Controls
               </h4>
               <p className="text-xs text-slate-600">
@@ -1439,14 +1439,14 @@ export function ArtifactReviewTabs({
 
               {publications.length > 0 && (
                 <div className="space-y-1 border-t border-slate-200 pt-2">
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                     Publication Records
                   </span>
                   <div className="space-y-1">
                     {publications.map((pub) => (
                       <div
                         key={pub.id}
-                        className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[10px]"
+                        className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px]"
                       >
                         <span className="font-semibold text-slate-900">
                           {pub.status.toUpperCase()} · {pub.slug}
@@ -1465,7 +1465,7 @@ export function ArtifactReviewTabs({
           {/* Review Decisions History */}
           {decisions.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+              <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                 Review Decisions ({decisions.length})
               </h4>
               <div className="divide-y divide-slate-200 border border-slate-200">
@@ -1474,7 +1474,7 @@ export function ArtifactReviewTabs({
                     key={decision.id}
                     className="space-y-0.5 bg-white p-2.5 text-xs"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                       <span className="font-semibold uppercase text-slate-900">
                         {decision.decision} · Reviewer{" "}
                         {decision.reviewerLearnerId}
@@ -1492,7 +1492,7 @@ export function ArtifactReviewTabs({
 
           {/* Audit Log Table */}
           <div className="space-y-1.5">
-            <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+            <h4 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
               Audit Log ({auditLogs.length})
             </h4>
             {auditLogs.length === 0 ? (
@@ -1502,7 +1502,7 @@ export function ArtifactReviewTabs({
             ) : (
               <div className="overflow-x-auto border border-slate-200">
                 <table className="w-full border-collapse text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 font-mono text-[10px] uppercase text-slate-600">
+                  <thead className="border-b border-slate-200 bg-slate-50 font-mono text-[11px] uppercase text-slate-600">
                     <tr>
                       <th className="px-2.5 py-1.5">Timestamp</th>
                       <th className="px-2.5 py-1.5">Action</th>
