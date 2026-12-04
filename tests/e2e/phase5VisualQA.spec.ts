@@ -182,7 +182,7 @@ test.describe("ArchVerse Phase 5 Visual QA, Responsive Accessibility & 8 Inspect
   test("verifies /lesson WebGL telemetry, rAF smoothness, non-blank canvas, and captures all 8 Phase 5 visual inspection screenshots", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const screenshotDir = resolveScreenshotDir();
     fs.mkdirSync(screenshotDir, { recursive: true });
 
@@ -302,7 +302,9 @@ test.describe("ArchVerse Phase 5 Visual QA, Responsive Accessibility & 8 Inspect
           const start = performance.now();
           const tick = (now: number) => {
             timestamps.push(now);
-            if (now - start < 750) {
+            // >= 750ms and >= 6 frames (slow software-GL CI runners), capped at 5s.
+            const elapsed = now - start;
+            if (elapsed < 5000 && (elapsed < 750 || timestamps.length < 7)) {
               requestAnimationFrame(tick);
               return;
             }

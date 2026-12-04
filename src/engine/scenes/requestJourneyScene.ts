@@ -26,6 +26,10 @@ import {
   getRequestJourneyScenario,
 } from "@/engine/simulation/lessonTopologies";
 import { buildConduitRoutesMap } from "@/engine/viewport/simulationAdapter";
+import {
+  type FitVantageOptions,
+  OVERLAY_SAFE_FIT,
+} from "@/engine/camera/fitPresetToBounds";
 import { defineDraftingScene } from "./draftingScene";
 
 export {
@@ -514,6 +518,7 @@ const REQUEST_JOURNEY_ANNOTATIONS: readonly SceneAnnotationAnchor[] = [
     id: "ann-rj-cdn-edge",
     number: 3,
     label: "CDN Edge Network",
+    shortLabel: "CDN Edge",
     category: "Edge",
     worldPosition: [-9.8, 2.15, 0.0],
   },
@@ -535,31 +540,44 @@ const REQUEST_JOURNEY_ANNOTATIONS: readonly SceneAnnotationAnchor[] = [
     id: "ann-rj-microservices",
     number: 6,
     label: "Microservices Tier",
+    shortLabel: "Services",
     category: "Compute",
-    worldPosition: [4.0, 2.35, -4.6],
+    // Anchored on the middle (product) service of the three-node tier.
+    worldPosition: [4.0, 2.35, 0.0],
   },
   {
     id: "ann-rj-cache-cluster",
     number: 7,
     label: "Cache Cluster",
     category: "Cache",
-    worldPosition: [7.6, 1.9, -1.6],
+    worldPosition: [8.8, 2.1, -1.8],
   },
   {
     id: "ann-rj-async-pipeline",
     number: 8,
     label: "Async Broker, Queue & Workers",
+    shortLabel: "Async Queue",
     category: "Messaging",
-    worldPosition: [14.4, 1.85, 4.4],
+    worldPosition: [13.8, 1.85, 4.6],
   },
   {
     id: "ann-rj-storage-tier",
     number: 9,
     label: "Primary DB & Replicas",
+    shortLabel: "Primary DB",
     category: "Storage",
-    worldPosition: [11.6, 2.75, -5.2],
+    worldPosition: [8.8, 2.9, -6.2],
   },
 ];
+
+/**
+ * Isometric fit for the Request Journey. The layout runs diagonally, so the
+ * fit uses each primitive's own corners (not their union's, which projects to
+ * a much larger hexagon) and lets the horizontal edges bind. The vertical
+ * band is asymmetric: the top keeps clear of the live metrics strip and the
+ * pill badges above nodes, the bottom keeps clear of the flow legend.
+ */
+export const REQUEST_JOURNEY_FIT: FitVantageOptions = OVERLAY_SAFE_FIT;
 
 /**
  * Phase 5 guided interactive lesson blueprint scene ("How a Request Travels"),
@@ -573,6 +591,7 @@ export const REQUEST_JOURNEY_SCENE: BlueprintSceneDefinition =
       id: "lesson-request-journey",
       title: "How a Request Travels",
       cameraPresets: REQUEST_JOURNEY_CAMERA_PRESETS,
+      fitIsometricToContent: REQUEST_JOURNEY_FIT,
       gridOptions: {
         sheetSize: 34,
         minorStep: 1,

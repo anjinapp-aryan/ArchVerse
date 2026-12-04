@@ -26,7 +26,12 @@ export type InkPaletteColor =
   | "ceramicTrim"
   | "panelGlass"
   | "ledActive"
-  | "ledStandby";
+  | "ledStandby"
+  | "accentCyan"
+  | "accentIndigo"
+  | "accentViolet"
+  | "accentMagenta"
+  | "accentLime";
 
 /**
  * Calibrated for crisp white engineering paper (`#ffffff` / `#f8f9fb`).
@@ -52,6 +57,12 @@ export const INK_PALETTE: Readonly<Record<InkPaletteColor, string>> = {
   panelGlass: "#7eb3ef",
   ledActive: "#42b88a",
   ledStandby: "#98a4b6",
+  // LLD role accents (distinct hues, all above the brightness floor).
+  accentCyan: "#2fa9bd",
+  accentIndigo: "#6b72e0",
+  accentViolet: "#9a6fd9",
+  accentMagenta: "#cf5fa6",
+  accentLime: "#8cb43c",
 };
 
 export type ToonRampPreset = "3-step" | "4-step";

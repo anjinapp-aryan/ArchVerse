@@ -70,7 +70,7 @@ export function PlatformTopNav({
               >
                 ArchVerse
               </Link>
-              <span className="hidden border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-600 sm:inline-block">
+              <span className="hidden border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider text-slate-600 sm:inline-block">
                 {sheetCode}
               </span>
             </div>

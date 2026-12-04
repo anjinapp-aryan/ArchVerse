@@ -27,6 +27,8 @@ test.describe("ArchVerse Phase 4 Visual QA, Render Stats & Inspection Screenshot
   test("verifies Distributed Web Platform render stats, rAF deltas under playback+explode+X-Ray, and captures 5 visual QA screenshots", async ({
     page,
   }, testInfo) => {
+    // Software-WebGL CI runners render far slower than local GPUs.
+    test.setTimeout(90_000);
     const screenshotDir = ENV_SCREENSHOT_DIR ?? testInfo.outputPath("screenshots");
     fs.mkdirSync(screenshotDir, { recursive: true });
 
@@ -150,7 +152,9 @@ test.describe("ArchVerse Phase 4 Visual QA, Render Stats & Inspection Screenshot
           const start = performance.now();
           const tick = (now: number) => {
             timestamps.push(now);
-            if (now - start < 750) {
+            // >= 750ms and >= 6 frames (slow software-GL CI runners), capped at 5s.
+            const elapsed = now - start;
+            if (elapsed < 5000 && (elapsed < 750 || timestamps.length < 7)) {
               requestAnimationFrame(tick);
               return;
             }

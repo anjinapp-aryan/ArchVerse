@@ -1,0 +1,99 @@
+"use client";
+
+import React, { useMemo } from "react";
+import {
+  type CanvasMetricTone,
+  extractCanvasMetrics,
+} from "@/engine/simulation/canvasMetrics";
+import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
+import { useWorkspaceStore } from "@/state/useWorkspaceStore";
+
+const METRICS_BUCKET_MS = 200;
+
+const TONE_DOT: Readonly<Record<CanvasMetricTone, string>> = {
+  ok: "#059669",
+  warn: "#d97706",
+  critical: "#dc2626",
+  idle: "#94a3b8",
+};
+
+const TONE_VALUE: Readonly<Record<CanvasMetricTone, string>> = {
+  ok: "text-[var(--ink)]",
+  warn: "text-[#92400e]",
+  critical: "text-[#991b1b]",
+  idle: "text-[var(--ink-3)]",
+};
+
+/**
+ * Live 4-tile metrics strip pinned to the canvas's top-left corner. Pure DOM
+ * overlay (0 WebGL draw calls) fed by the same simulation frame as the
+ * TelemetryRail, so it updates as the timeline plays or is scrubbed.
+ *
+ * Its footprint is reserved in the badge layout (`CANVAS_METRICS_STRIP`), so
+ * on-node pill badges are pushed clear of it.
+ */
+export function CanvasMetricsStrip() {
+  const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
+  // 200ms buckets: the strip re-renders ~5x/s during playback, not every frame.
+  const currentTimeMs = useWorkspaceStore(
+    (s) => Math.floor(s.currentTimeMs / METRICS_BUCKET_MS) * METRICS_BUCKET_MS
+  );
+  const activeScenario = useWorkspaceStore((s) => s.activeScenario);
+  const isPlaying = useWorkspaceStore((s) => s.isPlaying);
+
+  const tiles = useMemo(() => {
+    const frame = selectSceneSimulationFrame(
+      activeSceneId,
+      currentTimeMs,
+      activeScenario
+    );
+    const baseline =
+      activeScenario === "nominal"
+        ? undefined
+        : selectSceneSimulationFrame(activeSceneId, currentTimeMs, "nominal");
+    return extractCanvasMetrics(frame, baseline);
+  }, [activeSceneId, currentTimeMs, activeScenario]);
+
+  return (
+    <div
+      data-testid="canvas-metrics-strip"
+      data-live={isPlaying ? "true" : "false"}
+      role="group"
+      aria-label="Live simulation metrics"
+      className="pointer-events-none absolute left-4 top-[42px] z-20 flex gap-1 lg:left-8 lg:top-[58px]"
+    >
+      {tiles.map((tile) => (
+        <div
+          key={tile.key}
+          data-metric-key={tile.key}
+          data-metric-tone={tile.tone}
+          title={tile.description}
+          className="pointer-events-auto w-[100px] border border-[var(--ink)]/80 bg-white/95 px-2 py-1 shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
+        >
+          <div className="flex items-center gap-1 font-mono text-[11px] font-medium uppercase leading-none tracking-[0.04em] text-[var(--ink-2)]">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                isPlaying && tile.tone !== "idle" ? "animate-pulse" : ""
+              }`}
+              style={{ backgroundColor: TONE_DOT[tile.tone] }}
+            />
+            <span className="truncate">{tile.label}</span>
+          </div>
+          <div className="mt-1 flex items-baseline gap-0.5 leading-none">
+            <span
+              className={`font-mono text-[16px] font-semibold tabular-nums ${TONE_VALUE[tile.tone]}`}
+            >
+              {tile.value}
+            </span>
+            {tile.unit && (
+              <span className="truncate font-mono text-[11px] tabular-nums text-[var(--ink-3)]">
+                {tile.unit}
+              </span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

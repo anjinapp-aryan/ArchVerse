@@ -3,6 +3,13 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { IResourceManager } from "@/engine/core/engineTypes";
 import { createDashedConduit } from "@/engine/geometry/engineeringHelpers";
 import { INK_PALETTE } from "@/engine/materials/inkMaterials";
+import { applyInkRim } from "./flowMaterials";
+import {
+  FLOW_CONDUIT,
+  FLOW_IDLE_CORE_PAPER_BLEND,
+  FLOW_PAPER,
+  FLOW_SEMANTIC_COLORS,
+} from "./flowStyle";
 import {
   arePortsCompatible,
   findPrimitivePort,
@@ -26,10 +33,10 @@ const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const HIT_TUBE_RADIUS = 0.14;
 const HIT_TUBE_RADIAL_SEGMENTS = 6;
-const RAIL_RADIUS = 0.022;
-const RAIL_RADIAL_SEGMENTS = 6;
-const CHEVRON_RADIUS = 0.088;
-const CHEVRON_HEIGHT = 0.24;
+const RAIL_RADIUS = FLOW_CONDUIT.coreRadius;
+const RAIL_RADIAL_SEGMENTS = FLOW_CONDUIT.radialSegments;
+const CHEVRON_RADIUS = 0.15;
+const CHEVRON_HEIGHT = 0.34;
 const CHEVRON_RADIAL_SEGMENTS = 6;
 const SECONDARY_CHEVRON_MIN_LENGTH = 7.5;
 const SECONDARY_CHEVRON_SCALE = 0.84;
@@ -38,7 +45,12 @@ const DEFAULT_LEAD_MIN = 0.08;
 const DEFAULT_LEAD_MAX = 0.45;
 const DEFAULT_LEAD_RATIO = 0.22;
 
-export const CONDUIT_SELECTED_COLOR = INK_PALETTE.accentRed;
+/**
+ * Selected / focused conduits use the strong request blue. Red is reserved for
+ * error semantics (`FLOW_SEMANTIC_COLORS.error`) so a focused path never reads
+ * as a failure.
+ */
+export const CONDUIT_SELECTED_COLOR = FLOW_SEMANTIC_COLORS.request;
 
 /**
  * Semantic drafting colors per `PortType`, tuned for crisp contrast against the
@@ -429,9 +441,15 @@ function samplePolylineAtFraction(
   return { position: cloneTuple(last), tangent: [0, 0, 1], totalLength };
 }
 
-function buildFlowRailGeometry(
+/**
+ * Builds a merged tube (cylinders + elbow knuckles) along `points`. Exported
+ * so non-`ConnectionManager` scenes (the demo rack) share the same thick
+ * conduit look. The returned geometry is tracked in the `"scene"` scope.
+ */
+export function buildFlowRailGeometry(
   points: readonly Vec3Tuple[],
-  resources: IResourceManager
+  resources: IResourceManager,
+  radius: number = RAIL_RADIUS
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const startVec = new THREE.Vector3();
@@ -459,8 +477,8 @@ function buildFlowRailGeometry(
     matrix.compose(midVec, quat, UNIT_SCALE);
 
     const cyl = new THREE.CylinderGeometry(
-      RAIL_RADIUS,
-      RAIL_RADIUS,
+      radius,
+      radius,
       segLen,
       RAIL_RADIAL_SEGMENTS,
       1
@@ -477,14 +495,14 @@ function buildFlowRailGeometry(
     if (distance3(prev, v) <= 1e-4 || distance3(v, next) <= 1e-4) {
       continue;
     }
-    const knuckle = new THREE.SphereGeometry(RAIL_RADIUS * 1.12, 6, 4);
+    const knuckle = new THREE.SphereGeometry(radius * 1.04, RAIL_RADIAL_SEGMENTS, 6);
     knuckle.translate(v[0], v[1], v[2]);
     parts.push(knuckle);
   }
 
   if (parts.length === 0) {
     const anchor = points[0] ?? [0, 0, 0];
-    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    const fallback = new THREE.SphereGeometry(radius, 6, 4);
     fallback.translate(anchor[0], anchor[1], anchor[2]);
     return resources.track(fallback, "scene");
   }
@@ -500,7 +518,7 @@ function buildFlowRailGeometry(
 
   if (!merged) {
     const anchor = points[0] ?? [0, 0, 0];
-    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    const fallback = new THREE.SphereGeometry(radius, 6, 4);
     fallback.translate(anchor[0], anchor[1], anchor[2]);
     return resources.track(fallback, "scene");
   }
@@ -963,6 +981,7 @@ export class ConnectionManager {
     this.sharedSelectedRailMaterial?.dispose();
     this.sharedSelectedRailMaterial = null;
 
+
     this.primitives.clear();
   }
 
@@ -1013,13 +1032,16 @@ export class ConnectionManager {
   ): THREE.MeshBasicMaterial {
     let mat = this.sharedBaseRailMaterials.get(portType);
     if (!mat) {
+      // Idle conduits: opaque but muted toward paper so the active hop stands out.
       mat = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
-          transparent: true,
-          opacity: 0.3,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(PORT_TYPE_COLORS[portType]).lerp(
+              new THREE.Color(FLOW_PAPER),
+              FLOW_IDLE_CORE_PAPER_BLEND
+            ),
+          })
+        ),
         "scene"
       );
       this.sharedBaseRailMaterials.set(portType, mat);
@@ -1032,13 +1054,19 @@ export class ConnectionManager {
   ): THREE.MeshBasicMaterial {
     let mat = this.sharedConnectedRailMaterials.get(portType);
     if (!mat) {
+      // Active hop: full-strength semantic color. Untyped (generic) conduits —
+      // e.g. LLD internals — would stay slate grey, so an active generic hop
+      // takes the request blue instead.
       mat = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
-          transparent: true,
-          opacity: 0.62,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(
+              portType === "generic"
+                ? FLOW_SEMANTIC_COLORS.request
+                : PORT_TYPE_COLORS[portType]
+            ),
+          })
+        ),
         "scene"
       );
       this.sharedConnectedRailMaterials.set(portType, mat);
@@ -1049,12 +1077,11 @@ export class ConnectionManager {
   private getSharedSelectedRailMaterial(): THREE.MeshBasicMaterial {
     if (!this.sharedSelectedRailMaterial) {
       this.sharedSelectedRailMaterial = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(CONDUIT_SELECTED_COLOR),
-          transparent: true,
-          opacity: 0.72,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(CONDUIT_SELECTED_COLOR),
+          })
+        ),
         "scene"
       );
     }
@@ -1201,6 +1228,15 @@ export class ConnectionManager {
     railMesh.userData.connectionId = def.id;
     root.add(railMesh);
 
+
+    // Scrolling flow chevrons for active / highlighted / selected hops are
+    // drawn by the simulation overlay's single shared InstancedMesh, so a
+    // conduit adds no chevron-strip draw call of its own.
+
+    // Legacy 1px dashed centre line: kept for its material state (selection /
+    // focus bookkeeping) but not drawn — WebGL clamps lines to 1px and the
+    // thick inked rail already carries the conduit, so drawing it only cost a
+    // draw call per connection.
     const line: THREE.Line = createDashedConduit(
       points,
       baseLineMaterial,
@@ -1208,6 +1244,7 @@ export class ConnectionManager {
       `connection-line-${def.id}`
     );
     line.renderOrder = 2;
+    line.visible = false;
     line.userData.connectionId = def.id;
     root.add(line);
 
@@ -1293,7 +1330,10 @@ export class ConnectionManager {
         return;
       }
       const isSelected = root.userData.selected === true;
-      const isConnected = root.userData.highlightConnected === true;
+      // `flowActive` is set by the simulation overlay for hops carrying packets.
+      const isConnected =
+        root.userData.highlightConnected === true ||
+        root.userData.flowActive === true;
       const isDimmed = root.userData.dimmed === true;
 
       if (isSelected) {
@@ -1340,6 +1380,7 @@ export class ConnectionManager {
     };
 
     railMesh.onBeforeRender = syncHighlightAndDimState;
+    syncHighlightAndDimState();
 
     root.updateMatrixWorld(true);
 

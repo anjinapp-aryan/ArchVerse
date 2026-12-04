@@ -18,7 +18,7 @@ export function ViewportFallback({ status, onRetry }: ViewportFallbackProps) {
       className="absolute inset-0 z-20 flex items-center justify-center p-6"
     >
       <div className="max-w-md border border-slate-400 bg-white/95 px-5 py-4 text-center shadow-xs">
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-amber-700">
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-amber-700">
           {isContextLost ? "WebGL Context Lost" : "WebGL Rendering Unavailable"}
         </p>
         <h2 className="mt-1 text-sm font-semibold text-slate-900">

@@ -6,11 +6,13 @@
   --desk: #eef2f6;
   --ink: #161b26;
   --ink-2: #4a5263;
-  --ink-3: #8a93a3;
+  /* #5f6878 on --paper is ~5.4:1 (WCAG AA for small text). */
+  --ink-3: #5f6878;
   --rule: #cfd6e0;
   --rule-soft: #e4e9f0;
-  --grid-minor: rgba(70, 110, 160, 0.06);
-  --grid-major: rgba(70, 110, 160, 0.11);
+  /* Sheet grid at ~40% of its original weight so content leads. */
+  --grid-minor: rgba(70, 110, 160, 0.025);
+  --grid-major: rgba(70, 110, 160, 0.045);
 
   --flow-sync: #2563eb;
   --flow-response: #059669;

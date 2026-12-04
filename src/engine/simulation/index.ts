@@ -10,3 +10,4 @@ export * from "./packetTrajectory";
 export * from "./metricsEngine";
 export * from "./simulationEngine";
 export * from "./simulationRuntime";
+export * from "./canvasMetrics";

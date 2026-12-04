@@ -66,6 +66,11 @@ export const InkPaletteColorSchema = z.enum([
   "accentAmber",
   "accentRed",
   "glass",
+  "accentCyan",
+  "accentIndigo",
+  "accentViolet",
+  "accentMagenta",
+  "accentLime",
 ]);
 
 const Vec3TupleSchema = z.tuple([

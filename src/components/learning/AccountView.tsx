@@ -107,12 +107,12 @@ export function AccountView() {
 
       <section className="border border-slate-300 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-900">
+          <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-slate-900">
             ACCOUNT &amp; SESSION
           </span>
           <span
             data-testid="account-session-type"
-            className={`border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+            className={`border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
               isRegistered
                 ? "border-emerald-700 bg-emerald-50 text-emerald-800"
                 : "border-amber-700 bg-amber-50 text-amber-900"
@@ -144,7 +144,7 @@ export function AccountView() {
             {learner && (
               <dl className="grid gap-2 border border-slate-200 bg-slate-50 p-3 font-mono text-xs sm:grid-cols-2">
                 <div>
-                  <dt className="text-[10px] uppercase text-slate-500">
+                  <dt className="text-[11px] uppercase text-slate-500">
                     Learner ID
                   </dt>
                   <dd className="mt-0.5 truncate font-semibold text-slate-900">
@@ -153,7 +153,7 @@ export function AccountView() {
                 </div>
                 {learner.email && (
                   <div>
-                    <dt className="text-[10px] uppercase text-slate-500">
+                    <dt className="text-[11px] uppercase text-slate-500">
                       Email
                     </dt>
                     <dd className="mt-0.5 truncate font-semibold text-slate-900">

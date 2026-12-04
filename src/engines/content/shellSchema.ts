@@ -88,7 +88,7 @@ export const SHELL_BLUEPRINT_PLACEHOLDER: ShellBlueprintMetadata =
         startMs: 0,
         endMs: 6_000,
         summary:
-          "Shell slot for edge routing commentary (DNS, TLS termination, and CDN edge handoff). Synchronized with timeline scrub position.",
+          "DNS resolves the hostname, the edge gateway terminates TLS once, and static assets are answered by the CDN. Only dynamic requests cross into the rack, already authenticated and rate-limited.",
         focusArea: "Edge / Gateway Boundary",
       },
       {
@@ -98,7 +98,7 @@ export const SHELL_BLUEPRINT_PLACEHOLDER: ShellBlueprintMetadata =
         startMs: 6_000,
         endMs: 12_000,
         summary:
-          "Request routing through compute workers, cache-aside lookup branching, and queue depth dynamics under load.",
+          "The load balancer spreads requests across stateless compute nodes and skips unhealthy ones. When arrivals outpace workers, queue depth and latency rise together; adding nodes is the fix.",
         focusArea: "Load Balancer / Compute Pool",
       },
       {
@@ -108,7 +108,7 @@ export const SHELL_BLUEPRINT_PLACEHOLDER: ShellBlueprintMetadata =
         startMs: 12_000,
         endMs: 18_000,
         summary:
-          "Shell slot for cache-aside hit/miss branching, database read/write splitting, and write-ahead commit stages.",
+          "Cache-aside: compute checks the in-memory cache first. A hit returns in about a millisecond; a miss reads the database and refills the cache. Writes go to the primary and are logged (WAL) before they commit.",
         focusArea: "Cache / Primary Storage",
       },
       {
@@ -118,7 +118,7 @@ export const SHELL_BLUEPRINT_PLACEHOLDER: ShellBlueprintMetadata =
         startMs: 18_000,
         endMs: 24_000,
         summary:
-          "Shell slot for background queue dispatch, response aggregation, and end-to-end latency attribution.",
+          "Slow side effects (emails, indexing, analytics) go onto a broker queue so the user does not wait for them. The response returns along the same path, and the end-to-end latency is the sum of every hop.",
         focusArea: "Broker / Egress Path",
       },
     ],

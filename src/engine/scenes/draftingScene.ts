@@ -4,6 +4,12 @@ import {
   cloneCameraPresets,
   computePortraitAdjustedFov,
 } from "@/engine/camera/cameraPresets";
+import {
+  type FitVantageOptions,
+  type IsometricFitSpec,
+  computeContentBounds,
+  fitVantageToBox,
+} from "@/engine/camera/fitPresetToBounds";
 import type {
   BlueprintSceneDefinition,
   BlueprintSceneInstance,
@@ -48,6 +54,12 @@ export interface DraftingSceneOptions {
   >;
   readonly outlineStrokePx?: number;
   readonly includeLighting?: boolean;
+  /**
+   * When set, the isometric preset is re-fitted after the scene is populated
+   * so its primitives fill ~70% of the viewport (keeping the preset's view
+   * direction) with margins that keep content clear of the callout columns.
+   */
+  readonly fitIsometricToContent?: boolean | FitVantageOptions;
 }
 
 export interface DraftingSceneOutputs {
@@ -240,6 +252,37 @@ export function defineDraftingScene(
         qualityTier: ctx.qualityTier,
       });
       const outputs = populate(scaffold, ctx);
+      const fit = config.fitIsometricToContent;
+      if (fit) {
+        // Prefer primitive roots (excludes labels/pads); fall back to the
+        // content group for hand-built scenes without primitive instances.
+        const fitRoots =
+          outputs.primitives && outputs.primitives.length > 0
+            ? outputs.primitives.map((primitive) => primitive.root)
+            : [scaffold.contentGroup];
+        const bounds = computeContentBounds(fitRoots);
+        const fitOptions = fit === true ? {} : fit;
+        const cornerBoxes = fitOptions.perPrimitiveCorners
+          ? fitRoots.map((object) => computeContentBounds([object]))
+          : undefined;
+        const baseVantage = scaffold.cameraPresets.isometric;
+        scaffold.cameraPresets.isometric = fitVantageToBox(
+          baseVantage,
+          bounds,
+          fitOptions,
+          cornerBoxes
+        );
+        if (fitOptions.perPrimitiveCorners) {
+          // Lets the viewport refit to the real canvas aspect on resize.
+          const spec: IsometricFitSpec = {
+            baseVantage,
+            bounds,
+            cornerBoxes: cornerBoxes ?? [],
+            options: fitOptions,
+          };
+          scaffold.root.userData.isometricFit = spec;
+        }
+      }
       return scaffold.toSceneInstance(outputs);
     },
   };

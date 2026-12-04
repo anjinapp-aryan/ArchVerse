@@ -154,14 +154,14 @@ export function CourseDetailView({
       <section className="border border-slate-300 bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-900">
+            <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-slate-900">
               COURSE {String(course.order).padStart(2, "0")}
             </span>
-            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-700">
+            <span className="border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[11px] uppercase text-slate-700">
               {getDomainLabel(course.domain)}
             </span>
             <DifficultyStamp difficulty={course.difficulty} />
-            <span className="font-mono text-[10px] text-slate-500">
+            <span className="font-mono text-[11px] text-slate-500">
               ~{formatMinutes(course.estimatedMinutes)}
             </span>
           </div>
@@ -180,7 +180,7 @@ export function CourseDetailView({
 
         {!unlocked && effectiveCourseProgress.unlockStatus.reason && (
           <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-amber-950">
-            <span className="font-mono text-[10px] font-semibold uppercase">
+            <span className="font-mono text-[11px] font-semibold uppercase">
               Course Locked · Prerequisite Required
             </span>
             <p className="mt-0.5">{effectiveCourseProgress.unlockStatus.reason}</p>
@@ -220,10 +220,10 @@ export function CourseDetailView({
               <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       Module {String(mod.order).padStart(2, "0")}
                     </span>
-                    <span className="font-mono text-[10px] text-slate-500">
+                    <span className="font-mono text-[11px] text-slate-500">
                       ~{formatMinutes(mod.estimatedMinutes)}
                     </span>
                   </div>
@@ -259,12 +259,12 @@ export function CourseDetailView({
                     >
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-[10px] font-semibold uppercase text-slate-500">
+                          <span className="font-mono text-[11px] font-semibold uppercase text-slate-500">
                             Lesson {String(lesson.order).padStart(2, "0")}
                           </span>
                           <StatusStamp status={lessonStatus} />
                           <DifficultyStamp difficulty={lesson.difficulty} />
-                          <span className="font-mono text-[10px] text-slate-500">
+                          <span className="font-mono text-[11px] text-slate-500">
                             ~{formatMinutes(lesson.estimatedMinutes)}
                           </span>
                         </div>
@@ -281,7 +281,7 @@ export function CourseDetailView({
                           {lesson.subtitle}
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-slate-500">
+                        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-500">
                           <span>
                             {dl?.chaptersCompleted ?? 0} /{" "}
                             {lesson.chapterRefs.length} chapters
@@ -303,7 +303,7 @@ export function CourseDetailView({
                         </div>
 
                         {lesson.prerequisiteLessonIds.length > 0 && (
-                          <div className="pt-1 font-mono text-[10px] text-slate-600">
+                          <div className="pt-1 font-mono text-[11px] text-slate-600">
                             Prerequisites:{" "}
                             {lesson.prerequisiteLessonIds
                               .map((id) => lessonTitleById.get(id) ?? id)

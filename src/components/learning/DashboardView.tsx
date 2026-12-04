@@ -218,11 +218,11 @@ export function DashboardView() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-slate-900">
+              <span className="border border-slate-900 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase text-slate-900">
                 LEARNER DASHBOARD
               </span>
               <span
-                className={`border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                   isGuest
                     ? "border-slate-300 bg-slate-50 text-slate-700"
                     : "border-blue-700 bg-blue-50 text-blue-800"
@@ -264,7 +264,7 @@ export function DashboardView() {
         {/* Real Derived Metrics Grid */}
         <dl className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           <div className="border border-slate-200 bg-slate-50/70 p-3">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Enrolled Paths
             </dt>
             <dd className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
@@ -272,7 +272,7 @@ export function DashboardView() {
             </dd>
           </div>
           <div className="border border-slate-200 bg-slate-50/70 p-3">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Completed Lessons
             </dt>
             <dd className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
@@ -280,7 +280,7 @@ export function DashboardView() {
             </dd>
           </div>
           <div className="border border-slate-200 bg-slate-50/70 p-3">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Assessments Passed
             </dt>
             <dd className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
@@ -291,7 +291,7 @@ export function DashboardView() {
             </dd>
           </div>
           <div className="border border-slate-200 bg-slate-50/70 p-3">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Avg Assessment
             </dt>
             <dd className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
@@ -301,7 +301,7 @@ export function DashboardView() {
             </dd>
           </div>
           <div className="col-span-2 border border-slate-200 bg-slate-50/70 p-3 sm:col-span-1">
-            <dt className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+            <dt className="font-mono text-[11px] uppercase tracking-wider text-slate-500">
               Curriculum Progress
             </dt>
             <dd className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-950">
@@ -317,7 +317,7 @@ export function DashboardView() {
           data-testid="dashboard-empty-state"
           className="border border-slate-300 bg-white p-6 text-center sm:p-8"
         >
-          <span className="border border-blue-700 bg-blue-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+          <span className="border border-blue-700 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
             Ready to Begin
           </span>
           <h2 className="mt-3 text-lg font-semibold text-slate-950">
@@ -359,7 +359,7 @@ export function DashboardView() {
                 className="flex flex-col justify-between border border-blue-700 bg-white p-4 sm:p-5"
               >
                 <div>
-                  <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+                  <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
                     Continue Learning
                   </span>
                   <h2 className="mt-2.5 text-base font-semibold text-slate-950">
@@ -370,7 +370,7 @@ export function DashboardView() {
                     {dashboard.resumeTarget.timeMs !== undefined &&
                       ` · ${formatSecondsFromMs(dashboard.resumeTarget.timeMs)}`}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] text-slate-500">
+                  <p className="mt-1 font-mono text-[11px] text-slate-500">
                     Last activity:{" "}
                     {formatIsoDateTime(dashboard.resumeTarget.updatedAtIso)}
                   </p>
@@ -405,7 +405,7 @@ export function DashboardView() {
                 className="flex flex-col justify-between border border-slate-300 bg-white p-4 sm:p-5"
               >
                 <div>
-                  <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+                  <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-700">
                     Recommended Next Lesson
                   </span>
                   <h2 className="mt-2.5 text-base font-semibold text-slate-950">
@@ -470,7 +470,7 @@ export function DashboardView() {
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-700">
+                            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] uppercase text-slate-700">
                               {getDomainLabel(pathDef.domain)}
                             </span>
                             <DifficultyStamp difficulty={pathDef.difficulty} />
@@ -540,11 +540,11 @@ export function DashboardView() {
                         >
                           {item.lessonTitle}
                         </Link>
-                        <span className="block truncate font-mono text-[10px] text-slate-500">
+                        <span className="block truncate font-mono text-[11px] text-slate-500">
                           {item.pathTitle} · {item.courseTitle}
                         </span>
                       </div>
-                      <span className="shrink-0 font-mono text-[10px] text-emerald-800">
+                      <span className="shrink-0 font-mono text-[11px] text-emerald-800">
                         ✓ {formatIsoDateTime(item.completedAtIso)}
                       </span>
                     </li>
@@ -594,7 +594,7 @@ export function DashboardView() {
                               {def?.title ?? attempt.assessmentId}
                             </span>
                           )}
-                          <span className="font-mono text-[10px] text-slate-500">
+                          <span className="font-mono text-[11px] text-slate-500">
                             {formatIsoDateTime(attempt.submittedAtIso)}
                           </span>
                         </div>
@@ -604,7 +604,7 @@ export function DashboardView() {
                             {attempt.maxScore})
                           </span>
                           <span
-                            className={`border px-1.5 py-0.5 text-[9px] font-semibold uppercase ${
+                            className={`border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${
                               attempt.passed
                                 ? "border-emerald-700 bg-emerald-50 text-emerald-800"
                                 : "border-amber-700 bg-amber-50 text-amber-900"

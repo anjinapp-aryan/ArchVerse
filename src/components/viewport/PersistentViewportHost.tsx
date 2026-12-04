@@ -19,6 +19,14 @@ import {
   type ViewportMountStatus,
 } from "@/engines/visual/viewportContract";
 import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
+import { FLOW_SEMANTIC_COLORS } from "@/engine/primitives/flowStyle";
+import {
+  BADGE_DEFAULTS,
+  BADGE_ROLE_COLORS,
+  CANVAS_METRICS_STRIP,
+  resolveBadgeRole,
+} from "@/engine/viewport/nodeBadgeLayout";
+import { CanvasMetricsStrip } from "./CanvasMetricsStrip";
 import { getLldSceneId } from "@/engine/lld/visual";
 import {
   type SceneId,
@@ -45,6 +53,27 @@ const INITIAL_STATS: EngineRenderStats = {
 
 const ZONE_COLS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 const ZONE_ROWS = ["A", "B", "C", "D"] as const;
+
+/** Flow legend built from the engine's semantic colours plus conduit states. */
+const FLOW_LEGEND_ITEMS: ReadonlyArray<{
+  readonly key: string;
+  readonly label: string;
+  readonly color: string;
+  readonly shape: "dot" | "bar";
+}> = [
+  { key: "request", label: "Request", color: FLOW_SEMANTIC_COLORS.request, shape: "dot" },
+  { key: "response", label: "Response", color: FLOW_SEMANTIC_COLORS.response, shape: "dot" },
+  { key: "async", label: "Async", color: FLOW_SEMANTIC_COLORS.async, shape: "dot" },
+  { key: "slow", label: "Slow", color: FLOW_SEMANTIC_COLORS.slow, shape: "dot" },
+  { key: "error", label: "Error", color: FLOW_SEMANTIC_COLORS.error, shape: "dot" },
+  { key: "active", label: "Active hop", color: FLOW_SEMANTIC_COLORS.request, shape: "bar" },
+  { key: "idle", label: "Idle", color: "#b8c2d0", shape: "bar" },
+];
+
+function clampNumber(value: number, min: number, max: number): number {
+  if (min > max) return (min + max) / 2;
+  return Math.min(Math.max(value, min), max);
+}
 
 /**
  * Single persistent WebGL viewport mount host.
@@ -88,6 +117,12 @@ export function PersistentViewportHost({
     height: 0,
     devicePixelRatio: 1,
   });
+  // Engineering readouts (FPS/DC, dimensions, coordinate frame) are shown only
+  // with `?debug`. Read after mount so SSR and hydration markup match.
+  const [showDebug, setShowDebug] = useState(false);
+  useEffect(() => {
+    setShowDebug(new URLSearchParams(window.location.search).has("debug"));
+  }, []);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -225,17 +260,20 @@ export function PersistentViewportHost({
           showGrid ? "drafting-sheet-grid" : "bg-white"
         }`}
       >
-        {/* Outer Engineering Sheet Frame & Coordinate Zone Margin (Desktop >= lg) */}
+        {/* Outer Engineering Sheet Frame & Coordinate Zone Margin (Desktop >= lg, `?debug` only) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-2 z-10 hidden border border-[var(--rule)] lg:block"
+          data-testid="viewport-coordinate-frame"
+          className={`pointer-events-none absolute inset-2 z-10 hidden border border-[var(--rule)] ${
+            showDebug ? "lg:block" : ""
+          }`}
         >
           {/* Top Coordinate Ticks (1-8) */}
           <div className="absolute inset-x-3.5 top-0 grid h-[14px] grid-cols-8">
             {ZONE_COLS.map((col) => (
               <div
                 key={`top-${col}`}
-                className="flex items-center justify-center border-r border-[var(--rule)] font-mono text-[8.5px] leading-none text-[var(--ink-3)] last:border-r-0"
+                className="flex items-center justify-center border-r border-[var(--rule)] font-mono text-[11px] leading-none text-[var(--ink-3)] last:border-r-0"
               >
                 {col}
               </div>
@@ -246,7 +284,7 @@ export function PersistentViewportHost({
             {ZONE_COLS.map((col) => (
               <div
                 key={`bot-${col}`}
-                className="flex items-center justify-center border-r border-[var(--rule)] font-mono text-[8.5px] leading-none text-[var(--ink-3)] last:border-r-0"
+                className="flex items-center justify-center border-r border-[var(--rule)] font-mono text-[11px] leading-none text-[var(--ink-3)] last:border-r-0"
               >
                 {col}
               </div>
@@ -257,7 +295,7 @@ export function PersistentViewportHost({
             {ZONE_ROWS.map((row) => (
               <div
                 key={`left-${row}`}
-                className="flex items-center justify-center border-b border-[var(--rule)] font-mono text-[8.5px] leading-none text-[var(--ink-3)] last:border-b-0"
+                className="flex items-center justify-center border-b border-[var(--rule)] font-mono text-[11px] leading-none text-[var(--ink-3)] last:border-b-0"
               >
                 {row}
               </div>
@@ -268,7 +306,7 @@ export function PersistentViewportHost({
             {ZONE_ROWS.map((row) => (
               <div
                 key={`right-${row}`}
-                className="flex items-center justify-center border-b border-[var(--rule)] font-mono text-[8.5px] leading-none text-[var(--ink-3)] last:border-b-0"
+                className="flex items-center justify-center border-b border-[var(--rule)] font-mono text-[11px] leading-none text-[var(--ink-3)] last:border-b-0"
               >
                 {row}
               </div>
@@ -289,7 +327,7 @@ export function PersistentViewportHost({
 
         {/* Non-overlapping Top Overlay Row: Sheet Stamp + Authoritative ViewportToolbar */}
         <div className="pointer-events-none absolute inset-x-4 top-3.5 z-20 flex flex-wrap items-start justify-between gap-1.5 lg:inset-x-8 lg:top-7">
-          <div className="flex flex-wrap items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
+          <div className="flex flex-wrap items-center gap-1 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
             <span className="border border-[var(--rule)] bg-[var(--paper)]/95 px-1.5 py-0.5 font-semibold text-[var(--ink)]">
               VIEW: {cameraPreset}
             </span>
@@ -312,10 +350,17 @@ export function PersistentViewportHost({
             status={status}
             stats={stats}
             qualityTier={qualityTier}
+            showDebug={showDebug}
           />
         </div>
 
-        {/* Projected SVG Drafting Leader-Lines & Margin-Pinned Numbered Callouts (Desktop / Tablet >= 520px) */}
+        {/* Live Metrics Strip (DOM overlay, 0 draw calls; footprint reserved in badge layout) */}
+        {status === "ready" &&
+          dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth && (
+            <CanvasMetricsStrip />
+          )}
+
+        {/* Anchored On-Node Pill Badges (pure DOM/SVG overlay, 0 WebGL draw calls; >= 520px) */}
         {visibleAnnotations.length > 0 && !isNarrowMobile && (
           <>
             <svg
@@ -325,83 +370,88 @@ export function PersistentViewportHost({
               className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
             >
               {visibleAnnotations.map((ann) => {
-                const isSelected =
-                  selectedTarget?.kind === "primitive" &&
-                  selectedTarget.id === ann.id;
-                const pinX =
-                  ann.side === "left"
-                    ? Math.max(30, Math.min(ann.labelX, 38))
-                    : Math.min(
-                        dimensions.width - 30,
-                        Math.max(ann.labelX, dimensions.width - 38)
-                      );
-                const elbowX =
-                  ann.side === "left"
-                    ? Math.min(ann.anchorX, Math.max(pinX + 18, ann.labelX + 20))
-                    : Math.max(ann.anchorX, Math.min(pinX - 18, ann.labelX - 20));
-
+                const isActive = ann.active === true;
+                const halfW = (ann.badgeWidth ?? 80) / 2;
+                const halfH = BADGE_DEFAULTS.badgeHeight / 2;
+                // Short stem from the node anchor to the nearest badge edge.
+                const attachX = clampNumber(
+                  ann.anchorX,
+                  ann.labelX - halfW + 10,
+                  ann.labelX + halfW - 10
+                );
+                const attachY =
+                  ann.anchorY >= ann.labelY
+                    ? ann.labelY + halfH
+                    : ann.labelY - halfH;
+                const stroke = isActive ? "#2563eb" : "#1e293b";
                 return (
-                  <g key={ann.id} data-annotation-id={ann.id}>
-                    <polyline
-                      points={`${ann.anchorX},${ann.anchorY} ${elbowX},${ann.labelY} ${pinX},${ann.labelY}`}
-                      fill="none"
-                      stroke={isSelected ? "#2563eb" : "rgba(22, 27, 38, 0.58)"}
-                      strokeWidth={isSelected ? 1.4 : 1}
-                      strokeLinejoin="round"
+                  <g
+                    key={ann.id}
+                    data-annotation-id={ann.id}
+                    data-annotation-active={isActive ? "true" : "false"}
+                  >
+                    <line
+                      x1={ann.anchorX}
+                      y1={ann.anchorY}
+                      x2={attachX}
+                      y2={attachY}
+                      stroke={stroke}
+                      strokeOpacity={isActive ? 0.9 : 0.55}
+                      strokeWidth={isActive ? 1.6 : 1.2}
+                      strokeLinecap="round"
                     />
                     <circle
                       cx={ann.anchorX}
                       cy={ann.anchorY}
-                      r={isSelected ? 3.2 : 2.5}
-                      fill={isSelected ? "#2563eb" : "#161b26"}
-                      stroke="#f8f9fb"
-                      strokeWidth={1.1}
+                      r={isActive ? 3.4 : 2.6}
+                      fill={stroke}
+                      stroke="#ffffff"
+                      strokeWidth={1.2}
                     />
+                    <circle cx={attachX} cy={attachY} r={1.4} fill={stroke} />
                   </g>
                 );
               })}
             </svg>
 
-            <div className="pointer-events-none absolute inset-0 z-15 overflow-hidden">
+            <div
+              data-testid="viewport-node-badges"
+              className="pointer-events-none absolute inset-0 z-15 overflow-hidden"
+            >
               {visibleAnnotations.map((ann) => {
-                const isSelected =
-                  selectedTarget?.kind === "primitive" &&
-                  selectedTarget.id === ann.id;
-                const pinX =
-                  ann.side === "left"
-                    ? Math.max(30, Math.min(ann.labelX, 38))
-                    : Math.min(
-                        dimensions.width - 30,
-                        Math.max(ann.labelX, dimensions.width - 38)
-                      );
-
+                const isActive = ann.active === true;
+                const role = resolveBadgeRole(ann.category, ann.label);
+                const text = ann.badgeLabel ?? ann.label;
                 return (
                   <div
                     key={ann.id}
+                    data-badge-id={ann.id}
+                    data-badge-role={role}
+                    data-badge-active={isActive ? "true" : "false"}
+                    title={ann.label}
                     style={{
-                      left: `${pinX}px`,
+                      left: `${ann.labelX}px`,
                       top: `${ann.labelY}px`,
+                      height: `${BADGE_DEFAULTS.badgeHeight}px`,
+                      boxShadow: isActive
+                        ? "0 0 0 4px rgba(37, 99, 235, 0.18), 0 2px 8px rgba(15, 23, 42, 0.18)"
+                        : "0 1px 2px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08)",
                     }}
-                    className={`absolute -translate-y-1/2 flex items-center gap-1.5 border px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${
-                      isSelected
-                        ? "border-[1.5px] border-[var(--flow-sync)] bg-[#eff6ff] text-[var(--ink)]"
-                        : "border-[var(--ink)]/80 bg-[rgba(248,249,251,0.92)] text-[var(--ink)]"
-                    } ${
-                      ann.side === "left"
-                        ? "translate-x-0"
-                        : "-translate-x-full flex-row-reverse"
+                    className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold leading-none tracking-[-0.005em] transition-[border-color,background-color,box-shadow] duration-200 ${
+                      isActive
+                        ? "border-2 border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e3a8a]"
+                        : "border-[1.5px] border-[#1e293b] bg-white text-[#1e293b]"
                     }`}
                   >
                     <span
-                      className={`inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border font-mono text-[9.5px] font-medium tabular-nums ${
-                        isSelected
-                          ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
-                          : "border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)]"
-                      }`}
-                    >
-                      {ann.number}
-                    </span>
-                    <span>{ann.label}</span>
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10"
+                      style={{
+                        backgroundColor:
+                          ann.accentColor ?? BADGE_ROLE_COLORS[role],
+                      }}
+                    />
+                    <span>{text}</span>
                   </div>
                 );
               })}
@@ -413,7 +463,7 @@ export function PersistentViewportHost({
         {status === "initializing" && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
             <div className="max-w-md border border-[var(--rule)] bg-[var(--paper)]/95 px-5 py-4 text-center">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--flow-sync)]">
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--flow-sync)]">
                 Initializing Drafting Viewport
               </p>
               <h2 className="atlas-serif-title mt-1 text-xl text-[var(--ink)]">
@@ -447,20 +497,26 @@ export function PersistentViewportHost({
                 <div
                   data-testid="lesson-flow-legend"
                   aria-label="Lesson Packet Flow Legend"
-                  className="flex flex-wrap items-center gap-2 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 py-0.5 font-mono text-[9.5px] text-[var(--ink-2)]"
+                  className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 py-1 font-mono text-[11px] text-[var(--ink-2)]"
                 >
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[var(--flow-sync)]" />
-                    <span>Request</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[var(--flow-response)]" />
-                    <span>Response</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[var(--flow-async)]" />
-                    <span>Async</span>
-                  </span>
+                  {FLOW_LEGEND_ITEMS.map((item) => (
+                    <span
+                      key={item.key}
+                      data-legend-key={item.key}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={
+                          item.shape === "dot"
+                            ? "h-2 w-2 rounded-full"
+                            : "h-[3px] w-3.5 rounded-full"
+                        }
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span>{item.label}</span>
+                    </span>
+                  ))}
                 </div>
               )}
 
@@ -468,7 +524,7 @@ export function PersistentViewportHost({
             {isNarrowMobile && showBalloons && activePrimitiveLabel && (
               <div
                 data-testid="mobile-active-component-pill"
-                className="inline-flex items-center gap-1.5 border border-[var(--ink)] bg-[var(--paper)]/95 px-2 py-0.5 font-mono text-[9.5px] font-medium text-[var(--ink)]"
+                className="inline-flex items-center gap-1.5 border border-[var(--ink)] bg-[var(--paper)]/95 px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)]"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--flow-sync)]" />
                 <span className="max-w-[160px] truncate">
@@ -481,7 +537,9 @@ export function PersistentViewportHost({
           {/* Drafting Dimensions & Renderer Slot Readout (compact & unobtrusive) */}
           <div
             data-testid="viewport-dimensions"
-            className="hidden border border-[var(--rule)] bg-[var(--paper)]/90 px-2 py-0.5 font-mono text-[9.5px] tabular-nums text-[var(--ink-3)] sm:block"
+            className={`hidden border border-[var(--rule)] bg-[var(--paper)]/90 px-2 py-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-3)] ${
+              showDebug ? "sm:block" : ""
+            }`}
           >
             {dimensions.width} × {dimensions.height}px · DPR{" "}
             {dimensions.devicePixelRatio} · {mountStatus}

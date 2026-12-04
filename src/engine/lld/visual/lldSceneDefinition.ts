@@ -7,6 +7,8 @@ import type {
 import type { LLDBlueprint } from "@/engine/lld/lldTypes";
 import { buildLldVisualConnections } from "./lldVisualPorts";
 import { getLldCameraPresets } from "./lldCameraPresets";
+import { resolveLldAccentHex, resolveLldAccentPalette } from "./lldRoleAccents";
+import { OVERLAY_SAFE_FIT } from "@/engine/camera/fitPresetToBounds";
 import { ConnectionManager } from "@/engine/primitives/connectivity";
 import { ExplodeController } from "@/engine/primitives/explodeController";
 import { PrimitiveAssetCache } from "@/engine/primitives/geometryFactory";
@@ -130,6 +132,10 @@ function toPrimitiveConfig(
       height: dims.height,
       depth: dims.depth,
     },
+    // Role accent: swaps the shared accent toon material only (draw-call neutral).
+    materialConfig: {
+      accentPalette: resolveLldAccentPalette(component),
+    },
     metadata: {
       architecturalPurpose: component.responsibility,
       domainTags: [...component.relatedConcepts],
@@ -148,6 +154,7 @@ function buildAnnotations(blueprint: LLDBlueprint): readonly SceneAnnotationAnch
       number: index + 1,
       label: component.shortLabel ?? component.name,
       category: component.role,
+      accentColor: resolveLldAccentHex(component),
       worldPosition: [x, height + 0.7, z] as const,
     };
   });
@@ -181,6 +188,9 @@ export function createLldSceneDefinition(blueprint: LLDBlueprint): BlueprintScen
       id: sceneId,
       title: blueprint.title,
       cameraPresets,
+      // Same overlay-safe framing as the HLD Request Journey: fills the
+      // canvas while keeping the metrics strip and legend clear.
+      fitIsometricToContent: { ...OVERLAY_SAFE_FIT, maxEdgeX: 0.8 },
       gridOptions: {
         sheetSize: blueprint.visualLayout.sheetSize,
         minorStep: 1,

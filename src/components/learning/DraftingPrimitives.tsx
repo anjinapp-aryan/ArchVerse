@@ -12,7 +12,7 @@ export function StatusStamp({ status }: { readonly status: ProgressStatus }) {
   const meta = STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${meta.className}`}
+      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${meta.className}`}
     >
       {meta.label}
     </span>
@@ -27,7 +27,7 @@ export function DifficultyStamp({
   const meta = DIFFICULTY_META[difficulty];
   return (
     <span
-      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${meta.className}`}
+      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${meta.className}`}
     >
       {meta.label}
     </span>
@@ -44,7 +44,7 @@ export function DraftingProgressBar({
   const clamped = Math.max(0, Math.min(100, Math.round(valuePct)));
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-slate-600">
+      <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-slate-600">
         <span className="truncate">{label}</span>
         <span className="shrink-0 font-semibold tabular-nums text-slate-900">
           {clamped}%
@@ -82,7 +82,7 @@ export function DraftingErrorBanner({
       className="flex flex-wrap items-center justify-between gap-3 border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900"
     >
       <div>
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-red-800">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-800">
           Error
         </span>
         <p className="mt-0.5 font-medium">{message}</p>
@@ -104,7 +104,7 @@ export function FreeExplorationBanner() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
       <div className="min-w-0">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-blue-800">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
           Free Exploration Always Open
         </span>
         <p className="mt-0.5 text-xs text-slate-600">

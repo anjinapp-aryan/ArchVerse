@@ -581,6 +581,7 @@ export const DISTRIBUTED_WEB_PLATFORM_SCENE: BlueprintSceneDefinition =
       id: "demo-distributed-web-platform",
       title: "Distributed Web Platform",
       cameraPresets: DISTRIBUTED_WEB_PLATFORM_CAMERA_PRESETS,
+      fitIsometricToContent: true,
       gridOptions: {
         sheetSize: 32,
         minorStep: 1,

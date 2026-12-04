@@ -85,13 +85,13 @@ export function DraftingHeader() {
             </h1>
             <span
               data-testid="header-sheet-code"
-              className="hidden border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.06em] text-[var(--ink-2)] sm:inline-block"
+              className="hidden border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--ink-2)] sm:inline-block"
             >
               {sheetCode}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 border-l border-[var(--rule)] pl-2 font-mono text-[10.5px]">
+          <div className="flex items-center gap-1 border-l border-[var(--rule)] pl-2 font-mono text-[11px]">
             <Link
               href="/learn"
               data-testid="header-nav-paths"
@@ -115,7 +115,7 @@ export function DraftingHeader() {
           className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:gap-2"
         >
           <label className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ink-2)]">
-            <span className="hidden font-mono text-[9.5px] uppercase tracking-[0.06em] text-[var(--ink-3)] xl:inline">
+            <span className="hidden font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-3)] xl:inline">
               Scene
             </span>
             <select
@@ -143,14 +143,14 @@ export function DraftingHeader() {
               type="button"
               data-testid="header-lesson-01-btn"
               onClick={startRequestJourneyLesson}
-              className="inline-flex h-7 items-center border border-[var(--flow-sync)] bg-[#eff6ff] px-2 font-mono text-[10.5px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+              className="inline-flex h-7 items-center border border-[var(--flow-sync)] bg-[#eff6ff] px-2 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
             >
               Lesson 01
             </button>
           )}
 
           <label className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--ink-2)]">
-            <span className="hidden font-mono text-[9.5px] uppercase tracking-[0.06em] text-[var(--ink-3)] xl:inline">
+            <span className="hidden font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-3)] xl:inline">
               Domain
             </span>
             <select
@@ -172,7 +172,7 @@ export function DraftingHeader() {
           <div
             role="group"
             aria-label="Architecture Abstraction Level"
-            className="flex h-7 border border-[var(--rule)] bg-[var(--desk)] p-0.5 font-mono text-[10.5px]"
+            className="flex h-7 border border-[var(--rule)] bg-[var(--desk)] p-0.5 font-mono text-[11px]"
           >
             <button
               type="button"
@@ -203,7 +203,7 @@ export function DraftingHeader() {
           {isInsideLld && lldCurrent && (
             <span
               data-testid="header-lld-indicator"
-              className="hidden max-w-[12rem] truncate border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider text-[#1e40af] xl:inline-block"
+              className="hidden max-w-[12rem] truncate border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af] xl:inline-block"
               title={lldCurrent.title}
             >
               LLD · {lldCurrent.title}

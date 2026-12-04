@@ -72,7 +72,7 @@ export function JobStatusBadge({
   const meta = JOB_STATUS_META[status];
   return (
     <span
-      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${meta.className}`}
+      className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${meta.className}`}
     >
       {meta.label}
     </span>
@@ -185,10 +185,10 @@ export function StagePipelinePanel({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <JobStatusBadge status={job.status} />
-            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-700">
+            <span className="border border-slate-300 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
               {job.providerId} · {job.modelId}
             </span>
-            <span className="font-mono text-[10px] tabular-nums text-slate-500">
+            <span className="font-mono text-[11px] tabular-nums text-slate-500">
               {completedStages}/{GENERATION_STAGE_ORDER.length} stages · Retries:{" "}
               {job.retryCount}
             </span>
@@ -227,7 +227,7 @@ export function StagePipelinePanel({
           role="alert"
           className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900"
         >
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-red-800">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-800">
             Pipeline Note
           </span>
           <p className="mt-0.5">{job.errorMessage}</p>
@@ -237,7 +237,7 @@ export function StagePipelinePanel({
       {/* Honest Usage Metadata */}
       <div className="flex flex-wrap items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
         <div className="min-w-0">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             Provider Token Usage
           </span>
           <p className="mt-0.5 text-[11px] text-slate-700">{job.usage.note}</p>
@@ -262,7 +262,7 @@ export function StagePipelinePanel({
             )}
           </div>
         ) : (
-          <span className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-slate-600">
+          <span className="border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider text-slate-600">
             Metrics Unavailable
           </span>
         )}
@@ -289,23 +289,23 @@ export function StagePipelinePanel({
             >
               <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[10px] font-semibold tabular-nums text-slate-500">
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="text-xs font-semibold text-slate-900">
                     {STAGE_LABELS[stageId]}
                   </span>
                   <span
-                    className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider ${stageMeta.className}`}
+                    className={`inline-flex items-center border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${stageMeta.className}`}
                   >
                     {stageMeta.label}
                   </span>
-                  <span className="font-mono text-[10px] text-slate-500">
+                  <span className="font-mono text-[11px] text-slate-500">
                     {stageId}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] tabular-nums text-slate-500">
+                <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-slate-500">
                   <span>Attempts: {record.attemptCount}</span>
                   <span>Duration: {formatDurationMs(record.durationMs)}</span>
                   <span>Artifacts: {record.artifactIds.length}</span>
@@ -320,7 +320,7 @@ export function StagePipelinePanel({
                 data-testid={`regenerate-stage-${stageId}`}
                 disabled={!canRegenerate}
                 onClick={() => void onRegenerateStage(stageId)}
-                className="shrink-0 border border-slate-300 bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-blue-900 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="shrink-0 border border-slate-300 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-blue-900 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Regenerate Stage
               </button>
