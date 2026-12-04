@@ -3,6 +3,15 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { IResourceManager } from "@/engine/core/engineTypes";
 import { createDashedConduit } from "@/engine/geometry/engineeringHelpers";
 import { INK_PALETTE } from "@/engine/materials/inkMaterials";
+import { createChevronGeometry, writeChevronsAlongPolyline } from "./flowChevrons";
+import { applyInkRim } from "./flowMaterials";
+import {
+  FLOW_CHEVRON_COLOR,
+  FLOW_CONDUIT,
+  FLOW_IDLE_CORE_PAPER_BLEND,
+  FLOW_PAPER,
+  polylineLength,
+} from "./flowStyle";
 import {
   arePortsCompatible,
   findPrimitivePort,
@@ -26,10 +35,10 @@ const UNIT_SCALE = new THREE.Vector3(1, 1, 1);
 
 const HIT_TUBE_RADIUS = 0.14;
 const HIT_TUBE_RADIAL_SEGMENTS = 6;
-const RAIL_RADIUS = 0.022;
-const RAIL_RADIAL_SEGMENTS = 6;
-const CHEVRON_RADIUS = 0.088;
-const CHEVRON_HEIGHT = 0.24;
+const RAIL_RADIUS = FLOW_CONDUIT.coreRadius;
+const RAIL_RADIAL_SEGMENTS = FLOW_CONDUIT.radialSegments;
+const CHEVRON_RADIUS = 0.15;
+const CHEVRON_HEIGHT = 0.34;
 const CHEVRON_RADIAL_SEGMENTS = 6;
 const SECONDARY_CHEVRON_MIN_LENGTH = 7.5;
 const SECONDARY_CHEVRON_SCALE = 0.84;
@@ -429,9 +438,15 @@ function samplePolylineAtFraction(
   return { position: cloneTuple(last), tangent: [0, 0, 1], totalLength };
 }
 
-function buildFlowRailGeometry(
+/**
+ * Builds a merged tube (cylinders + elbow knuckles) along `points`. Exported
+ * so non-`ConnectionManager` scenes (the demo rack) share the same thick
+ * conduit look. The returned geometry is tracked in the `"scene"` scope.
+ */
+export function buildFlowRailGeometry(
   points: readonly Vec3Tuple[],
-  resources: IResourceManager
+  resources: IResourceManager,
+  radius: number = RAIL_RADIUS
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const startVec = new THREE.Vector3();
@@ -459,8 +474,8 @@ function buildFlowRailGeometry(
     matrix.compose(midVec, quat, UNIT_SCALE);
 
     const cyl = new THREE.CylinderGeometry(
-      RAIL_RADIUS,
-      RAIL_RADIUS,
+      radius,
+      radius,
       segLen,
       RAIL_RADIAL_SEGMENTS,
       1
@@ -477,14 +492,14 @@ function buildFlowRailGeometry(
     if (distance3(prev, v) <= 1e-4 || distance3(v, next) <= 1e-4) {
       continue;
     }
-    const knuckle = new THREE.SphereGeometry(RAIL_RADIUS * 1.12, 6, 4);
+    const knuckle = new THREE.SphereGeometry(radius * 1.04, RAIL_RADIAL_SEGMENTS, 6);
     knuckle.translate(v[0], v[1], v[2]);
     parts.push(knuckle);
   }
 
   if (parts.length === 0) {
     const anchor = points[0] ?? [0, 0, 0];
-    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    const fallback = new THREE.SphereGeometry(radius, 6, 4);
     fallback.translate(anchor[0], anchor[1], anchor[2]);
     return resources.track(fallback, "scene");
   }
@@ -500,7 +515,7 @@ function buildFlowRailGeometry(
 
   if (!merged) {
     const anchor = points[0] ?? [0, 0, 0];
-    const fallback = new THREE.SphereGeometry(RAIL_RADIUS, 6, 4);
+    const fallback = new THREE.SphereGeometry(radius, 6, 4);
     fallback.translate(anchor[0], anchor[1], anchor[2]);
     return resources.track(fallback, "scene");
   }
@@ -640,6 +655,8 @@ export class ConnectionManager {
     THREE.MeshBasicMaterial
   >();
   private sharedSelectedRailMaterial: THREE.MeshBasicMaterial | null = null;
+  private sharedFlowChevronGeometry: THREE.BufferGeometry | null = null;
+  private sharedFlowChevronMaterial: THREE.MeshBasicMaterial | null = null;
 
   constructor(
     resources: IResourceManager,
@@ -963,6 +980,11 @@ export class ConnectionManager {
     this.sharedSelectedRailMaterial?.dispose();
     this.sharedSelectedRailMaterial = null;
 
+    this.sharedFlowChevronGeometry?.dispose();
+    this.sharedFlowChevronGeometry = null;
+    this.sharedFlowChevronMaterial?.dispose();
+    this.sharedFlowChevronMaterial = null;
+
     this.primitives.clear();
   }
 
@@ -1013,13 +1035,16 @@ export class ConnectionManager {
   ): THREE.MeshBasicMaterial {
     let mat = this.sharedBaseRailMaterials.get(portType);
     if (!mat) {
+      // Idle conduits: opaque but muted toward paper so the active hop stands out.
       mat = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
-          transparent: true,
-          opacity: 0.3,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(PORT_TYPE_COLORS[portType]).lerp(
+              new THREE.Color(FLOW_PAPER),
+              FLOW_IDLE_CORE_PAPER_BLEND
+            ),
+          })
+        ),
         "scene"
       );
       this.sharedBaseRailMaterials.set(portType, mat);
@@ -1032,13 +1057,13 @@ export class ConnectionManager {
   ): THREE.MeshBasicMaterial {
     let mat = this.sharedConnectedRailMaterials.get(portType);
     if (!mat) {
+      // Active hop: full-strength semantic color.
       mat = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(PORT_TYPE_COLORS[portType]),
-          transparent: true,
-          opacity: 0.62,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(PORT_TYPE_COLORS[portType]),
+          })
+        ),
         "scene"
       );
       this.sharedConnectedRailMaterials.set(portType, mat);
@@ -1049,16 +1074,35 @@ export class ConnectionManager {
   private getSharedSelectedRailMaterial(): THREE.MeshBasicMaterial {
     if (!this.sharedSelectedRailMaterial) {
       this.sharedSelectedRailMaterial = this.resources.track(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(CONDUIT_SELECTED_COLOR),
-          transparent: true,
-          opacity: 0.72,
-          depthWrite: false,
-        }),
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(CONDUIT_SELECTED_COLOR),
+          })
+        ),
         "scene"
       );
     }
     return this.sharedSelectedRailMaterial;
+  }
+
+  private getSharedFlowChevronGeometry(): THREE.BufferGeometry {
+    if (!this.sharedFlowChevronGeometry) {
+      this.sharedFlowChevronGeometry = this.resources.track(
+        createChevronGeometry(),
+        "scene"
+      );
+    }
+    return this.sharedFlowChevronGeometry;
+  }
+
+  private getSharedFlowChevronMaterial(): THREE.MeshBasicMaterial {
+    if (!this.sharedFlowChevronMaterial) {
+      this.sharedFlowChevronMaterial = this.resources.track(
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(FLOW_CHEVRON_COLOR) }),
+        "scene"
+      );
+    }
+    return this.sharedFlowChevronMaterial;
   }
 
   private resolvePrimitivesForDef(
@@ -1201,6 +1245,44 @@ export class ConnectionManager {
     railMesh.userData.connectionId = def.id;
     root.add(railMesh);
 
+
+    // Directional chevrons along the whole conduit; drawn only while the
+    // conduit is the active hop (highlighted, flow-active or selected).
+    const flowChevronCapacity = Math.max(
+      1,
+      Math.min(
+        FLOW_CONDUIT.maxChevronsPerConduit,
+        Math.ceil(polylineLength(points) / FLOW_CONDUIT.chevronSpacing) + 1
+      )
+    );
+    const flowChevrons = new THREE.InstancedMesh(
+      this.getSharedFlowChevronGeometry(),
+      this.getSharedFlowChevronMaterial(),
+      flowChevronCapacity
+    );
+    flowChevrons.name = `connection-flow-chevrons-${def.id}`;
+    flowChevrons.castShadow = false;
+    flowChevrons.receiveShadow = false;
+    flowChevrons.renderOrder = 3;
+    flowChevrons.frustumCulled = false;
+    flowChevrons.userData.connectionId = def.id;
+    flowChevrons.userData.flowRole = "chevrons";
+    flowChevrons.userData.nonPickable = true;
+    const flowChevronCount = writeChevronsAlongPolyline(flowChevrons, 0, points);
+    flowChevrons.instanceMatrix.needsUpdate = true;
+    if (flowChevronCount === 0) {
+      // Too short for chevrons: park the single placeholder instance on the
+      // conduit so bounds stay valid; the strip is never shown.
+      const anchor = points[0] ?? [0, 0, 0];
+      flowChevrons.setMatrixAt(
+        0,
+        new THREE.Matrix4().makeTranslation(anchor[0], anchor[1], anchor[2])
+      );
+    }
+    flowChevrons.count = Math.max(1, flowChevronCount);
+    flowChevrons.visible = false;
+    root.add(flowChevrons);
+
     const line: THREE.Line = createDashedConduit(
       points,
       baseLineMaterial,
@@ -1293,8 +1375,18 @@ export class ConnectionManager {
         return;
       }
       const isSelected = root.userData.selected === true;
-      const isConnected = root.userData.highlightConnected === true;
+      // `flowActive` is set by the simulation overlay for hops carrying packets.
+      const isConnected =
+        root.userData.highlightConnected === true ||
+        root.userData.flowActive === true;
       const isDimmed = root.userData.dimmed === true;
+
+      // Packet-carrying HLD hops get scrolling chevrons from the simulation
+      // overlay instead, so only lesson highlights/selection use this strip.
+      const showFlowChevrons =
+        isSelected || (!isDimmed && root.userData.highlightConnected === true);
+      // Hidden while idle so idle conduits add no draw calls.
+      flowChevrons.visible = showFlowChevrons && flowChevronCount > 0;
 
       if (isSelected) {
         line.material = selectedLineMaterial;
@@ -1340,6 +1432,7 @@ export class ConnectionManager {
     };
 
     railMesh.onBeforeRender = syncHighlightAndDimState;
+    syncHighlightAndDimState();
 
     root.updateMatrixWorld(true);
 
@@ -1380,6 +1473,7 @@ export class ConnectionManager {
         connectedLineMaterial.dispose();
         selectedLineMaterial.dispose();
         railGeometry.dispose();
+        flowChevrons.dispose();
         hitGeometry.dispose();
         hitMaterial.dispose();
       },

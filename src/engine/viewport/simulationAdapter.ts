@@ -1,6 +1,16 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { IResourceManager } from "@/engine/core/engineTypes";
+import {
+  createChevronGeometry,
+  writeChevronsAlongPolyline,
+} from "@/engine/primitives/flowChevrons";
+import {
+  FLOW_ACTIVE_CHEVRONS,
+  FLOW_CHEVRON_COLOR,
+  FLOW_CONDUIT,
+  FLOW_INK,
+  FLOW_PACKET,
+} from "@/engine/primitives/flowStyle";
 import type {
   ConnectionInstance,
   PrimitiveHealthState,
@@ -582,25 +592,22 @@ export function mapSimulationToNodeStatuses(
   return result;
 }
 
-function buildPacketDartGeometry(
+/**
+ * Chunky packet body: a slightly elongated sphere (capsule-like) stretched
+ * along +Z so the travel direction still reads, sized ~3.3x the conduit core.
+ */
+function buildPacketBodyGeometry(
   resources: IResourceManager
 ): THREE.BufferGeometry {
-  const nose = new THREE.ConeGeometry(0.088, 0.22, 6);
-  nose.rotateX(Math.PI / 2);
-  nose.translate(0, 0, 0.07);
+  const body = new THREE.SphereGeometry(FLOW_PACKET.radius, 14, 10);
+  body.scale(1, 1, 1.22);
+  return resources.track(body, "scene");
+}
 
-  const tail = new THREE.CylinderGeometry(0.066, 0.046, 0.14, 6);
-  tail.rotateX(Math.PI / 2);
-  tail.translate(0, 0, -0.09);
-
-  const merged = mergeGeometries([nose, tail], false);
-  nose.dispose();
-  tail.dispose();
-
-  if (!merged) {
-    return resources.track(new THREE.OctahedronGeometry(0.11, 0), "scene");
-  }
-  return resources.track(merged, "scene");
+/** Smallest index set of the conduit routes that currently carry packets. */
+interface ActiveFlowRoute {
+  readonly points: readonly (readonly [number, number, number])[];
+  readonly reverse: boolean;
 }
 
 /**
@@ -626,6 +633,11 @@ export class SimulationVisualOverlay {
   private readonly maxBeaconCount: number;
   private readonly packetMesh: THREE.InstancedMesh;
   private readonly packetHaloMesh: THREE.InstancedMesh;
+  private readonly packetOutlineMesh: THREE.InstancedMesh;
+  private readonly packetTrailMesh: THREE.InstancedMesh;
+  private readonly flowChevronMesh: THREE.InstancedMesh;
+  private readonly connectionRootsById = new Map<string, THREE.Object3D>();
+  private flowActiveRoots = new Set<THREE.Object3D>();
   private readonly beaconMesh: THREE.InstancedMesh | null;
   private readonly dummy = new THREE.Object3D();
   private readonly tangentScratch = new THREE.Vector3();
@@ -659,7 +671,19 @@ export class SimulationVisualOverlay {
     this.group = new THREE.Group();
     this.group.name = "simulation-visual-overlay";
 
-    const packetGeo = buildPacketDartGeometry(resources);
+    for (const conn of options.connections ?? []) {
+      const root = (conn as Partial<ConnectionInstance>).root;
+      if (!root) {
+        continue;
+      }
+      this.connectionRootsById.set(conn.id, root);
+      const simId = conn.definition.simulationConnectionId;
+      if (simId) {
+        this.connectionRootsById.set(simId, root);
+      }
+    }
+
+    const packetGeo = buildPacketBodyGeometry(resources);
     const packetMat = resources.track(
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -678,8 +702,68 @@ export class SimulationVisualOverlay {
     this.packetMesh.receiveShadow = false;
     this.packetMesh.renderOrder = 4;
 
+    // Ink outline: same body rendered back-face only at a larger scale.
+    const outlineMat = resources.track(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(FLOW_INK),
+        side: THREE.BackSide,
+      }),
+      "scene"
+    );
+    this.packetOutlineMesh = this.createPacketInstancedMesh(
+      packetGeo,
+      outlineMat,
+      MAX_PACKET_INSTANCES,
+      "simulation-packet-outlines-instanced",
+      4
+    );
+    resources.track(this.packetOutlineMesh, "scene");
+    this.group.add(this.packetOutlineMesh);
+
+    // Fading comet trail behind each packet (colored per packet).
+    const trailMat = resources.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: FLOW_PACKET.trailOpacity,
+        depthWrite: false,
+      }),
+      "scene"
+    );
+    this.packetTrailMesh = this.createPacketInstancedMesh(
+      packetGeo,
+      trailMat,
+      MAX_PACKET_INSTANCES * FLOW_PACKET.trail.length,
+      "simulation-packet-trails-instanced",
+      3
+    );
+    resources.track(this.packetTrailMesh, "scene");
+    this.group.add(this.packetTrailMesh);
+
+    // Scrolling ink chevrons along every hop that currently carries packets.
+    const chevronGeo = resources.track(createChevronGeometry(), "scene");
+    const chevronMat = resources.track(
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(FLOW_CHEVRON_COLOR) }),
+      "scene"
+    );
+    this.flowChevronMesh = new THREE.InstancedMesh(
+      chevronGeo,
+      chevronMat,
+      FLOW_ACTIVE_CHEVRONS.maxInstances
+    );
+    this.flowChevronMesh.name = "simulation-flow-chevrons-instanced";
+    this.flowChevronMesh.frustumCulled = false;
+    this.flowChevronMesh.castShadow = false;
+    this.flowChevronMesh.receiveShadow = false;
+    this.flowChevronMesh.renderOrder = 3;
+    this.flowChevronMesh.userData.nonPickable = true;
+    this.flowChevronMesh.count = 0;
+    this.flowChevronMesh.visible = false;
+    resources.track(this.flowChevronMesh, "scene");
+    this.group.add(this.flowChevronMesh);
+
     const haloGeo = resources.track(
-      new THREE.RingGeometry(0.115, 0.17, 16),
+      new THREE.RingGeometry(FLOW_PACKET.haloInner, FLOW_PACKET.haloOuter, 24),
       "scene"
     );
     haloGeo.rotateX(-Math.PI / 2);
@@ -687,7 +771,7 @@ export class SimulationVisualOverlay {
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.34,
+        opacity: FLOW_PACKET.haloOpacity,
         depthWrite: false,
         side: THREE.DoubleSide,
         blending: THREE.NormalBlending,
@@ -783,6 +867,111 @@ export class SimulationVisualOverlay {
     }
   }
 
+  private createPacketInstancedMesh(
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    capacity: number,
+    name: string,
+    renderOrder: number
+  ): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = renderOrder;
+    mesh.userData.nonPickable = true;
+    const white = new THREE.Color(0xffffff);
+    for (let i = 0; i < capacity; i++) {
+      this.dummy.position.set(0, -10, 0);
+      this.dummy.quaternion.identity();
+      this.dummy.scale.set(1, 1, 1);
+      this.dummy.updateMatrix();
+      mesh.setMatrixAt(i, this.dummy.matrix);
+      mesh.setColorAt(i, white);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+    mesh.count = 0;
+    mesh.visible = false;
+    return mesh;
+  }
+
+  /**
+   * Collects the conduit routes that carry at least one packet this frame,
+   * with their travel direction, and flags matching connection roots as
+   * `flowActive` (read by `ConnectionManager` to draw the vivid active hop).
+   */
+  private updateActiveFlowRoutes(
+    frame: SimulationFrameState
+  ): readonly ActiveFlowRoute[] {
+    const routes: ActiveFlowRoute[] = [];
+    const seen = new Set<string>();
+    const nextRoots = new Set<THREE.Object3D>();
+    const mappingOptions: VisualPacketMappingOptions = {
+      nodePositions: this.nodePositions,
+      connections: this.connections,
+      simulationConnectionAliases: this.simulationConnectionAliases,
+    };
+
+    for (const packet of frame.packets) {
+      const reverse = packet.direction === "return";
+      const key = `${packet.connectionId}|${reverse ? "r" : "f"}`;
+      const root =
+        this.connectionRootsById.get(packet.connectionId) ??
+        this.connectionRootsById.get(
+          this.simulationConnectionAliases?.[packet.connectionId] ?? ""
+        );
+      if (root) {
+        nextRoots.add(root);
+      }
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const points = resolveRouteForPacket(packet, this.routes, mappingOptions);
+      if (points && points.length >= 2) {
+        routes.push({ points, reverse });
+      }
+    }
+
+    for (const root of this.flowActiveRoots) {
+      if (!nextRoots.has(root)) {
+        delete root.userData.flowActive;
+      }
+    }
+    for (const root of nextRoots) {
+      root.userData.flowActive = true;
+    }
+    this.flowActiveRoots = nextRoots;
+    return routes;
+  }
+
+  private writeActiveFlowChevrons(
+    routes: readonly ActiveFlowRoute[],
+    timeMs: number
+  ): void {
+    const phase = (timeMs / 1000) * FLOW_ACTIVE_CHEVRONS.scrollSpeed;
+    let count = 0;
+    for (const route of routes) {
+      if (count >= FLOW_ACTIVE_CHEVRONS.maxInstances) {
+        break;
+      }
+      count += writeChevronsAlongPolyline(this.flowChevronMesh, count, route.points, {
+        phase,
+        reverse: route.reverse,
+        spacing: FLOW_CONDUIT.chevronSpacing,
+      });
+    }
+    this.flowChevronMesh.count = count;
+    this.flowChevronMesh.visible = count > 0;
+    if (count > 0) {
+      this.flowChevronMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   public setPrimitives(primitives: readonly PrimitiveInstance[]): void {
     this.primitives = primitives;
     this.lastBindings = [];
@@ -875,6 +1064,25 @@ export class SimulationVisualOverlay {
         this.colorScratch.set(packet.colorHex);
         this.packetMesh.setColorAt(i, this.colorScratch);
 
+        this.dummy.scale.setScalar(packet.scale * FLOW_PACKET.outlineScale);
+        this.dummy.updateMatrix();
+        this.packetOutlineMesh.setMatrixAt(i, this.dummy.matrix);
+
+        // Comet trail ghosts placed behind the packet along its travel vector.
+        for (let t = 0; t < FLOW_PACKET.trail.length; t++) {
+          const ghost = FLOW_PACKET.trail[t]!;
+          this.dummy.position.set(
+            packet.position[0] - this.tangentScratch.x * ghost.offset,
+            packet.position[1] - this.tangentScratch.y * ghost.offset,
+            packet.position[2] - this.tangentScratch.z * ghost.offset
+          );
+          this.dummy.scale.setScalar(packet.scale * ghost.scale);
+          this.dummy.updateMatrix();
+          const trailIndex = i * FLOW_PACKET.trail.length + t;
+          this.packetTrailMesh.setMatrixAt(trailIndex, this.dummy.matrix);
+          this.packetTrailMesh.setColorAt(trailIndex, this.colorScratch);
+        }
+
         // Flat horizontal halo/ring beneath the packet for instant health legibility
         const haloScale =
           packet.scale *
@@ -898,7 +1106,20 @@ export class SimulationVisualOverlay {
       this.packetMesh.visible = activeCount > 0;
       this.packetHaloMesh.count = activeCount;
       this.packetHaloMesh.visible = activeCount > 0;
+      this.packetOutlineMesh.count = activeCount;
+      this.packetOutlineMesh.visible = activeCount > 0;
+      this.packetTrailMesh.count = activeCount * FLOW_PACKET.trail.length;
+      this.packetTrailMesh.visible = activeCount > 0;
+      this.writeActiveFlowChevrons(
+        this.updateActiveFlowRoutes(frame),
+        frame.time.currentMs
+      );
       if (activeCount > 0) {
+        this.packetOutlineMesh.instanceMatrix.needsUpdate = true;
+        this.packetTrailMesh.instanceMatrix.needsUpdate = true;
+        if (this.packetTrailMesh.instanceColor) {
+          this.packetTrailMesh.instanceColor.needsUpdate = true;
+        }
         this.packetMesh.instanceMatrix.needsUpdate = true;
         this.packetHaloMesh.instanceMatrix.needsUpdate = true;
         if (this.packetMesh.instanceColor) {
@@ -960,6 +1181,10 @@ export class SimulationVisualOverlay {
   }
 
   public dispose(): void {
+    for (const root of this.flowActiveRoots) {
+      delete root.userData.flowActive;
+    }
+    this.flowActiveRoots.clear();
     this.group.removeFromParent();
   }
 }

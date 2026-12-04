@@ -6,11 +6,17 @@ import type {
   SceneAnnotationAnchor,
 } from "@/engine/core/engineTypes";
 import {
-  createDashedConduit,
   createGroundedPad,
   createOutlinedBox,
   createOutlinedCylinder,
 } from "@/engine/geometry/engineeringHelpers";
+import { buildFlowRailGeometry } from "@/engine/primitives/connectivity";
+import { applyInkRim } from "@/engine/primitives/flowMaterials";
+import {
+  FLOW_CONDUIT,
+  FLOW_IDLE_CORE_PAPER_BLEND,
+  FLOW_PAPER,
+} from "@/engine/primitives/flowStyle";
 import { DEMO_CONDUIT_ROUTES } from "@/engine/viewport/simulationAdapter";
 import { defineDraftingScene } from "./draftingScene";
 
@@ -490,20 +496,32 @@ export const DEMONSTRATION_SCENE: BlueprintSceneDefinition =
       contentGroup.add(buildCacheBufferModule(resources, paletteMats));
       contentGroup.add(buildStorageArrayStack(resources, paletteMats));
 
-      // Architectural dashed conduits connecting subsystems along the floor plane
-      const conduitMat = materials.createGhostLineMaterial({
-        color: 0x2563eb,
-        opacity: 0.75,
-        dashSize: 0.2,
-        gapSize: 0.11,
-      });
+      // Thick inked flow conduits connecting subsystems along the floor plane.
+      // WebGL clamps THREE.Line to 1px, so conduits are real tubes with an
+      // ink silhouette rim. Active hops get scrolling chevrons from the
+      // simulation overlay.
+      const conduitMat = resources.track(
+        applyInkRim(
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(0x2563eb).lerp(
+              new THREE.Color(FLOW_PAPER),
+              FLOW_IDLE_CORE_PAPER_BLEND * 0.5
+            ),
+          })
+        ),
+        "scene"
+      );
 
       scaffold.root.userData.conduitRoutes = DEMO_CONDUIT_ROUTES;
 
       for (const [name, points] of Object.entries(DEMO_CONDUIT_ROUTES)) {
-        contentGroup.add(
-          createDashedConduit(points, conduitMat, resources, name)
+        const conduit = new THREE.Mesh(
+          buildFlowRailGeometry(points, resources, FLOW_CONDUIT.coreRadius),
+          conduitMat
         );
+        conduit.name = name;
+        conduit.renderOrder = 1;
+        contentGroup.add(conduit);
       }
 
       return {

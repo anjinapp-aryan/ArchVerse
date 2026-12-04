@@ -1143,6 +1143,23 @@ export class ViewportController {
   }
 
   /**
+   * Applies conduit highlight / dim / flow-active flags to their materials and
+   * chevron strips before the render list is built, so active-hop visuals
+   * never lag one frame behind (the on-demand loop may not render again).
+   */
+  private syncConnectionFlowStates(): void {
+    const connections = this.sceneManager.getActiveScene()?.connections;
+    if (!connections) {
+      return;
+    }
+    for (const connection of connections) {
+      (
+        connection as typeof connection & { refreshVisualState?: () => void }
+      ).refreshVisualState?.();
+    }
+  }
+
+  /**
    * Smoothly frames the full active scene isometric overview.
    */
   public fitOverview(immediate = false): void {
@@ -1850,6 +1867,7 @@ export class ViewportController {
     ) {
       this.needsRender = false;
       this.updateOutlineScaleForCamera();
+      this.syncConnectionFlowStates();
 
       const renderStart =
         typeof performance !== "undefined" ? performance.now() : now;
