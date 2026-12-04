@@ -311,6 +311,7 @@ export function buildGeneratedHldSceneDefinition(
       id: sceneId,
       title: topology.title,
       cameraPresets: computeCameraPresets(topology),
+      fitIsometricToContent: true,
       gridOptions: {
         sheetSize,
         minorStep: 1,

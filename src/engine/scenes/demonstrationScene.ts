@@ -470,6 +470,7 @@ export const DEMONSTRATION_SCENE: BlueprintSceneDefinition =
     {
       id: "demo-server-rack",
       title: "Compute Rack & Edge Assembly",
+      fitIsometricToContent: true,
     },
     (scaffold, ctx) => {
       const { resources } = ctx;

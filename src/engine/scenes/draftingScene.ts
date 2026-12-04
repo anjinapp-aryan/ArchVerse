@@ -4,6 +4,11 @@ import {
   cloneCameraPresets,
   computePortraitAdjustedFov,
 } from "@/engine/camera/cameraPresets";
+import {
+  type FitVantageOptions,
+  computeContentBounds,
+  fitVantageToBox,
+} from "@/engine/camera/fitPresetToBounds";
 import type {
   BlueprintSceneDefinition,
   BlueprintSceneInstance,
@@ -48,6 +53,12 @@ export interface DraftingSceneOptions {
   >;
   readonly outlineStrokePx?: number;
   readonly includeLighting?: boolean;
+  /**
+   * When set, the isometric preset is re-fitted after the scene is populated
+   * so its primitives fill ~70% of the viewport (keeping the preset's view
+   * direction) with margins that keep content clear of the callout columns.
+   */
+  readonly fitIsometricToContent?: boolean | FitVantageOptions;
 }
 
 export interface DraftingSceneOutputs {
@@ -240,6 +251,21 @@ export function defineDraftingScene(
         qualityTier: ctx.qualityTier,
       });
       const outputs = populate(scaffold, ctx);
+      const fit = config.fitIsometricToContent;
+      if (fit) {
+        // Prefer primitive roots (excludes labels/pads); fall back to the
+        // content group for hand-built scenes without primitive instances.
+        const bounds = computeContentBounds(
+          outputs.primitives && outputs.primitives.length > 0
+            ? outputs.primitives.map((primitive) => primitive.root)
+            : [scaffold.contentGroup]
+        );
+        scaffold.cameraPresets.isometric = fitVantageToBox(
+          scaffold.cameraPresets.isometric,
+          bounds,
+          fit === true ? {} : fit
+        );
+      }
       return scaffold.toSceneInstance(outputs);
     },
   };

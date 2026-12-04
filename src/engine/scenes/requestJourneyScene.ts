@@ -573,6 +573,7 @@ export const REQUEST_JOURNEY_SCENE: BlueprintSceneDefinition =
       id: "lesson-request-journey",
       title: "How a Request Travels",
       cameraPresets: REQUEST_JOURNEY_CAMERA_PRESETS,
+      fitIsometricToContent: true,
       gridOptions: {
         sheetSize: 34,
         minorStep: 1,
