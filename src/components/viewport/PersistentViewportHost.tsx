@@ -23,8 +23,10 @@ import { FLOW_SEMANTIC_COLORS } from "@/engine/primitives/flowStyle";
 import {
   BADGE_DEFAULTS,
   BADGE_ROLE_COLORS,
+  CANVAS_METRICS_STRIP,
   resolveBadgeRole,
 } from "@/engine/viewport/nodeBadgeLayout";
+import { CanvasMetricsStrip } from "./CanvasMetricsStrip";
 import { getLldSceneId } from "@/engine/lld/visual";
 import {
   type SceneId,
@@ -352,6 +354,12 @@ export function PersistentViewportHost({
           />
         </div>
 
+        {/* Live Metrics Strip (DOM overlay, 0 draw calls; footprint reserved in badge layout) */}
+        {status === "ready" &&
+          dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth && (
+            <CanvasMetricsStrip />
+          )}
+
         {/* Anchored On-Node Pill Badges (pure DOM/SVG overlay, 0 WebGL draw calls; >= 520px) */}
         {visibleAnnotations.length > 0 && !isNarrowMobile && (
           <>
@@ -438,7 +446,10 @@ export function PersistentViewportHost({
                     <span
                       aria-hidden="true"
                       className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10"
-                      style={{ backgroundColor: BADGE_ROLE_COLORS[role] }}
+                      style={{
+                        backgroundColor:
+                          ann.accentColor ?? BADGE_ROLE_COLORS[role],
+                      }}
                     />
                     <span>{text}</span>
                   </div>

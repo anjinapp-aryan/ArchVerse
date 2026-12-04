@@ -10,7 +10,10 @@ import { ResourceManager } from "@/engine/core/resourceManager";
 import { SceneManager } from "@/engine/core/sceneManager";
 import { DEMONSTRATION_SCENE } from "@/engine/scenes/demonstrationScene";
 import { DISTRIBUTED_WEB_PLATFORM_SCENE } from "@/engine/scenes/distributedWebPlatformScene";
-import { REQUEST_JOURNEY_SCENE } from "@/engine/scenes/requestJourneyScene";
+import {
+  REQUEST_JOURNEY_FIT,
+  REQUEST_JOURNEY_SCENE,
+} from "@/engine/scenes/requestJourneyScene";
 
 interface Fill {
   readonly fill: number;
@@ -82,7 +85,59 @@ describe("HLD isometric framing", () => {
     expect(before.dot(after)).toBeGreaterThan(0.999);
   });
 
-  for (const definition of HLD_SCENES) {
+  it("lesson-request-journey fills the canvas inside its asymmetric band (metrics strip on top, legend below)", () => {
+    const resources = new ResourceManager();
+    const manager = new SceneManager(resources);
+    const instance = manager.loadScene(REQUEST_JOURNEY_SCENE, "desktop");
+    const boxes = (instance.primitives ?? []).map((primitive) =>
+      computeContentBounds([primitive.root])
+    );
+    expect(boxes.length).toBeGreaterThan(0);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const camera = new THREE.PerspectiveCamera(
+      instance.cameraPresets.isometric.fov ?? 42,
+      REFERENCE_VIEWPORT_ASPECT,
+      0.05,
+      5000
+    );
+    const v = instance.cameraPresets.isometric;
+    camera.position.set(...v.position);
+    camera.lookAt(...v.target);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const p = new THREE.Vector3();
+    for (const box of boxes) {
+      for (const x of [box.min.x, box.max.x]) {
+        for (const y of [box.min.y, box.max.y]) {
+          for (const z of [box.min.z, box.max.z]) {
+            p.set(x, y, z).project(camera);
+            minX = Math.min(minX, p.x);
+            maxX = Math.max(maxX, p.x);
+            minY = Math.min(minY, p.y);
+            maxY = Math.max(maxY, p.y);
+          }
+        }
+      }
+    }
+    const fit = REQUEST_JOURNEY_FIT;
+    // Horizontal edges bind, so content spans almost the full allowed width.
+    expect(Math.max(-minX, maxX)).toBeLessThanOrEqual(fit.maxEdgeX! + 0.01);
+    expect(maxX - minX).toBeGreaterThan(fit.maxEdgeX! * 2 * 0.9);
+    // Vertical: inside the band, keeping the top clear for the metrics strip.
+    expect(maxY).toBeLessThanOrEqual(fit.maxEdgeYTop! + 0.01);
+    expect(-minY).toBeLessThanOrEqual(fit.maxEdgeYBottom! + 0.01);
+    // Vertical fill is far better than the old 0.6-0.75 union-box fit.
+    expect((maxY - minY) / 2).toBeGreaterThan(0.45);
+    manager.dispose?.();
+    resources.disposeAll?.();
+  });
+
+  for (const definition of HLD_SCENES.filter(
+    (scene) => scene.id !== REQUEST_JOURNEY_SCENE.id
+  )) {
     it(`${definition.id} fills 60-75% of the viewport without clipping into callout columns`, () => {
       const resources = new ResourceManager();
       const manager = new SceneManager(resources);

@@ -6,6 +6,7 @@ import {
 } from "@/engine/camera/cameraPresets";
 import {
   type FitVantageOptions,
+  type IsometricFitSpec,
   computeContentBounds,
   fitVantageToBox,
 } from "@/engine/camera/fitPresetToBounds";
@@ -255,16 +256,32 @@ export function defineDraftingScene(
       if (fit) {
         // Prefer primitive roots (excludes labels/pads); fall back to the
         // content group for hand-built scenes without primitive instances.
-        const bounds = computeContentBounds(
+        const fitRoots =
           outputs.primitives && outputs.primitives.length > 0
             ? outputs.primitives.map((primitive) => primitive.root)
-            : [scaffold.contentGroup]
-        );
+            : [scaffold.contentGroup];
+        const bounds = computeContentBounds(fitRoots);
+        const fitOptions = fit === true ? {} : fit;
+        const cornerBoxes = fitOptions.perPrimitiveCorners
+          ? fitRoots.map((object) => computeContentBounds([object]))
+          : undefined;
+        const baseVantage = scaffold.cameraPresets.isometric;
         scaffold.cameraPresets.isometric = fitVantageToBox(
-          scaffold.cameraPresets.isometric,
+          baseVantage,
           bounds,
-          fit === true ? {} : fit
+          fitOptions,
+          cornerBoxes
         );
+        if (fitOptions.perPrimitiveCorners) {
+          // Lets the viewport refit to the real canvas aspect on resize.
+          const spec: IsometricFitSpec = {
+            baseVantage,
+            bounds,
+            cornerBoxes: cornerBoxes ?? [],
+            options: fitOptions,
+          };
+          scaffold.root.userData.isometricFit = spec;
+        }
       }
       return scaffold.toSceneInstance(outputs);
     },

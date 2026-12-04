@@ -26,6 +26,10 @@ import {
   getRequestJourneyScenario,
 } from "@/engine/simulation/lessonTopologies";
 import { buildConduitRoutesMap } from "@/engine/viewport/simulationAdapter";
+import {
+  type FitVantageOptions,
+  OVERLAY_SAFE_FIT,
+} from "@/engine/camera/fitPresetToBounds";
 import { defineDraftingScene } from "./draftingScene";
 
 export {
@@ -567,6 +571,15 @@ const REQUEST_JOURNEY_ANNOTATIONS: readonly SceneAnnotationAnchor[] = [
 ];
 
 /**
+ * Isometric fit for the Request Journey. The layout runs diagonally, so the
+ * fit uses each primitive's own corners (not their union's, which projects to
+ * a much larger hexagon) and lets the horizontal edges bind. The vertical
+ * band is asymmetric: the top keeps clear of the live metrics strip and the
+ * pill badges above nodes, the bottom keeps clear of the flow legend.
+ */
+export const REQUEST_JOURNEY_FIT: FitVantageOptions = OVERLAY_SAFE_FIT;
+
+/**
  * Phase 5 guided interactive lesson blueprint scene ("How a Request Travels"),
  * instantiating all 14 topology primitives from `REQUEST_JOURNEY_SIM_CONFIG`,
  * all 19 validated port conduits, ExplodeController, XrayController, and live
@@ -578,7 +591,7 @@ export const REQUEST_JOURNEY_SCENE: BlueprintSceneDefinition =
       id: "lesson-request-journey",
       title: "How a Request Travels",
       cameraPresets: REQUEST_JOURNEY_CAMERA_PRESETS,
-      fitIsometricToContent: true,
+      fitIsometricToContent: REQUEST_JOURNEY_FIT,
       gridOptions: {
         sheetSize: 34,
         minorStep: 1,

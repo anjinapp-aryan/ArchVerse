@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { CameraManager } from "@/engine/camera/cameraManager";
 import { computeFocusDistance } from "@/engine/camera/cameraPresets";
+import {
+  isIsometricFitSpec,
+  refitIsometricForAspect,
+} from "@/engine/camera/fitPresetToBounds";
 import type {
   ConnectionInstance,
   PrimitiveInstance,
@@ -9,6 +13,7 @@ import type {
   BlueprintSceneDefinition,
   BlueprintSceneInstance,
   CameraPresetId,
+  CameraPresetMap,
   CameraVantage,
   EngineQualityTier,
   EngineRenderStats,
@@ -73,7 +78,10 @@ import {
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { InteractionPicker } from "./interactionPicker";
-import { layoutNodeBadges } from "./nodeBadgeLayout";
+import {
+  canvasMetricsReservedRects,
+  layoutNodeBadges,
+} from "./nodeBadgeLayout";
 import {
   DEMO_CONDUIT_ROUTES,
   SimulationVisualOverlay,
@@ -938,6 +946,24 @@ export class ViewportController {
     this.cameraManager.resize(dims);
 
     const activeScene = this.sceneManager.getActiveScene();
+    if (activeScene && isIsometricFitSpec(activeScene.root.userData.isometricFit)) {
+      // Refit the isometric preset to the real canvas aspect; follow it only
+      // if the camera is still resting on the previous isometric framing.
+      const before = this.cameraManager.getPresets().isometric;
+      const current = this.cameraManager.getCurrentVantage();
+      const atPreset =
+        this.cameraManager.getActivePreset() === "isometric" &&
+        !this.cameraManager.isTransitioning() &&
+        Math.hypot(
+          current.position[0] - before.position[0],
+          current.position[1] - before.position[1],
+          current.position[2] - before.position[2]
+        ) < 1e-2;
+      this.cameraManager.setPresets(this.presetsForAspect(activeScene));
+      if (atPreset) {
+        this.cameraManager.applyPreset("isometric", true);
+      }
+    }
     if (activeScene?.onResize && dims.width > 0 && dims.height > 0) {
       activeScene.onResize(dims);
     }
@@ -961,7 +987,7 @@ export class ViewportController {
     this.lessonHighlightedConnectionIds.clear();
 
     const instance = this.sceneManager.loadScene(def, this.qualityTier);
-    this.cameraManager.setPresets(instance.cameraPresets);
+    this.cameraManager.setPresets(this.presetsForAspect(instance));
 
     const state = useWorkspaceStore.getState();
     this.cameraManager.applyPreset(state.cameraPreset, true);
@@ -1677,6 +1703,18 @@ export class ViewportController {
     this.needsRender = true;
   }
 
+  /** Scene presets with the isometric fit redone for the current canvas aspect. */
+  private presetsForAspect(instance: BlueprintSceneInstance): CameraPresetMap {
+    const spec = instance.root.userData.isometricFit;
+    if (!isIsometricFitSpec(spec) || this.currentDims.width <= 0) {
+      return instance.cameraPresets;
+    }
+    return {
+      ...instance.cameraPresets,
+      isometric: refitIsometricForAspect(spec, this.getViewportAspect()),
+    };
+  }
+
   private getViewportAspect(): number {
     if (this.currentDims.width > 0 && this.currentDims.height > 0) {
       return this.currentDims.width / this.currentDims.height;
@@ -2015,6 +2053,7 @@ export class ViewportController {
         marginTop: isCompactHeight ? 52 : 64,
         marginBottom: isCompactHeight ? 46 : 54,
         activeIds: this.activeAnnotationIds,
+        reservedRects: canvasMetricsReservedRects(this.currentDims.width),
       }
     );
     this.emitAnnotations();

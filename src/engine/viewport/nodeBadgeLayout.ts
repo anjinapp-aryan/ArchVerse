@@ -27,6 +27,38 @@ export interface NodeBadgeLayoutOptions {
   readonly maxIterations?: number;
   /** Annotation ids currently on the active request path. */
   readonly activeIds?: ReadonlySet<string>;
+  /**
+   * Screen rectangles (CSS px, top-left origin) badges must stay out of,
+   * e.g. the live metrics strip. A badge that lands in one is pushed below it.
+   */
+  readonly reservedRects?: readonly BadgeReservedRect[];
+}
+
+export interface BadgeReservedRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Footprint of the live canvas metrics strip (top-left DOM overlay). Shared by
+ * the overlay component and the badge layout so pills never collide with it.
+ */
+export const CANVAS_METRICS_STRIP = {
+  /** The strip is shown only on canvases at least this wide (CSS px). */
+  minCanvasWidth: 640,
+  /** Reserved area measured from the canvas's top-left corner. */
+  reserve: { x: 0, y: 0, width: 452, height: 112 },
+} as const;
+
+/** Reserved rects for a canvas of the given width (empty when the strip is hidden). */
+export function canvasMetricsReservedRects(
+  canvasWidth: number
+): readonly BadgeReservedRect[] {
+  return canvasWidth >= CANVAS_METRICS_STRIP.minCanvasWidth
+    ? [CANVAS_METRICS_STRIP.reserve]
+    : [];
 }
 
 export const BADGE_DEFAULTS = {
@@ -137,10 +169,25 @@ export function layoutNodeBadges(
     });
   }
 
+  const reservedRects = options.reservedRects ?? [];
   const clampBadge = (badge: WorkingBadge): void => {
     const halfW = badge.width / 2;
     badge.x = clamp(badge.x, marginX + halfW, width - marginX - halfW);
     badge.y = clamp(badge.y, marginTop + halfH, height - marginBottom - halfH);
+    for (const rect of reservedRects) {
+      const intersects =
+        badge.x + halfW > rect.x &&
+        badge.x - halfW < rect.x + rect.width &&
+        badge.y + halfH > rect.y &&
+        badge.y - halfH < rect.y + rect.height;
+      if (intersects) {
+        badge.y = clamp(
+          rect.y + rect.height + padding + halfH,
+          marginTop + halfH,
+          height - marginBottom - halfH
+        );
+      }
+    }
   };
   badges.forEach(clampBadge);
 
@@ -187,6 +234,9 @@ export function layoutNodeBadges(
       label: badge.anchor.label,
       ...(badge.anchor.category !== undefined
         ? { category: badge.anchor.category }
+        : {}),
+      ...(badge.anchor.accentColor !== undefined
+        ? { accentColor: badge.anchor.accentColor }
         : {}),
       anchorX: badge.anchorX,
       anchorY: badge.anchorY,

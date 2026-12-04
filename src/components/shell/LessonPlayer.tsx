@@ -228,102 +228,115 @@ export function LessonPlayer() {
         </div>
       )}
 
-      {/* Editorial Chapter & Active Step Hero Block */}
-      <div className="border border-[var(--rule)] bg-[var(--desk)] p-2.5">
+      {/* Active Step Card: the hero of the panel */}
+      <div
+        data-testid="lesson-step-card"
+        className="border-2 border-[var(--ink)] bg-[var(--paper)] p-3.5 shadow-[3px_3px_0_0_rgba(22,27,38,0.12)]"
+      >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
-            {activeChapter.order}. {activeChapter.title}
+          <span className="min-w-0 truncate font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+            Chapter {activeChapter.order} · {activeChapter.title}
           </span>
           <span
             data-testid="lesson-flow-badge"
-            className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${flowMeta.className}`}
+            className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${flowMeta.className}`}
           >
             {flowMeta.label}
           </span>
         </div>
 
-        <div className="mt-1 flex items-baseline gap-2.5">
-          <span className="atlas-phase-num text-[34px] text-[var(--ink)]">
-            {String(activeChapter.order).padStart(2, "0")}
-          </span>
-          <h2 className="atlas-serif-title text-[22px] leading-[1.1] text-[var(--ink)]">
-            {activeStep.title}
-          </h2>
-        </div>
+        <h2 className="atlas-serif-title mt-2 text-[26px] leading-[1.08] text-[var(--ink)]">
+          {activeStep.title}
+        </h2>
 
-        <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
+        <p className="mt-2 text-[13.5px] leading-[1.55] text-[var(--ink)]">
           {activeStep.summary}
         </p>
 
         {activeStep.inspectHint && (
-          <p className="mt-1.5 border-l-2 border-[var(--flow-sync)] pl-2 font-mono text-[11px] text-[var(--ink-2)]">
+          <p className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#eff6ff] py-1 pl-2 pr-1.5 text-[12px] leading-[1.45] text-[#1e3a8a]">
             {activeStep.inspectHint}
           </p>
         )}
 
-        {/* Step Navigation Controls */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--rule)] pt-2">
+        {/* Step Navigation: one primary action, one secondary */}
+        <div className="mt-3.5 flex items-stretch gap-2">
           <button
             type="button"
             aria-label="Previous Lesson Step"
             disabled={!lessonState.prevStep}
             onClick={prevLessonStep}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 font-mono text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            ← Prev Step
+            ← Back
           </button>
           <button
             type="button"
             aria-label="Next Lesson Step"
             disabled={!lessonState.nextStep}
             onClick={nextLessonStep}
-            className="border border-[var(--ink)] bg-[var(--ink)] px-2.5 py-1 font-mono text-[11px] font-medium text-white hover:bg-[#232938] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex flex-1 items-center justify-center gap-2 border border-[var(--ink)] bg-[var(--ink)] px-3 py-2 font-mono text-[13px] font-semibold text-white transition-colors hover:bg-[#232938] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Next Step →
+            {lessonState.nextStep ? "Next step" : "Lesson complete"}
+            <span aria-hidden="true">→</span>
           </button>
+        </div>
+
+        {/* Camera focus: one compact segmented control */}
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--ink-3)]">
+            Camera
+          </span>
+          <div
+            role="group"
+            aria-label="Lesson Camera Focus Controls"
+            className="flex divide-x divide-[var(--rule)] border border-[var(--rule)] bg-[var(--paper)]"
+          >
+            <button
+              type="button"
+              aria-label="Focus Component"
+              title="Frame the step's main component"
+              onClick={() =>
+                requestCameraFocus("focus-component", activeStep.primaryComponentId)
+              }
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af]"
+            >
+              Component
+            </button>
+            <button
+              type="button"
+              aria-label="Focus Path"
+              title="Frame the step's request path"
+              disabled={!primaryConnectionId}
+              onClick={() => {
+                if (primaryConnectionId) {
+                  requestCameraFocus("focus-connection", primaryConnectionId);
+                }
+              }}
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Path
+            </button>
+            <button
+              type="button"
+              aria-label="Fit Architecture"
+              title="Fit the whole architecture"
+              onClick={() => requestCameraFocus("overview")}
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af]"
+            >
+              Fit all
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex justify-end">
           <button
             type="button"
             aria-label="Restart Lesson"
             onClick={restartLesson}
-            className="ml-auto border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+            className="font-mono text-[11px] text-[var(--ink-3)] underline-offset-2 hover:text-[var(--ink)] hover:underline"
           >
-            Restart
-          </button>
-        </div>
-
-        {/* Camera Focus Controls */}
-        <div
-          role="group"
-          aria-label="Lesson Camera Focus Controls"
-          className="mt-1.5 flex flex-wrap items-center gap-1"
-        >
-          <button
-            type="button"
-            onClick={() =>
-              requestCameraFocus("focus-component", activeStep.primaryComponentId)
-            }
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
-          >
-            Focus Component
-          </button>
-          <button
-            type="button"
-            disabled={!primaryConnectionId}
-            onClick={() => {
-              if (primaryConnectionId) {
-                requestCameraFocus("focus-connection", primaryConnectionId);
-              }
-            }}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Focus Path
-          </button>
-          <button
-            type="button"
-            onClick={() => requestCameraFocus("overview")}
-            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
-          >
-            Fit Architecture
+            ↺ Restart lesson
           </button>
         </div>
       </div>

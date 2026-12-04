@@ -47,6 +47,9 @@ export function StructuredLearningGuide({
     H: false,
     I: false,
   });
+  // Progressive disclosure: the A–I reference sections stay collapsed behind a
+  // single toggle so the active step stays the focus of the panel.
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [localQuizSelection, setLocalQuizSelection] = useState<
     Record<string, string>
   >({});
@@ -77,28 +80,37 @@ export function StructuredLearningGuide({
       data-testid="structured-learning-guide"
       className="atlas-datasheet space-y-2.5"
     >
-      {/* Guide Header + LLD Drilldown CTA */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="border border-[var(--ink)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)]">
-              {entry.tierLabel}
-            </span>
-            <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-3)]">
-              {entry.primitiveType}
-            </span>
-          </div>
-          <h3 className="atlas-serif-title mt-1 text-[20px] leading-tight text-[var(--ink)]">
-            {overrideTitle ?? entry.title}
-          </h3>
-        </div>
-
+      {/* Compact component summary + single disclosure toggle for A–I */}
+      <div className="border border-[var(--rule)] bg-[var(--paper)]">
         <button
           type="button"
-          onClick={toggleAllDeep}
-          className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          data-testid="component-guide-toggle"
+          aria-expanded={isGuideOpen}
+          aria-controls="component-guide-sections"
+          onClick={() => setIsGuideOpen((open) => !open)}
+          className="flex w-full items-start justify-between gap-2 px-2.5 py-2 text-left transition-colors hover:bg-[var(--desk)]"
         >
-          {allExpanded ? "Collapse E–I" : "Expand E–I"}
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-3)]">
+                Component guide
+              </span>
+              <span className="border border-[var(--rule)] bg-[var(--desk)] px-1 py-px font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--ink-2)]">
+                {entry.tierLabel}
+              </span>
+            </span>
+            <span className="atlas-serif-title mt-0.5 block text-[18px] leading-tight text-[var(--ink)]">
+              {overrideTitle ?? entry.title}
+            </span>
+            {!isGuideOpen && (
+              <span className="mt-1 line-clamp-2 block text-[12px] leading-[1.45] text-[var(--ink-2)]">
+                {overrideSummary ?? entry.whatIsThis}
+              </span>
+            )}
+          </span>
+          <span className="mt-0.5 shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[var(--ink-2)]">
+            {isGuideOpen ? "Collapse ▲" : "Expand ▼"}
+          </span>
         </button>
       </div>
 
@@ -114,322 +126,341 @@ export function StructuredLearningGuide({
         </button>
       )}
 
-      {/* A. What is this? */}
-      <div className="border-t border-[var(--rule)] pt-2">
-        <div className="flex items-center gap-2">
-          <span className="atlas-section-index">A</span>
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-            What is this?
-          </span>
-        </div>
-        <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink)]">
-          {overrideSummary ?? entry.whatIsThis}
-        </p>
-      </div>
-
-      {/* B. Why do we need it? */}
-      <div className="border-t border-[var(--rule-soft)] pt-2">
-        <div className="flex items-center gap-2">
-          <span className="atlas-section-index">B</span>
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-            Why do we need it?
-          </span>
-        </div>
-        <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
-          {entry.whyWeNeedIt}
-        </p>
-      </div>
-
-      {/* C. How does it work? */}
-      <div className="border-t border-[var(--rule-soft)] pt-2">
-        <div className="flex items-center gap-2">
-          <span className="atlas-section-index">C</span>
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-            How does it work?
-          </span>
-        </div>
-        <ol className="mt-1.5 space-y-1">
-          {entry.howItWorks.map((stepText, idx) => (
-            <li
-              key={`${entry.primitiveType}-how-${idx}`}
-              className="flex items-start gap-2 text-[12px] leading-[1.4] text-[var(--ink-2)]"
-            >
-              <span className="mt-0.5 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]">
-                0{idx + 1}
-              </span>
-              <span>{stepText}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* D. Request lifecycle */}
-      <div className="border-t border-[var(--rule-soft)] pt-2">
-        <div className="flex items-center gap-2">
-          <span className="atlas-section-index">D</span>
-          <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-            Request lifecycle
-          </span>
-        </div>
-        <div className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
-          {entry.requestLifecycle.map((stage) => {
-            const phaseAccent =
-              stage.phase === "incoming"
-                ? "text-[var(--flow-sync)]"
-                : stage.phase === "internal"
-                  ? "text-[var(--ink)]"
-                  : "text-[var(--flow-response)]";
-            return (
-              <div key={stage.label} className="px-2 py-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-medium text-[var(--ink)]">
-                    {stage.label}
-                  </span>
-                  <span
-                    className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${phaseAccent}`}
-                  >
-                    {stage.phase}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--ink-2)]">
-                  {stage.detail}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* E. Internal architecture */}
-      <div className="border-t border-[var(--rule)] pt-1.5">
-        <button
-          type="button"
-          aria-expanded={Boolean(openSections.E)}
-          onClick={() => toggleSection("E")}
-          className="flex w-full items-center justify-between gap-2 py-1 text-left"
+      {isGuideOpen && (
+        <div
+          id="component-guide-sections"
+          data-testid="component-guide-sections"
+          className="space-y-2.5"
         >
-          <span className="flex items-center gap-2">
-            <span className="atlas-section-index">E</span>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={toggleAllDeep}
+            className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+          >
+            {allExpanded ? "Collapse E–I" : "Expand E–I"}
+          </button>
+        </div>
+
+        {/* A. What is this? */}
+        <div className="border-t border-[var(--rule)] pt-2">
+          <div className="flex items-center gap-2">
+            <span className="atlas-section-index">A</span>
             <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-              Internal architecture
+              What is this?
             </span>
-          </span>
-          <span className="font-mono text-[11px] text-[var(--ink-3)]">
-            {openSections.E ? "−" : "+"}
-          </span>
-        </button>
-        {openSections.E && (
-          <div className="mt-1.5 space-y-1.5 pb-1">
-            <p className="text-[12px] leading-[1.45] text-[var(--ink-2)]">
-              {entry.internalArchitecture.summary}
-            </p>
-            <ul className="divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
-              {entry.internalArchitecture.modules.map((mod) => (
-                <li key={mod.partId} className="px-2 py-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] font-semibold text-[var(--ink)]">
-                      {mod.name}
-                    </span>
-                    <span className="font-mono text-[11px] text-[var(--ink-3)]">
-                      {mod.partId}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[var(--ink-2)]">{mod.role}</p>
-                  {mod.lldModule && (
-                    <p className="mt-0.5 font-mono text-[11px] text-[var(--flow-sync)]">
-                      LLD: {mod.lldModule}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
           </div>
-        )}
-      </div>
+          <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink)]">
+            {overrideSummary ?? entry.whatIsThis}
+          </p>
+        </div>
 
-      {/* F. Real-world example */}
-      <div className="border-t border-[var(--rule-soft)] pt-1.5">
-        <button
-          type="button"
-          aria-expanded={Boolean(openSections.F)}
-          onClick={() => toggleSection("F")}
-          className="flex w-full items-center justify-between gap-2 py-1 text-left"
-        >
-          <span className="flex items-center gap-2">
-            <span className="atlas-section-index">F</span>
+        {/* B. Why do we need it? */}
+        <div className="border-t border-[var(--rule-soft)] pt-2">
+          <div className="flex items-center gap-2">
+            <span className="atlas-section-index">B</span>
             <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-              Real-world example
+              Why do we need it?
             </span>
-          </span>
-          <span className="font-mono text-[11px] text-[var(--ink-3)]">
-            {openSections.F ? "−" : "+"}
-          </span>
-        </button>
-        {openSections.F && (
-          <div className="mt-1.5 space-y-1.5 pb-1">
-            {entry.realWorldExamples.map((ex) => (
-              <div
-                key={ex.system}
-                className="border border-[var(--rule)] bg-[var(--desk)] px-2.5 py-1.5"
+          </div>
+          <p className="mt-1.5 text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
+            {entry.whyWeNeedIt}
+          </p>
+        </div>
+
+        {/* C. How does it work? */}
+        <div className="border-t border-[var(--rule-soft)] pt-2">
+          <div className="flex items-center gap-2">
+            <span className="atlas-section-index">C</span>
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+              How does it work?
+            </span>
+          </div>
+          <ol className="mt-1.5 space-y-1">
+            {entry.howItWorks.map((stepText, idx) => (
+              <li
+                key={`${entry.primitiveType}-how-${idx}`}
+                className="flex items-start gap-2 text-[12px] leading-[1.4] text-[var(--ink-2)]"
               >
-                <div className="font-mono text-[11px] font-semibold text-[var(--ink)]">
-                  {ex.system}
-                </div>
-                <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--ink-2)]">
-                  {ex.context}
-                </p>
-              </div>
+                <span className="mt-0.5 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[var(--ink)]">
+                  0{idx + 1}
+                </span>
+                <span>{stepText}</span>
+              </li>
             ))}
-          </div>
-        )}
-      </div>
+          </ol>
+        </div>
 
-      {/* G. Failure scenarios */}
-      <div className="border-t border-[var(--rule-soft)] pt-1.5">
-        <button
-          type="button"
-          aria-expanded={Boolean(openSections.G)}
-          onClick={() => toggleSection("G")}
-          className="flex w-full items-center justify-between gap-2 py-1 text-left"
-        >
-          <span className="flex items-center gap-2">
-            <span className="atlas-section-index">G</span>
+        {/* D. Request lifecycle */}
+        <div className="border-t border-[var(--rule-soft)] pt-2">
+          <div className="flex items-center gap-2">
+            <span className="atlas-section-index">D</span>
             <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-              Failure scenarios
+              Request lifecycle
             </span>
-            {activeScenario !== "nominal" && (
-              <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]">
-                {activeScenario}
-              </span>
-            )}
-          </span>
-          <span className="font-mono text-[11px] text-[var(--ink-3)]">
-            {openSections.G ? "−" : "+"}
-          </span>
-        </button>
-        {openSections.G && (
-          <div className="mt-1.5 space-y-1.5 pb-1">
-            {entry.failureScenarios.map((fail, idx) => {
-              const matchesScenario =
-                activeScenario !== "nominal" &&
-                fail.scenarioTag === activeScenario;
+          </div>
+          <div className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
+            {entry.requestLifecycle.map((stage) => {
+              const phaseAccent =
+                stage.phase === "incoming"
+                  ? "text-[var(--flow-sync)]"
+                  : stage.phase === "internal"
+                    ? "text-[var(--ink)]"
+                    : "text-[var(--flow-response)]";
               return (
-                <div
-                  key={`${entry.primitiveType}-fail-${idx}`}
-                  className={`border px-2.5 py-1.5 text-[11.5px] leading-[1.4] ${
-                    matchesScenario
-                      ? "border-[var(--flow-critical)] bg-[#fef2f2]"
-                      : "border-[var(--rule)] bg-[var(--paper)]"
-                  }`}
-                >
-                  <div className="font-semibold text-[var(--ink)]">
-                    Trigger: {fail.trigger}
+                <div key={stage.label} className="px-2 py-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-[var(--ink)]">
+                      {stage.label}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] font-semibold uppercase tracking-wider ${phaseAccent}`}
+                    >
+                      {stage.phase}
+                    </span>
                   </div>
-                  <p className="mt-0.5 text-[var(--ink-2)]">
-                    <strong className="font-medium text-[var(--ink)]">
-                      Cascade:
-                    </strong>{" "}
-                    {fail.cascadeRisk}
-                  </p>
-                  <p className="mt-0.5 text-[var(--ink-2)]">
-                    <strong className="font-medium text-[#065f46]">
-                      Mitigation:
-                    </strong>{" "}
-                    {fail.mitigation}
+                  <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--ink-2)]">
+                    {stage.detail}
                   </p>
                 </div>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* H. Performance considerations */}
-      <div className="border-t border-[var(--rule-soft)] pt-1.5">
-        <button
-          type="button"
-          aria-expanded={Boolean(openSections.H)}
-          onClick={() => toggleSection("H")}
-          className="flex w-full items-center justify-between gap-2 py-1 text-left"
-        >
-          <span className="flex items-center gap-2">
-            <span className="atlas-section-index">H</span>
-            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-              Performance considerations
+        {/* E. Internal architecture */}
+        <div className="border-t border-[var(--rule)] pt-1.5">
+          <button
+            type="button"
+            aria-expanded={Boolean(openSections.E)}
+            onClick={() => toggleSection("E")}
+            className="flex w-full items-center justify-between gap-2 py-1 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <span className="atlas-section-index">E</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+                Internal architecture
+              </span>
             </span>
-          </span>
-          <span className="font-mono text-[11px] text-[var(--ink-3)]">
-            {openSections.H ? "−" : "+"}
-          </span>
-        </button>
-        {openSections.H && (
-          <div className="mt-1.5 space-y-1.5 pb-1 text-[11.5px]">
-            <dl className="divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
-              <div className="px-2 py-1">
-                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
-                  Latency Profile
-                </dt>
-                <dd className="text-[var(--ink)]">
-                  {entry.performanceConsiderations.latencyProfile}
-                </dd>
-              </div>
-              <div className="px-2 py-1">
-                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
-                  Throughput Driver
-                </dt>
-                <dd className="text-[var(--ink)]">
-                  {entry.performanceConsiderations.throughputDriver}
-                </dd>
-              </div>
-              <div className="px-2 py-1">
-                <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
-                  Primary Bottleneck
-                </dt>
-                <dd className="text-[var(--ink)]">
-                  {entry.performanceConsiderations.primaryBottleneck}
-                </dd>
-              </div>
-            </dl>
-            <ul className="list-disc space-y-0.5 pl-4 text-[var(--ink-2)]">
-              {entry.performanceConsiderations.scalingKnobs.map((knob) => (
-                <li key={knob}>{knob}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              {openSections.E ? "−" : "+"}
+            </span>
+          </button>
+          {openSections.E && (
+            <div className="mt-1.5 space-y-1.5 pb-1">
+              <p className="text-[12px] leading-[1.45] text-[var(--ink-2)]">
+                {entry.internalArchitecture.summary}
+              </p>
+              <ul className="divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
+                {entry.internalArchitecture.modules.map((mod) => (
+                  <li key={mod.partId} className="px-2 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-semibold text-[var(--ink)]">
+                        {mod.name}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--ink-3)]">
+                        {mod.partId}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[var(--ink-2)]">{mod.role}</p>
+                    {mod.lldModule && (
+                      <p className="mt-0.5 font-mono text-[11px] text-[var(--flow-sync)]">
+                        LLD: {mod.lldModule}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
 
-      {/* I. Interview perspective */}
-      <div className="border-t border-[var(--rule-soft)] pt-1.5">
-        <button
-          type="button"
-          aria-expanded={Boolean(openSections.I)}
-          onClick={() => toggleSection("I")}
-          className="flex w-full items-center justify-between gap-2 py-1 text-left"
-        >
-          <span className="flex items-center gap-2">
-            <span className="atlas-section-index">I</span>
-            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
-              Interview perspective
+        {/* F. Real-world example */}
+        <div className="border-t border-[var(--rule-soft)] pt-1.5">
+          <button
+            type="button"
+            aria-expanded={Boolean(openSections.F)}
+            onClick={() => toggleSection("F")}
+            className="flex w-full items-center justify-between gap-2 py-1 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <span className="atlas-section-index">F</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+                Real-world example
+              </span>
             </span>
-          </span>
-          <span className="font-mono text-[11px] text-[var(--ink-3)]">
-            {openSections.I ? "−" : "+"}
-          </span>
-        </button>
-        {openSections.I && (
-          <div className="mt-1.5 space-y-1.5 border-l-2 border-[var(--ink)] bg-[var(--desk)] px-2.5 py-2 text-[11.5px]">
-            <p className="font-medium text-[var(--ink)]">
-              “{entry.interviewPerspective.prompt}”
-            </p>
-            <ul className="list-disc space-y-0.5 pl-4 text-[var(--ink-2)]">
-              {entry.interviewPerspective.tradeOffs.map((tradeOff) => (
-                <li key={tradeOff}>{tradeOff}</li>
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              {openSections.F ? "−" : "+"}
+            </span>
+          </button>
+          {openSections.F && (
+            <div className="mt-1.5 space-y-1.5 pb-1">
+              {entry.realWorldExamples.map((ex) => (
+                <div
+                  key={ex.system}
+                  className="border border-[var(--rule)] bg-[var(--desk)] px-2.5 py-1.5"
+                >
+                  <div className="font-mono text-[11px] font-semibold text-[var(--ink)]">
+                    {ex.system}
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] leading-[1.4] text-[var(--ink-2)]">
+                    {ex.context}
+                  </p>
+                </div>
               ))}
-            </ul>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+
+        {/* G. Failure scenarios */}
+        <div className="border-t border-[var(--rule-soft)] pt-1.5">
+          <button
+            type="button"
+            aria-expanded={Boolean(openSections.G)}
+            onClick={() => toggleSection("G")}
+            className="flex w-full items-center justify-between gap-2 py-1 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <span className="atlas-section-index">G</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+                Failure scenarios
+              </span>
+              {activeScenario !== "nominal" && (
+                <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]">
+                  {activeScenario}
+                </span>
+              )}
+            </span>
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              {openSections.G ? "−" : "+"}
+            </span>
+          </button>
+          {openSections.G && (
+            <div className="mt-1.5 space-y-1.5 pb-1">
+              {entry.failureScenarios.map((fail, idx) => {
+                const matchesScenario =
+                  activeScenario !== "nominal" &&
+                  fail.scenarioTag === activeScenario;
+                return (
+                  <div
+                    key={`${entry.primitiveType}-fail-${idx}`}
+                    className={`border px-2.5 py-1.5 text-[11.5px] leading-[1.4] ${
+                      matchesScenario
+                        ? "border-[var(--flow-critical)] bg-[#fef2f2]"
+                        : "border-[var(--rule)] bg-[var(--paper)]"
+                    }`}
+                  >
+                    <div className="font-semibold text-[var(--ink)]">
+                      Trigger: {fail.trigger}
+                    </div>
+                    <p className="mt-0.5 text-[var(--ink-2)]">
+                      <strong className="font-medium text-[var(--ink)]">
+                        Cascade:
+                      </strong>{" "}
+                      {fail.cascadeRisk}
+                    </p>
+                    <p className="mt-0.5 text-[var(--ink-2)]">
+                      <strong className="font-medium text-[#065f46]">
+                        Mitigation:
+                      </strong>{" "}
+                      {fail.mitigation}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* H. Performance considerations */}
+        <div className="border-t border-[var(--rule-soft)] pt-1.5">
+          <button
+            type="button"
+            aria-expanded={Boolean(openSections.H)}
+            onClick={() => toggleSection("H")}
+            className="flex w-full items-center justify-between gap-2 py-1 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <span className="atlas-section-index">H</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+                Performance considerations
+              </span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              {openSections.H ? "−" : "+"}
+            </span>
+          </button>
+          {openSections.H && (
+            <div className="mt-1.5 space-y-1.5 pb-1 text-[11.5px]">
+              <dl className="divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
+                <div className="px-2 py-1">
+                  <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
+                    Latency Profile
+                  </dt>
+                  <dd className="text-[var(--ink)]">
+                    {entry.performanceConsiderations.latencyProfile}
+                  </dd>
+                </div>
+                <div className="px-2 py-1">
+                  <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
+                    Throughput Driver
+                  </dt>
+                  <dd className="text-[var(--ink)]">
+                    {entry.performanceConsiderations.throughputDriver}
+                  </dd>
+                </div>
+                <div className="px-2 py-1">
+                  <dt className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
+                    Primary Bottleneck
+                  </dt>
+                  <dd className="text-[var(--ink)]">
+                    {entry.performanceConsiderations.primaryBottleneck}
+                  </dd>
+                </div>
+              </dl>
+              <ul className="list-disc space-y-0.5 pl-4 text-[var(--ink-2)]">
+                {entry.performanceConsiderations.scalingKnobs.map((knob) => (
+                  <li key={knob}>{knob}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* I. Interview perspective */}
+        <div className="border-t border-[var(--rule-soft)] pt-1.5">
+          <button
+            type="button"
+            aria-expanded={Boolean(openSections.I)}
+            onClick={() => toggleSection("I")}
+            className="flex w-full items-center justify-between gap-2 py-1 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <span className="atlas-section-index">I</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink-2)]">
+                Interview perspective
+              </span>
+            </span>
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              {openSections.I ? "−" : "+"}
+            </span>
+          </button>
+          {openSections.I && (
+            <div className="mt-1.5 space-y-1.5 border-l-2 border-[var(--ink)] bg-[var(--desk)] px-2.5 py-2 text-[11.5px]">
+              <p className="font-medium text-[var(--ink)]">
+                “{entry.interviewPerspective.prompt}”
+              </p>
+              <ul className="list-disc space-y-0.5 pl-4 text-[var(--ink-2)]">
+                {entry.interviewPerspective.tradeOffs.map((tradeOff) => (
+                  <li key={tradeOff}>{tradeOff}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        </div>
+      )}
 
       {/* J. Knowledge check */}
       {chapterQuiz && onAnswerChapterQuiz ? (

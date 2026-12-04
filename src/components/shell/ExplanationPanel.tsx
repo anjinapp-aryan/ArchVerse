@@ -124,7 +124,10 @@ export function ExplanationPanel() {
         Focus: {activePhase.focusArea}
       </p>
 
-      <p className="text-[12.5px] leading-[1.45] text-[var(--ink-2)]">
+      <p
+        data-testid="shell-phase-summary"
+        className="border-l-2 border-[var(--ink)] pl-2.5 text-[13.5px] leading-[1.55] text-[var(--ink)]"
+      >
         {activePhase.summary}
       </p>
 

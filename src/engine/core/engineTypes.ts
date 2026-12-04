@@ -69,6 +69,8 @@ export interface SceneAnnotationAnchor {
   readonly worldPosition: readonly [number, number, number];
   /** Concise on-node badge text; falls back to `label`. */
   readonly shortLabel?: string;
+  /** Optional role accent (hex) for the badge dot, matching the 3D accent. */
+  readonly accentColor?: string;
 }
 
 export interface ProjectedAnnotation {
@@ -88,6 +90,8 @@ export interface ProjectedAnnotation {
   readonly badgeWidth?: number;
   /** True while a simulated request is arriving at / leaving this node. */
   readonly active?: boolean;
+  /** Role accent (hex) for the badge dot, when the scene provides one. */
+  readonly accentColor?: string;
 }
 
 /**

@@ -18,9 +18,36 @@ export interface FitVantageOptions {
   readonly maxEdgeX?: number;
   /** Farthest NDC y any content corner may reach. */
   readonly maxEdgeY?: number;
+  /**
+   * Asymmetric vertical band: highest NDC y content may reach (defaults to
+   * `maxEdgeY`). Lower it to keep a top overlay (e.g. the metrics strip) clear.
+   */
+  readonly maxEdgeYTop?: number;
+  /** Lowest NDC y content may reach, as a positive number (defaults to `maxEdgeY`). */
+  readonly maxEdgeYBottom?: number;
+  /**
+   * Fit against the corners of each primitive's own bounds instead of the
+   * corners of their union. Diagonal layouts project far tighter this way, so
+   * the camera can come closer and fill the canvas vertically.
+   */
+  readonly perPrimitiveCorners?: boolean;
   readonly aspect?: number;
   readonly minDistance?: number;
 }
+
+/**
+ * Fit for canvases carrying the live metrics strip (top-left) and pill badges
+ * above nodes: fit each primitive's own corners, let the horizontal edges
+ * bind, and keep the top of the canvas clear. The bottom keeps clear of the
+ * flow legend.
+ */
+export const OVERLAY_SAFE_FIT: FitVantageOptions = {
+  perPrimitiveCorners: true,
+  targetFill: 0.95,
+  maxEdgeX: 0.84,
+  maxEdgeYTop: 0.6,
+  maxEdgeYBottom: 0.82,
+};
 
 const DEFAULT_TARGET_FILL = 0.7;
 const DEFAULT_MAX_EDGE_X = 0.76;
@@ -62,7 +89,8 @@ function measureFrame(
   aspect: number,
   targetFill: number,
   maxEdgeX: number,
-  maxEdgeY: number
+  maxTop: number,
+  maxBottom: number
 ): FrameMeasure {
   const camera = new THREE.PerspectiveCamera(fov, aspect, 0.05, 5000);
   camera.position.copy(position);
@@ -88,9 +116,12 @@ function measureFrame(
   }
   const spanFill = Math.max(maxX - minX, maxY - minY) / 2;
   const edgeX = Math.max(Math.abs(minX), Math.abs(maxX));
-  const edgeY = Math.max(Math.abs(minY), Math.abs(maxY));
+  // Vertical band [-maxBottom, maxTop]: content is centred on the band's
+  // midpoint, so its half-height must fit within the band's half-height.
+  const halfBand = (maxTop + maxBottom) / 2;
+  const halfSpanY = (maxY - minY) / 2;
   return {
-    ratio: Math.max(spanFill / targetFill, edgeX / maxEdgeX, edgeY / maxEdgeY),
+    ratio: Math.max(spanFill / targetFill, edgeX / maxEdgeX, halfSpanY / halfBand),
     centerX: (minX + maxX) / 2,
     centerY: (minY + maxY) / 2,
     camera,
@@ -106,7 +137,9 @@ function measureFrame(
 export function fitVantageToBox(
   vantage: CameraVantage,
   box: THREE.Box3,
-  options: FitVantageOptions = {}
+  options: FitVantageOptions = {},
+  /** Optional per-object bounds whose corners are fitted instead of `box`'s. */
+  cornerBoxes?: readonly THREE.Box3[]
 ): CameraVantage {
   if (box.isEmpty()) {
     return vantage;
@@ -114,6 +147,10 @@ export function fitVantageToBox(
   const targetFill = options.targetFill ?? DEFAULT_TARGET_FILL;
   const maxEdgeX = options.maxEdgeX ?? DEFAULT_MAX_EDGE_X;
   const maxEdgeY = options.maxEdgeY ?? DEFAULT_MAX_EDGE_Y;
+  const maxTop = options.maxEdgeYTop ?? maxEdgeY;
+  const maxBottom = options.maxEdgeYBottom ?? maxEdgeY;
+  // NDC y the content centre should land on (0 for a symmetric band).
+  const bandCenterY = (maxTop - maxBottom) / 2;
   const aspect = options.aspect ?? REFERENCE_VIEWPORT_ASPECT;
   const minDistance = options.minDistance ?? DEFAULT_MIN_DISTANCE;
   const fov = vantage.fov ?? 42;
@@ -127,7 +164,11 @@ export function fitVantageToBox(
     return vantage;
   }
 
-  const corners = boxCorners(box);
+  const usableCornerBoxes = (cornerBoxes ?? []).filter((b) => !b.isEmpty());
+  const corners =
+    usableCornerBoxes.length > 0
+      ? usableCornerBoxes.flatMap((b) => boxCorners(b))
+      : boxCorners(box);
   let distance = Math.max(
     minDistance,
     new THREE.Vector3(...vantage.position).distanceTo(
@@ -148,25 +189,28 @@ export function fitVantageToBox(
       aspect,
       targetFill,
       maxEdgeX,
-      maxEdgeY
+      maxTop,
+      maxBottom
     );
     if (!Number.isFinite(frame.ratio) || frame.ratio <= 0) {
       break;
     }
     // Pan the target in the camera plane so the projected content rectangle
-    // is centered; otherwise one edge margin binds long before the fill.
+    // is centered on the allowed band; otherwise one edge margin binds long
+    // before the fill.
+    const offsetY = frame.centerY - bandCenterY;
     const halfHeight = distance * tanHalfFov;
     right.setFromMatrixColumn(frame.camera.matrixWorld, 0);
     up.setFromMatrixColumn(frame.camera.matrixWorld, 1);
     target
       .addScaledVector(right, frame.centerX * halfHeight * aspect)
-      .addScaledVector(up, frame.centerY * halfHeight);
+      .addScaledVector(up, offsetY * halfHeight);
 
     const next = Math.max(minDistance, distance * frame.ratio);
     const settled =
       Math.abs(next - distance) < 1e-3 &&
       Math.abs(frame.centerX) < 1e-3 &&
-      Math.abs(frame.centerY) < 1e-3;
+      Math.abs(offsetY) < 1e-3;
     distance = next;
     if (settled) {
       break;
@@ -180,6 +224,43 @@ export function fitVantageToBox(
     target: [round(target.x), round(target.y), round(target.z)],
     ...(vantage.fov !== undefined ? { fov: vantage.fov } : {}),
   };
+}
+
+/**
+ * Everything needed to redo a scene's isometric fit for another canvas aspect.
+ * Stored on the scene root (`userData.isometricFit`) by `defineDraftingScene`.
+ */
+export interface IsometricFitSpec {
+  readonly baseVantage: CameraVantage;
+  readonly bounds: THREE.Box3;
+  readonly cornerBoxes: readonly THREE.Box3[];
+  readonly options: FitVantageOptions;
+}
+
+export function isIsometricFitSpec(value: unknown): value is IsometricFitSpec {
+  if (!value || typeof value !== "object") return false;
+  const spec = value as Partial<IsometricFitSpec>;
+  return (
+    spec.bounds instanceof THREE.Box3 &&
+    Array.isArray(spec.cornerBoxes) &&
+    typeof spec.baseVantage === "object" &&
+    typeof spec.options === "object"
+  );
+}
+
+/** Re-runs a stored isometric fit for the given canvas aspect. */
+export function refitIsometricForAspect(
+  spec: IsometricFitSpec,
+  aspect: number
+): CameraVantage {
+  const safeAspect =
+    Number.isFinite(aspect) && aspect > 0 ? aspect : REFERENCE_VIEWPORT_ASPECT;
+  return fitVantageToBox(
+    spec.baseVantage,
+    spec.bounds,
+    { ...spec.options, aspect: safeAspect },
+    spec.cornerBoxes
+  );
 }
 
 /** Union of world-space bounds of the given objects (ignores empty ones). */
