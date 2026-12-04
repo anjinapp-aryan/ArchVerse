@@ -5,6 +5,8 @@ test.describe("ArchVerse Drafting-Sheet Shell Smoke Tests (Phase 2)", () => {
     page,
     browser,
   }) => {
+    // Software-WebGL CI runners render far slower than local GPUs.
+    test.setTimeout(90_000);
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {

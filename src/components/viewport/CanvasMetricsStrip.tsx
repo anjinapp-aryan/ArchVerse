@@ -8,6 +8,8 @@ import {
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 
+const METRICS_BUCKET_MS = 200;
+
 const TONE_DOT: Readonly<Record<CanvasMetricTone, string>> = {
   ok: "#059669",
   warn: "#d97706",
@@ -32,7 +34,10 @@ const TONE_VALUE: Readonly<Record<CanvasMetricTone, string>> = {
  */
 export function CanvasMetricsStrip() {
   const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
-  const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
+  // 200ms buckets: the strip re-renders ~5x/s during playback, not every frame.
+  const currentTimeMs = useWorkspaceStore(
+    (s) => Math.floor(s.currentTimeMs / METRICS_BUCKET_MS) * METRICS_BUCKET_MS
+  );
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
   const isPlaying = useWorkspaceStore((s) => s.isPlaying);
 
