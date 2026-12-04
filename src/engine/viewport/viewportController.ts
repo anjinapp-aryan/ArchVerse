@@ -72,15 +72,19 @@ import {
   type SelectionTarget,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
-import { layoutNodeBadges } from "./nodeBadgeLayout";
-
-/** XZ radius (world units) within which an active hop endpoint lights a badge. */
-const ACTIVE_BADGE_RADIUS = 2.4;
 import { InteractionPicker } from "./interactionPicker";
+import { layoutNodeBadges } from "./nodeBadgeLayout";
 import {
   DEMO_CONDUIT_ROUTES,
   SimulationVisualOverlay,
+  computePacketViewScale,
 } from "./simulationAdapter";
+
+/** XZ radius (world units) within which an active hop endpoint lights a badge. */
+const ACTIVE_BADGE_RADIUS = 2.4;
+/** LLD flow look-back: samples x step = ~1.4s of simulated history. */
+const LLD_FLOW_LOOKBACK_STEPS = 4;
+const LLD_FLOW_LOOKBACK_STEP_MS = 350;
 
 const STATS_THROTTLE_MS = 250;
 const SIM_STORE_SYNC_MS = 60;
@@ -997,6 +1001,22 @@ export class ViewportController {
           state.activeScenario
         )
       );
+    } else if (
+      isLldScene &&
+      instance.connections !== undefined &&
+      instance.connections.length > 0
+    ) {
+      // LLD blueprints have no packet-level simulation; the overlay renders
+      // their projected active hops (packets, chevrons, flowActive) through
+      // the same pooled instanced meshes.
+      const overlay = new SimulationVisualOverlay(this.resources, {}, {
+        nodePositions: {},
+        connections: instance.connections,
+        enableNodeBeacons: false,
+      });
+      instance.root.add(overlay.group);
+      this.simulationOverlay = overlay;
+      this.simPlaybackTimeMs = state.currentTimeMs;
     }
 
     this.picker.setTargetRoot(instance.root);
@@ -1153,13 +1173,24 @@ export class ViewportController {
    */
   private syncConnectionFlowStates(): void {
     const connections = this.sceneManager.getActiveScene()?.connections;
-    if (!connections) {
-      return;
+    if (connections) {
+      for (const connection of connections) {
+        (
+          connection as typeof connection & { refreshVisualState?: () => void }
+        ).refreshVisualState?.();
+      }
     }
-    for (const connection of connections) {
-      (
-        connection as typeof connection & { refreshVisualState?: () => void }
-      ).refreshVisualState?.();
+    const overlay = this.simulationOverlay;
+    if (overlay) {
+      // Selection / lesson-highlight changes while paused still get their
+      // chevrons (single shared InstancedMesh; idempotent when unchanged).
+      overlay.syncFlowChevrons();
+      // Distance-adaptive packet size keeps packets legible when zoomed out.
+      const camera = this.cameraManager.getCamera();
+      const target = this.cameraManager.getControls().target;
+      overlay.setViewScale(
+        computePacketViewScale(camera.position.distanceTo(target))
+      );
     }
   }
 
@@ -1460,14 +1491,40 @@ export class ViewportController {
       return;
     }
 
-    const frame = selectSceneSimulationFrame(
-      current.sceneId ?? state.activeSceneId,
-      timeMs,
-      scenario
-    );
-    const projection = projectLldSimulation({ blueprint, frame, hldNodeId });
-    const nextComponents = projection.activeComponentIds;
-    const nextConnections = projection.activeConnectionIds;
+    // Union of the stage projections over a short deterministic look-back
+    // (events in the last ~1.4s of simulated time), so an internal hop stays
+    // lit long enough to read instead of flashing for a single 350ms window.
+    const componentSet = new Set<string>();
+    const connectionSet = new Set<string>();
+    for (let step = 0; step <= LLD_FLOW_LOOKBACK_STEPS; step++) {
+      const sampleMs = timeMs - step * LLD_FLOW_LOOKBACK_STEP_MS;
+      if (sampleMs < 0) break;
+      const frame = selectSceneSimulationFrame(
+        current.sceneId ?? state.activeSceneId,
+        sampleMs,
+        scenario
+      );
+      const projection = projectLldSimulation({ blueprint, frame, hldNodeId });
+      projection.activeComponentIds.forEach((id) => componentSet.add(id));
+      projection.activeConnectionIds.forEach((id) => connectionSet.add(id));
+    }
+    // Keep blueprint order for stable highlight / packet assignment.
+    const nextComponents = blueprint.internalComponents
+      .map((component) => component.id)
+      .filter((id) => componentSet.has(id));
+    const nextConnections = blueprint.internalConnections
+      .map((connection) => connection.id)
+      .filter((id) => connectionSet.has(id));
+
+    if (this.simulationOverlay) {
+      const flowChanged = this.simulationOverlay.applyExternalFlows(
+        nextConnections.map((connectionId) => ({ connectionId })),
+        timeMs
+      );
+      if (flowChanged) {
+        this.needsRender = true;
+      }
+    }
 
     const sameComponents =
       nextComponents.length === this.lessonHighlightedComponentIds.size &&
@@ -1479,6 +1536,8 @@ export class ViewportController {
     if (!sameComponents || !sameConnections) {
       this.setLessonHighlights(nextComponents, nextConnections);
     }
+    // Active LLD components drive the pill-badge accent.
+    this.refreshActiveBadges();
   }
 
   private applySimulationAt(

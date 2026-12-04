@@ -10,6 +10,9 @@ import {
   FLOW_CONDUIT,
   FLOW_INK,
   FLOW_PACKET,
+  FLOW_SEMANTIC_COLORS,
+  polylineLength,
+  samplePolylineAtDistance,
 } from "@/engine/primitives/flowStyle";
 import type {
   ConnectionInstance,
@@ -31,6 +34,11 @@ const HALO_Y_OFFSET = -0.015;
 const BEACON_Y_OFFSET = 0.012;
 const TANGENT_DELTA = 0.02;
 const FORWARD_Z = new THREE.Vector3(0, 0, 1);
+/** Node status ring radii (was 1.16..1.32: ~half the band width now). */
+export const BEACON_RING = { inner: 1.2, outer: 1.28 } as const;
+/** How far idle status rings are blended toward the paper colour. */
+export const BEACON_IDLE_PAPER_BLEND = 0.62;
+const BEACON_PAPER = new THREE.Color("#f8f9fb");
 
 export const DEMO_NODE_IDS = [
   "ingress-gateway",
@@ -608,6 +616,43 @@ function buildPacketBodyGeometry(
 interface ActiveFlowRoute {
   readonly points: readonly (readonly [number, number, number])[];
   readonly reverse: boolean;
+  /** Connection root, when known (used to de-duplicate highlight routes). */
+  readonly root?: THREE.Object3D;
+}
+
+/**
+ * A hop the caller wants rendered as live flow without a packet-level
+ * simulation (used by LLD blueprints, whose internal stages are projected
+ * from the HLD simulation rather than simulated packet by packet).
+ */
+export interface ExternalFlowHop {
+  readonly connectionId: string;
+  readonly reverse?: boolean;
+  readonly colorHex?: string;
+}
+
+/** World units per second for packets moved along external (LLD) hops. */
+const EXTERNAL_PACKET_SPEED = 2.6;
+
+/**
+ * Screen-size compensation for packets: world radius grows with camera
+ * distance so packets stay legible when zoomed out (same InstancedMesh, no
+ * extra draw calls). `referenceDistance` maps to scale 1.
+ */
+export const PACKET_VIEW_SCALE = {
+  referenceDistance: 22,
+  min: 0.9,
+  max: 1.75,
+} as const;
+
+export function computePacketViewScale(cameraDistance: number): number {
+  if (!Number.isFinite(cameraDistance) || cameraDistance <= 0) {
+    return 1;
+  }
+  return Math.min(
+    PACKET_VIEW_SCALE.max,
+    Math.max(PACKET_VIEW_SCALE.min, cameraDistance / PACKET_VIEW_SCALE.referenceDistance)
+  );
 }
 
 /**
@@ -637,7 +682,16 @@ export class SimulationVisualOverlay {
   private readonly packetTrailMesh: THREE.InstancedMesh;
   private readonly flowChevronMesh: THREE.InstancedMesh;
   private readonly connectionRootsById = new Map<string, THREE.Object3D>();
+  private readonly connectionPointsByRoot = new Map<
+    THREE.Object3D,
+    readonly (readonly [number, number, number])[]
+  >();
   private flowActiveRoots = new Set<THREE.Object3D>();
+  /** Packet-carrying routes from the last applied frame (chevron source). */
+  private packetFlowRoutes: readonly ActiveFlowRoute[] = [];
+  private lastChevronKey = "";
+  private lastFlowTimeMs = 0;
+  private viewScale = 1;
   private activeFlowEndpoints: ReadonlyArray<readonly [number, number, number]> =
     [];
 
@@ -686,6 +740,9 @@ export class SimulationVisualOverlay {
         continue;
       }
       this.connectionRootsById.set(conn.id, root);
+      if (conn.points && conn.points.length >= 2) {
+        this.connectionPointsByRoot.set(root, conn.points);
+      }
       const simId = conn.definition.simulationConnectionId;
       if (simId) {
         this.connectionRootsById.set(simId, root);
@@ -831,8 +888,10 @@ export class SimulationVisualOverlay {
     this.maxBeaconCount = beaconEntries.length;
 
     if (this.enableNodeBeacons && this.maxBeaconCount > 0) {
+      // Thin status ring: quiet at rest, vivid only while the node is busy or
+      // alerting (see BEACON_IDLE_PAPER_BLEND in the frame loop).
       const beaconGeo = resources.track(
-        new THREE.RingGeometry(1.16, 1.32, 32),
+        new THREE.RingGeometry(BEACON_RING.inner, BEACON_RING.outer, 48),
         "scene"
       );
       beaconGeo.rotateX(-Math.PI / 2);
@@ -855,7 +914,10 @@ export class SimulationVisualOverlay {
       this.beaconMesh.castShadow = false;
       this.beaconMesh.receiveShadow = false;
 
-      const defaultBeaconColor = new THREE.Color("#10b981");
+      const defaultBeaconColor = new THREE.Color("#10b981").lerp(
+        BEACON_PAPER,
+        BEACON_IDLE_PAPER_BLEND
+      );
       for (let i = 0; i < beaconEntries.length; i++) {
         const [, pos] = beaconEntries[i]!;
         this.dummy.position.set(pos[0], pos[1] + BEACON_Y_OFFSET, pos[2]);
@@ -942,10 +1004,19 @@ export class SimulationVisualOverlay {
       seen.add(key);
       const points = resolveRouteForPacket(packet, this.routes, mappingOptions);
       if (points && points.length >= 2) {
-        routes.push({ points, reverse });
+        routes.push(root ? { points, reverse, root } : { points, reverse });
       }
     }
 
+    this.commitActiveFlow(routes, nextRoots);
+    return routes;
+  }
+
+  /** Records active hops: flowActive flags, badge endpoints, chevron routes. */
+  private commitActiveFlow(
+    routes: readonly ActiveFlowRoute[],
+    nextRoots: Set<THREE.Object3D>
+  ): void {
     // Both ends of every active hop: the node a request is leaving and the
     // node it is arriving at (read by the badge overlay for the active accent).
     const endpoints: Array<readonly [number, number, number]> = [];
@@ -956,6 +1027,7 @@ export class SimulationVisualOverlay {
       if (last) endpoints.push(last);
     }
     this.activeFlowEndpoints = endpoints;
+    this.packetFlowRoutes = routes;
 
     for (const root of this.flowActiveRoots) {
       if (!nextRoots.has(root)) {
@@ -966,7 +1038,45 @@ export class SimulationVisualOverlay {
       root.userData.flowActive = true;
     }
     this.flowActiveRoots = nextRoots;
-    return routes;
+  }
+
+  /**
+   * Writes every directional chevron in the scene into the single shared
+   * InstancedMesh (1 draw call): hops carrying packets plus conduits that are
+   * lesson-highlighted or selected (and not dimmed). Cheap and idempotent —
+   * only rewrites buffers when the route set or scroll phase changes.
+   * Returns true when the chevron buffers changed.
+   */
+  public syncFlowChevrons(timeMs: number = this.lastFlowTimeMs): boolean {
+    const routes: ActiveFlowRoute[] = [...this.packetFlowRoutes];
+    const covered = new Set<THREE.Object3D>();
+    for (const route of routes) {
+      if (route.root) covered.add(route.root);
+    }
+    for (const [root, points] of this.connectionPointsByRoot) {
+      if (covered.has(root)) continue;
+      const data = root.userData;
+      const wanted =
+        data.selected === true ||
+        (data.dimmed !== true && data.highlightConnected === true);
+      if (wanted) {
+        covered.add(root);
+        routes.push({ points, reverse: false, root });
+      }
+    }
+
+    const phaseKey = Math.round(timeMs);
+    let key = `${phaseKey}|`;
+    for (const route of routes) {
+      const first = route.points[0];
+      key += `${route.reverse ? "r" : "f"}${first ? first.join(",") : ""}:${route.points.length};`;
+    }
+    if (key === this.lastChevronKey) {
+      return false;
+    }
+    this.lastChevronKey = key;
+    this.writeActiveFlowChevrons(routes, timeMs);
+    return true;
   }
 
   private writeActiveFlowChevrons(
@@ -990,6 +1100,184 @@ export class SimulationVisualOverlay {
     if (count > 0) {
       this.flowChevronMesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  /** Writes packet bodies, ink outlines, comet trails and halos. */
+  private writePacketInstances(packets: readonly VisualPacketDatum[]): void {
+    const activeCount = packets.length;
+    for (let i = 0; i < activeCount; i++) {
+      const packet = packets[i]!;
+      const tangent = packet.tangent ?? [0, 0, 1];
+      this.tangentScratch
+        .set(tangent[0], tangent[1], tangent[2])
+        .normalize();
+      if (this.tangentScratch.lengthSq() <= 1e-6) {
+        this.tangentScratch.set(0, 0, 1);
+      }
+
+      // Directional dart capsule aligned with the conduit travel vector
+      this.dummy.position.set(
+        packet.position[0],
+        packet.position[1],
+        packet.position[2]
+      );
+      this.dummy.quaternion.setFromUnitVectors(
+        FORWARD_Z,
+        this.tangentScratch
+      );
+      this.dummy.scale.setScalar(packet.scale * this.viewScale);
+      this.dummy.updateMatrix();
+      this.packetMesh.setMatrixAt(i, this.dummy.matrix);
+      this.colorScratch.set(packet.colorHex);
+      this.packetMesh.setColorAt(i, this.colorScratch);
+
+      this.dummy.scale.setScalar(packet.scale * this.viewScale * FLOW_PACKET.outlineScale);
+      this.dummy.updateMatrix();
+      this.packetOutlineMesh.setMatrixAt(i, this.dummy.matrix);
+
+      // Comet trail ghosts placed behind the packet along its travel vector.
+      for (let t = 0; t < FLOW_PACKET.trail.length; t++) {
+        const ghost = FLOW_PACKET.trail[t]!;
+        this.dummy.position.set(
+          packet.position[0] - this.tangentScratch.x * ghost.offset * this.viewScale,
+          packet.position[1] - this.tangentScratch.y * ghost.offset * this.viewScale,
+          packet.position[2] - this.tangentScratch.z * ghost.offset * this.viewScale
+        );
+        this.dummy.scale.setScalar(packet.scale * this.viewScale * ghost.scale);
+        this.dummy.updateMatrix();
+        const trailIndex = i * FLOW_PACKET.trail.length + t;
+        this.packetTrailMesh.setMatrixAt(trailIndex, this.dummy.matrix);
+        this.packetTrailMesh.setColorAt(trailIndex, this.colorScratch);
+      }
+
+      // Flat horizontal halo/ring beneath the packet for instant health legibility
+      const haloScale =
+        packet.scale * this.viewScale *
+        (packet.status === "failed"
+          ? 1.35
+          : packet.status === "delayed"
+            ? 1.2
+            : 1.0);
+      this.dummy.position.set(
+        packet.position[0],
+        packet.position[1] + HALO_Y_OFFSET,
+        packet.position[2]
+      );
+      this.dummy.quaternion.identity();
+      this.dummy.scale.setScalar(haloScale);
+      this.dummy.updateMatrix();
+      this.packetHaloMesh.setMatrixAt(i, this.dummy.matrix);
+      this.packetHaloMesh.setColorAt(i, this.colorScratch);
+    }
+    this.packetMesh.count = activeCount;
+    this.packetMesh.visible = activeCount > 0;
+    this.packetHaloMesh.count = activeCount;
+    this.packetHaloMesh.visible = activeCount > 0;
+    this.packetOutlineMesh.count = activeCount;
+    this.packetOutlineMesh.visible = activeCount > 0;
+    this.packetTrailMesh.count = activeCount * FLOW_PACKET.trail.length;
+    this.packetTrailMesh.visible = activeCount > 0;
+    if (activeCount > 0) {
+      this.packetOutlineMesh.instanceMatrix.needsUpdate = true;
+      this.packetTrailMesh.instanceMatrix.needsUpdate = true;
+      if (this.packetTrailMesh.instanceColor) {
+        this.packetTrailMesh.instanceColor.needsUpdate = true;
+      }
+      this.packetMesh.instanceMatrix.needsUpdate = true;
+      this.packetHaloMesh.instanceMatrix.needsUpdate = true;
+      if (this.packetMesh.instanceColor) {
+        this.packetMesh.instanceColor.needsUpdate = true;
+      }
+      if (this.packetHaloMesh.instanceColor) {
+        this.packetHaloMesh.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+
+  /**
+   * Distance-adaptive packet sizing. Rewrites the existing packet instances
+   * when the scale moves by more than 2%. Returns true when buffers changed.
+   */
+  public setViewScale(scale: number): boolean {
+    const next = Number.isFinite(scale) && scale > 0 ? scale : 1;
+    if (Math.abs(next - this.viewScale) / this.viewScale < 0.02) {
+      return false;
+    }
+    this.viewScale = next;
+    if (this.lastPackets.length > 0) {
+      this.writePacketInstances(this.lastPackets);
+      return true;
+    }
+    return false;
+  }
+
+  public getViewScale(): number {
+    return this.viewScale;
+  }
+
+  /**
+   * Renders live flow on hops supplied by the caller (LLD blueprints): moving
+   * outlined packets, flowActive conduit colouring, badge endpoints and
+   * scrolling chevrons — all through the overlay's existing instanced meshes.
+   * Packet placement is a pure function of `timeMs`, so scrubbing is
+   * deterministic. Returns true when anything visual changed.
+   */
+  public applyExternalFlows(
+    hops: readonly ExternalFlowHop[],
+    timeMs: number
+  ): boolean {
+    const routes: ActiveFlowRoute[] = [];
+    const nextRoots = new Set<THREE.Object3D>();
+    const packets: VisualPacketDatum[] = [];
+    const seconds = timeMs / 1000;
+    hops.forEach((hop, index) => {
+      const root = this.connectionRootsById.get(hop.connectionId);
+      const points = root ? this.connectionPointsByRoot.get(root) : undefined;
+      if (!root || !points || points.length < 2) {
+        return;
+      }
+      nextRoots.add(root);
+      const reverse = hop.reverse === true;
+      routes.push({ points, reverse, root });
+      if (packets.length >= MAX_PACKET_INSTANCES) {
+        return;
+      }
+      const length = polylineLength(points);
+      if (length <= 1e-3) {
+        return;
+      }
+      // Staggered per hop so parallel hops do not pulse in lockstep.
+      const travelled =
+        (seconds * EXTERNAL_PACKET_SPEED + index * 0.37 * length) % length;
+      const distance = reverse ? length - travelled : travelled;
+      const sample = samplePolylineAtDistance(points, distance);
+      const tangent = reverse
+        ? ([-sample.tangent[0], -sample.tangent[1], -sample.tangent[2]] as const)
+        : sample.tangent;
+      packets.push({
+        id: `external-${hop.connectionId}`,
+        position: [
+          sample.position[0],
+          sample.position[1] + PACKET_Y_OFFSET,
+          sample.position[2],
+        ],
+        colorHex: hop.colorHex ?? FLOW_SEMANTIC_COLORS.request,
+        scale: 1,
+        status: "in-flight",
+        direction: reverse ? "return" : "forward",
+        tangent,
+      });
+    });
+
+    const changed =
+      !arePacketsEqual(this.lastPackets, packets) ||
+      routes.length !== this.packetFlowRoutes.length;
+    this.lastPackets = packets;
+    this.writePacketInstances(packets);
+    this.commitActiveFlow(routes, nextRoots);
+    this.lastFlowTimeMs = timeMs;
+    const chevronsChanged = this.syncFlowChevrons(timeMs);
+    return changed || chevronsChanged;
   }
 
   public setPrimitives(primitives: readonly PrimitiveInstance[]): void {
@@ -1057,98 +1345,10 @@ export class SimulationVisualOverlay {
 
     if (packetsChanged) {
       this.lastPackets = packets;
-      const activeCount = packets.length;
-      for (let i = 0; i < activeCount; i++) {
-        const packet = packets[i]!;
-        const tangent = packet.tangent ?? [0, 0, 1];
-        this.tangentScratch
-          .set(tangent[0], tangent[1], tangent[2])
-          .normalize();
-        if (this.tangentScratch.lengthSq() <= 1e-6) {
-          this.tangentScratch.set(0, 0, 1);
-        }
-
-        // Directional dart capsule aligned with the conduit travel vector
-        this.dummy.position.set(
-          packet.position[0],
-          packet.position[1],
-          packet.position[2]
-        );
-        this.dummy.quaternion.setFromUnitVectors(
-          FORWARD_Z,
-          this.tangentScratch
-        );
-        this.dummy.scale.setScalar(packet.scale);
-        this.dummy.updateMatrix();
-        this.packetMesh.setMatrixAt(i, this.dummy.matrix);
-        this.colorScratch.set(packet.colorHex);
-        this.packetMesh.setColorAt(i, this.colorScratch);
-
-        this.dummy.scale.setScalar(packet.scale * FLOW_PACKET.outlineScale);
-        this.dummy.updateMatrix();
-        this.packetOutlineMesh.setMatrixAt(i, this.dummy.matrix);
-
-        // Comet trail ghosts placed behind the packet along its travel vector.
-        for (let t = 0; t < FLOW_PACKET.trail.length; t++) {
-          const ghost = FLOW_PACKET.trail[t]!;
-          this.dummy.position.set(
-            packet.position[0] - this.tangentScratch.x * ghost.offset,
-            packet.position[1] - this.tangentScratch.y * ghost.offset,
-            packet.position[2] - this.tangentScratch.z * ghost.offset
-          );
-          this.dummy.scale.setScalar(packet.scale * ghost.scale);
-          this.dummy.updateMatrix();
-          const trailIndex = i * FLOW_PACKET.trail.length + t;
-          this.packetTrailMesh.setMatrixAt(trailIndex, this.dummy.matrix);
-          this.packetTrailMesh.setColorAt(trailIndex, this.colorScratch);
-        }
-
-        // Flat horizontal halo/ring beneath the packet for instant health legibility
-        const haloScale =
-          packet.scale *
-          (packet.status === "failed"
-            ? 1.35
-            : packet.status === "delayed"
-              ? 1.2
-              : 1.0);
-        this.dummy.position.set(
-          packet.position[0],
-          packet.position[1] + HALO_Y_OFFSET,
-          packet.position[2]
-        );
-        this.dummy.quaternion.identity();
-        this.dummy.scale.setScalar(haloScale);
-        this.dummy.updateMatrix();
-        this.packetHaloMesh.setMatrixAt(i, this.dummy.matrix);
-        this.packetHaloMesh.setColorAt(i, this.colorScratch);
-      }
-      this.packetMesh.count = activeCount;
-      this.packetMesh.visible = activeCount > 0;
-      this.packetHaloMesh.count = activeCount;
-      this.packetHaloMesh.visible = activeCount > 0;
-      this.packetOutlineMesh.count = activeCount;
-      this.packetOutlineMesh.visible = activeCount > 0;
-      this.packetTrailMesh.count = activeCount * FLOW_PACKET.trail.length;
-      this.packetTrailMesh.visible = activeCount > 0;
-      this.writeActiveFlowChevrons(
-        this.updateActiveFlowRoutes(frame),
-        frame.time.currentMs
-      );
-      if (activeCount > 0) {
-        this.packetOutlineMesh.instanceMatrix.needsUpdate = true;
-        this.packetTrailMesh.instanceMatrix.needsUpdate = true;
-        if (this.packetTrailMesh.instanceColor) {
-          this.packetTrailMesh.instanceColor.needsUpdate = true;
-        }
-        this.packetMesh.instanceMatrix.needsUpdate = true;
-        this.packetHaloMesh.instanceMatrix.needsUpdate = true;
-        if (this.packetMesh.instanceColor) {
-          this.packetMesh.instanceColor.needsUpdate = true;
-        }
-        if (this.packetHaloMesh.instanceColor) {
-          this.packetHaloMesh.instanceColor.needsUpdate = true;
-        }
-      }
+      this.writePacketInstances(packets);
+      this.updateActiveFlowRoutes(frame);
+      this.lastFlowTimeMs = frame.time.currentMs;
+      this.syncFlowChevrons(frame.time.currentMs);
     }
 
     if (nodesChanged && this.beaconMesh) {
@@ -1177,6 +1377,10 @@ export class SimulationVisualOverlay {
         this.dummy.updateMatrix();
         this.beaconMesh.setMatrixAt(i, this.dummy.matrix);
         this.colorScratch.set(node.colorHex);
+        if (!isActiveOrAlert) {
+          // Idle/healthy rings recede toward the paper so moving flow leads.
+          this.colorScratch.lerp(BEACON_PAPER, BEACON_IDLE_PAPER_BLEND);
+        }
         this.beaconMesh.setColorAt(i, this.colorScratch);
       }
       this.beaconMesh.count = nodeCount;
@@ -1206,6 +1410,8 @@ export class SimulationVisualOverlay {
     }
     this.flowActiveRoots.clear();
     this.activeFlowEndpoints = [];
+    this.packetFlowRoutes = [];
+    this.lastChevronKey = "";
     this.group.removeFromParent();
   }
 }
