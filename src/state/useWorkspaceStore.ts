@@ -35,6 +35,16 @@ import {
   sharedSimulationEngine,
 } from "@/engine/simulation/simulationRuntime";
 import {
+  type ChaosEvent,
+  type LabInterventionSet,
+  type ParameterOverride,
+  EMPTY_LAB_INTERVENTIONS,
+} from "@/engine/simulation/labInterventions";
+import type {
+  LessonChaosTrigger,
+  LessonLiveControl,
+} from "@/engine/lessons/lessonTypes";
+import {
   type LldBreadcrumb,
   type LldNavigationState,
   getLldNavigationBreadcrumbs,
@@ -67,6 +77,52 @@ import {
 export { selectSimulationFrame, sharedSimulationEngine };
 
 export type PlaybackSpeed = 0.5 | 1 | 2;
+export type ViewportMode = "3d" | "2d";
+
+export const VIEWPORT_MODE_STORAGE_KEY = "archverse.viewportMode";
+
+function readStoredViewportMode(): ViewportMode | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.localStorage.getItem(VIEWPORT_MODE_STORAGE_KEY);
+    return value === "2d" || value === "3d" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredViewportMode(mode: ViewportMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(VIEWPORT_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Storage unavailable (private mode / quota): keep in-memory value only.
+  }
+}
+
+/** Builds the engine intervention set from store-level lab state (stable order). */
+export function buildLabInterventions(
+  overrides: Readonly<Record<string, ParameterOverride>>,
+  chaosEvents: readonly ChaosEvent[]
+): LabInterventionSet {
+  const keys = Object.keys(overrides).sort();
+  if (keys.length === 0 && chaosEvents.length === 0) {
+    return EMPTY_LAB_INTERVENTIONS;
+  }
+  return {
+    overrides: keys
+      .map((key) => overrides[key])
+      .filter((o): o is ParameterOverride => o !== undefined),
+    chaosEvents,
+  };
+}
+
+const EMPTY_LAB_STATE = {
+  activeOverrides: {} as Record<string, ParameterOverride>,
+  activeChaosEvents: [] as readonly ChaosEvent[],
+  labInterventions: EMPTY_LAB_INTERVENTIONS,
+  highlightedControlId: null as string | null,
+};
 export type MobilePanelTab = "explanation" | "telemetry" | "inspection";
 
 export type SceneId =
@@ -219,6 +275,15 @@ export interface WorkspaceShellState {
   // Phase 7 Curriculum Sync state
   activeCurriculumLessonId: string;
 
+  // Phase 11 Lab state
+  viewportMode: ViewportMode;
+  /** Slider overrides keyed by LessonLiveControl id. */
+  activeOverrides: Record<string, ParameterOverride>;
+  activeChaosEvents: readonly ChaosEvent[];
+  /** Derived engine input; reference-stable between lab changes. */
+  labInterventions: LabInterventionSet;
+  highlightedControlId: string | null;
+
   setActiveSceneId: (id: SceneId) => void;
   setActiveDomain: (domain: LearningDomainId) => void;
   setViewMode: (mode: ViewMode) => void;
@@ -299,6 +364,16 @@ export interface WorkspaceShellState {
     quizId: string,
     optionId: string
   ) => void;
+
+  // Phase 11 Lab actions
+  setViewportMode: (mode: ViewportMode) => void;
+  toggleViewportMode: () => void;
+  /** Reads the persisted viewport mode (call once on the client after mount). */
+  hydrateViewportMode: () => void;
+  setLiveControlValue: (control: LessonLiveControl, value: number | null) => void;
+  triggerChaos: (trigger: LessonChaosTrigger) => void;
+  resetLab: () => void;
+  setHighlightedControlId: (controlId: string | null) => void;
 
   // Phase 7 Curriculum Sync actions
   setActiveCurriculumLessonId: (lessonId: string) => void;
@@ -661,6 +736,65 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
   lldKnowledgeCheckAnswers: {},
 
   activeCurriculumLessonId: "lesson-ds-request-journey",
+
+  viewportMode: "3d",
+  ...EMPTY_LAB_STATE,
+
+  setViewportMode: (viewportMode) => {
+    writeStoredViewportMode(viewportMode);
+    set({ viewportMode });
+  },
+  toggleViewportMode: () =>
+    get().setViewportMode(get().viewportMode === "3d" ? "2d" : "3d"),
+  hydrateViewportMode: () => {
+    const stored = readStoredViewportMode();
+    if (stored && stored !== get().viewportMode) {
+      set({ viewportMode: stored });
+    }
+  },
+  setLiveControlValue: (control, value) =>
+    set((state) => {
+      const nextOverrides = { ...state.activeOverrides };
+      if (value === null || value === control.defaultValue) {
+        delete nextOverrides[control.id];
+      } else {
+        const clamped = Math.min(control.max, Math.max(control.min, value));
+        nextOverrides[control.id] = {
+          parameterKey: control.parameterKey,
+          value: clamped,
+          ...(control.targetNodeId ? { targetNodeId: control.targetNodeId } : {}),
+        };
+      }
+      return {
+        activeOverrides: nextOverrides,
+        labInterventions: buildLabInterventions(
+          nextOverrides,
+          state.activeChaosEvents
+        ),
+      };
+    }),
+  triggerChaos: (trigger) =>
+    set((state) => {
+      const ordinal =
+        state.activeChaosEvents.filter((e) => e.id.startsWith(`${trigger.id}#`))
+          .length + 1;
+      const event: ChaosEvent = {
+        id: `${trigger.id}#${ordinal}`,
+        actionType: trigger.actionType,
+        startMs: Math.round(state.currentTimeMs),
+        durationMs: trigger.durationMs,
+        ...(trigger.targetId ? { targetId: trigger.targetId } : {}),
+        ...(trigger.payload ? { payload: trigger.payload } : {}),
+      };
+      const nextEvents = [...state.activeChaosEvents, event];
+      return {
+        activeChaosEvents: nextEvents,
+        labInterventions: buildLabInterventions(state.activeOverrides, nextEvents),
+      };
+    }),
+  resetLab: () =>
+    set((state) => ({ ...EMPTY_LAB_STATE, highlightedControlId: state.highlightedControlId })),
+  setHighlightedControlId: (highlightedControlId) => set({ highlightedControlId }),
 
   setActiveSceneId: (activeSceneId) =>
     set((state) => {
@@ -1465,3 +1599,16 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
     }),
 
 }));
+
+// Lab interventions target scene-specific node/connection ids: clear on scene change.
+useWorkspaceStore.subscribe((state, prev) => {
+  if (state.activeSceneId !== prev.activeSceneId) {
+    const hasLabState =
+      state.activeChaosEvents.length > 0 ||
+      Object.keys(state.activeOverrides).length > 0 ||
+      state.highlightedControlId !== null;
+    if (hasLabState) {
+      useWorkspaceStore.setState({ ...EMPTY_LAB_STATE });
+    }
+  }
+});

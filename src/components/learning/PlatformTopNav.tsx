@@ -17,6 +17,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { href: "/", label: "Workbench" },
   { href: "/lesson", label: "Interactive Lesson" },
   { href: "/learn", label: "Paths", matchPrefix: "/learn" },
+  { href: "/labs", label: "Labs", matchPrefix: "/labs" },
   { href: "/dashboard", label: "Dashboard", matchPrefix: "/dashboard" },
   { href: "/studio", label: "Content Studio", matchPrefix: "/studio" },
 ];

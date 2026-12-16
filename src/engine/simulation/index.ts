@@ -11,3 +11,5 @@ export * from "./metricsEngine";
 export * from "./simulationEngine";
 export * from "./simulationRuntime";
 export * from "./canvasMetrics";
+export * from "./labInterventions";
+export * from "./telemetrySeries";

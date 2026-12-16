@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { ScenarioPresetIdSchema } from "@/engines/content/shellSchema";
 import type {
+  CacheFlushRule,
   FaultScheduleRule,
+  LinkFaultRule,
+  TrafficWindowRule,
   SimulationConfig,
   SimulationConnection,
   SimulationNode,
@@ -68,6 +71,7 @@ export const SimulationConfigSchema: z.ZodType<SimulationConfig> = z
     metricsWindowMs: z.number().finite().positive(),
     snapshotIntervalMs: z.number().finite().positive(),
     maxCachedSnapshots: z.number().int().positive(),
+    requestTimeoutMs: z.number().finite().positive().optional(),
     nodes: z.array(SimulationNodeSchema).min(1),
     connections: z.array(SimulationConnectionSchema),
   })
@@ -113,6 +117,36 @@ export const SimulationConfigSchema: z.ZodType<SimulationConfig> = z
     });
   });
 
+export const TrafficWindowRuleSchema: z.ZodType<TrafficWindowRule> = z
+  .object({
+    id: z.string().min(1),
+    startMs: z.number().finite().nonnegative(),
+    endMs: z.number().finite().positive(),
+    multiplier: z.number().finite().positive().max(50),
+  })
+  .refine((rule) => rule.endMs > rule.startMs, {
+    message: "Traffic span endMs must be strictly greater than startMs",
+    path: ["endMs"],
+  });
+
+export const CacheFlushRuleSchema: z.ZodType<CacheFlushRule> = z.object({
+  id: z.string().min(1),
+  startMs: z.number().finite().nonnegative(),
+  warmupMs: z.number().finite().positive(),
+});
+
+export const LinkFaultRuleSchema: z.ZodType<LinkFaultRule> = z
+  .object({
+    id: z.string().min(1),
+    connectionId: z.string().min(1),
+    startMs: z.number().finite().nonnegative(),
+    endMs: z.number().finite().positive(),
+  })
+  .refine((rule) => rule.endMs > rule.startMs, {
+    message: "Link fault endMs must be strictly greater than startMs",
+    path: ["endMs"],
+  });
+
 export const SimulationScenarioSchema: z.ZodType<SimulationScenario> = z
   .object({
     id: ScenarioPresetIdSchema,
@@ -128,6 +162,9 @@ export const SimulationScenarioSchema: z.ZodType<SimulationScenario> = z
       })
       .optional(),
     faults: z.array(FaultScheduleRuleSchema),
+    trafficWindows: z.array(TrafficWindowRuleSchema).optional(),
+    cacheFlushes: z.array(CacheFlushRuleSchema).optional(),
+    linkFaults: z.array(LinkFaultRuleSchema).optional(),
   })
   .superRefine((scenario, ctx) => {
     const faultIds = new Set<string>();
