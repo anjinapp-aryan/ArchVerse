@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   GridIcon,
   LayersIcon,
@@ -14,6 +14,10 @@ import type {
   ViewportStatus,
 } from "@/engine/core/engineTypes";
 import type { CameraPreset } from "@/engines/content/shellSchema";
+import {
+  type ViewportModeValue,
+  isViewportModeShortcut,
+} from "@/engine/viewport/viewportModeState";
 import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 
 export interface ViewportToolbarProps {
@@ -22,7 +26,14 @@ export interface ViewportToolbarProps {
   readonly qualityTier: EngineQualityTier;
   /** Show the FPS / draw-call readout (enabled with `?debug`). */
   readonly showDebug?: boolean;
+  /** Mode actually shown (falls back to 3D when 2D is unavailable). */
+  readonly effectiveMode?: ViewportModeValue;
+  /** 2D schematic exists for the active scene and no LLD blueprint is open. */
+  readonly schematicAvailable?: boolean;
 }
+
+const MODE_BUTTON_BASE =
+  "inline-flex h-7 items-center px-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 const VIEWPORT_CAMERA_PRESETS: ReadonlyArray<{
   id: CameraPreset;
@@ -39,7 +50,62 @@ export function ViewportToolbar({
   stats,
   qualityTier,
   showDebug = false,
+  effectiveMode = "3d",
+  schematicAvailable = false,
 }: ViewportToolbarProps) {
+  const setViewportMode = useWorkspaceStore((s) => s.setViewportMode);
+  const is2D = effectiveMode === "2d";
+
+  // Latest values for the single global `V` listener (registered once).
+  const shortcutStateRef = useRef({ effectiveMode, schematicAvailable });
+  useEffect(() => {
+    shortcutStateRef.current = { effectiveMode, schematicAvailable };
+  }, [effectiveMode, schematicAvailable]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        !isViewportModeShortcut({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          defaultPrevented: event.defaultPrevented,
+          targetTagName: target?.tagName ?? null,
+          targetIsContentEditable: target?.isContentEditable === true,
+        })
+      ) {
+        return;
+      }
+      const current = shortcutStateRef.current;
+      if (current.effectiveMode === "3d" && !current.schematicAvailable) {
+        return;
+      }
+      event.preventDefault();
+      const nextMode = current.effectiveMode === "2d" ? "3d" : "2d";
+      // If focus sits inside the view being unmounted (e.g. a schematic node),
+      // move it to the toggle instead of letting it fall back to <body>.
+      const focusWasInViewport =
+        target !== null &&
+        target.closest?.('[data-testid="webgl-viewport-mount"]') !== null;
+      useWorkspaceStore.getState().setViewportMode(nextMode);
+      if (focusWasInViewport) {
+        window.requestAnimationFrame(() => {
+          globalThis.document
+            .querySelector<HTMLButtonElement>(
+              `[data-testid="viewport-mode-${nextMode}"]`
+            )
+            ?.focus();
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const cameraPreset = useWorkspaceStore((s) => s.cameraPreset);
   const explodedView = useWorkspaceStore((s) => s.explodedView);
   const xrayMode = useWorkspaceStore((s) => s.xrayMode);
@@ -58,10 +124,56 @@ export function ViewportToolbar({
       data-testid="viewport-toolbar"
       className="pointer-events-auto flex flex-wrap items-center justify-end gap-1"
     >
+      {/* 3D / 2D Segmented Mode Toggle (keyboard: V) */}
+      <div
+        role="group"
+        aria-label="Viewport mode"
+        data-testid="viewport-mode-toggle"
+        data-effective-mode={effectiveMode}
+        className="flex h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px]"
+      >
+        <button
+          type="button"
+          data-testid="viewport-mode-3d"
+          aria-pressed={!is2D}
+          aria-label="3D blueprint view"
+          title="3D blueprint view (V)"
+          onClick={() => setViewportMode("3d")}
+          className={`${MODE_BUTTON_BASE} border-r border-[var(--rule-soft)] ${
+            !is2D
+              ? "bg-[var(--ink)] text-white"
+              : "text-[var(--ink-2)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
+          }`}
+        >
+          3D
+        </button>
+        <button
+          type="button"
+          data-testid="viewport-mode-2d"
+          aria-pressed={is2D}
+          aria-label="2D schematic view"
+          title={
+            schematicAvailable
+              ? "2D schematic view (V)"
+              : "2D schematic is not available for this view"
+          }
+          disabled={!schematicAvailable}
+          onClick={() => setViewportMode("2d")}
+          className={`${MODE_BUTTON_BASE} ${
+            is2D
+              ? "bg-[var(--ink)] text-white"
+              : "text-[var(--ink-2)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
+          }`}
+        >
+          2D
+        </button>
+      </div>
+
       {/* Unified Camera Preset Selector */}
       <div
         role="group"
         aria-label="Viewport Camera Presets"
+        hidden={is2D}
         className="hidden h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px] sm:flex"
       >
         {VIEWPORT_CAMERA_PRESETS.map((preset) => (
@@ -89,6 +201,7 @@ export function ViewportToolbar({
         onClick={requestCameraReset}
         aria-label="Reset Viewport Camera"
         title="Reset Viewport Camera"
+        hidden={is2D}
         className="hidden h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] sm:inline-flex"
       >
         <ResetIcon className="h-3 w-3" />
@@ -103,6 +216,7 @@ export function ViewportToolbar({
           aria-pressed={explodedView}
           aria-label="Toggle Exploded View"
           title="Toggle Exploded View"
+          hidden={is2D}
           className={`inline-flex h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
             explodedView
               ? "bg-[var(--ink)] font-semibold text-white"
@@ -119,6 +233,7 @@ export function ViewportToolbar({
           aria-pressed={xrayMode}
           aria-label="Toggle X-Ray Cutaway"
           title="Toggle X-Ray Cutaway"
+          hidden={is2D}
           className={`inline-flex h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
             xrayMode
               ? "bg-[var(--ink)] font-semibold text-white"
@@ -151,6 +266,7 @@ export function ViewportToolbar({
           aria-pressed={showBalloons}
           aria-label="Toggle Drafting Callouts"
           title="Toggle Drafting Balloons"
+          hidden={is2D}
           className={`inline-flex h-7 items-center gap-1 px-1.5 transition-colors sm:px-2 ${
             showBalloons
               ? "bg-[var(--desk)] font-medium text-[var(--ink)]"

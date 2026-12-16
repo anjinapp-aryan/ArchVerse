@@ -120,6 +120,11 @@ export interface LessonChaosTrigger {
   readonly actionType: ChaosActionType;
   readonly targetId?: string;
   readonly durationMs: number;
+  /**
+   * Re-arm delay (simulation ms) measured from the injection start. Defaults
+   * to `durationMs` when omitted; must be >= `durationMs` when given.
+   */
+  readonly cooldownMs?: number;
   readonly payload?: ChaosEventPayload;
 }
 

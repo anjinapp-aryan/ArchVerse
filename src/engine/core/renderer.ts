@@ -58,7 +58,23 @@ export function isWebGLAvailable(): boolean {
  * React StrictMode remounts, DPR updates, and WebGL context loss/restoration.
  */
 export class PersistentRenderer {
+  /**
+   * Total number of `PersistentRenderer` instances ever constructed in this
+   * JS realm. Used by viewport diagnostics to prove the single-renderer rule
+   * (it must stay at 1 across 2D/3D switches and route changes).
+   */
+  private static constructedCount = 0;
+
+  /** Returns the total number of `PersistentRenderer` instances constructed. */
+  public static getConstructedCount(): number {
+    return PersistentRenderer.constructedCount;
+  }
+
+  /** Stable identity, assigned once at construction. */
+  public readonly rendererId: number;
   private readonly config: RendererConfig;
+  private paused = false;
+  private framesRendered = 0;
   private renderer: THREE.WebGLRenderer | null = null;
   private container: HTMLElement | null = null;
   private contextLost = false;
@@ -79,6 +95,36 @@ export class PersistentRenderer {
 
   constructor(config: RendererConfig = {}) {
     this.config = config;
+    PersistentRenderer.constructedCount += 1;
+    this.rendererId = PersistentRenderer.constructedCount;
+  }
+
+  /**
+   * Pauses or resumes WebGL draws. Pausing never disposes the renderer, its
+   * context, or any GPU resources; `render()` simply becomes a no-op.
+   * Returns `true` when the paused state actually changed.
+   */
+  public setPaused(paused: boolean): boolean {
+    if (this.paused === paused) {
+      return false;
+    }
+    this.paused = paused;
+    return true;
+  }
+
+  /** Whether draws are currently paused. */
+  public isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** Number of frames actually drawn by this renderer instance. */
+  public getFramesRendered(): number {
+    return this.framesRendered;
+  }
+
+  /** Whether this renderer has been disposed. */
+  public isDisposed(): boolean {
+    return this.disposed;
   }
 
   /**
@@ -145,15 +191,16 @@ export class PersistentRenderer {
   }
 
   /**
-   * Renders a frame unless the renderer is uninitialized, disposed, or
-   * currently in a lost-context state.
+   * Renders a frame unless the renderer is uninitialized, disposed, paused,
+   * or currently in a lost-context state.
    */
   public render(scene: THREE.Scene, camera: THREE.Camera): void {
-    if (!this.renderer || this.disposed || this.contextLost) {
+    if (!this.renderer || this.disposed || this.contextLost || this.paused) {
       return;
     }
 
     this.renderer.render(scene, camera);
+    this.framesRendered += 1;
   }
 
   /**
@@ -290,6 +337,7 @@ export class PersistentRenderer {
     renderer.shadowMap.enabled = enableShadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
+    renderer.domElement.dataset.rendererId = String(this.rendererId);
     renderer.domElement.addEventListener(
       "webglcontextlost",
       this.handleContextLost

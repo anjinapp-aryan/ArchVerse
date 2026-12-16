@@ -47,16 +47,67 @@ const round4 = (v: number): number => Math.round(v * 10_000) / 10_000;
 const MARGIN_X = 0.09;
 const MARGIN_Y = 0.14;
 
+type PositionMap = Readonly<Record<string, { x: number; y: number }>>;
+
+const presetColumn = (i: number): number => i / 5;
+
+/**
+ * Curated 6-column placements for the dense flagship topologies (keyed by
+ * `SimulationConfig.id`). The generic BFS layout packs 4-5 cards into one
+ * column of 8, which shrinks cards to the minimum width and routes straight
+ * edges through unrelated cards. These placements keep every card at >= 150px
+ * wide in the 1000x600 view box with no card overlap and no edge crossing a
+ * card (asserted in tests/unit/phase11Phase3Selection.test.ts).
+ */
+const SCHEMATIC_POSITION_PRESETS: Readonly<Record<string, PositionMap>> = {
+  "lesson-request-journey": {
+    "client-cluster": { x: presetColumn(0), y: 0.5 },
+    "dns-resolver": { x: presetColumn(1), y: 0.15 },
+    "cdn-edge": { x: presetColumn(1), y: 0.5 },
+    "api-gateway": { x: presetColumn(2), y: 0.25 },
+    "load-balancer": { x: presetColumn(2), y: 0.75 },
+    "user-service": { x: presetColumn(3), y: 0 },
+    "product-service": { x: presetColumn(3), y: 0.5 },
+    "order-service": { x: presetColumn(3), y: 0.9 },
+    "cache-cluster": { x: presetColumn(4), y: 0.15 },
+    "message-broker": { x: presetColumn(4), y: 0.9 },
+    "database-node": { x: presetColumn(5), y: 0 },
+    "replica-set": { x: presetColumn(5), y: 0.4 },
+    "worker-pool": { x: presetColumn(5), y: 0.67 },
+    "queue-node": { x: presetColumn(5), y: 0.95 },
+  },
+  "demo-distributed-web-platform": {
+    "client-cluster": { x: presetColumn(0), y: 0.5 },
+    "dns-resolver": { x: presetColumn(1), y: 0.25 },
+    "cdn-edge": { x: presetColumn(1), y: 0.75 },
+    "service-discovery": { x: presetColumn(2), y: 0.05 },
+    "api-gateway": { x: presetColumn(2), y: 0.45 },
+    "load-balancer": { x: presetColumn(2), y: 0.85 },
+    "service-api-1": { x: presetColumn(3), y: 0.25 },
+    "service-api-2": { x: presetColumn(3), y: 0.75 },
+    "cache-cluster": { x: presetColumn(4), y: 0 },
+    "database-node": { x: presetColumn(4), y: 0.25 },
+    "shard-ring": { x: presetColumn(4), y: 0.5 },
+    "cache-node": { x: presetColumn(4), y: 0.75 },
+    "message-broker": { x: presetColumn(4), y: 1 },
+    "replica-set": { x: presetColumn(5), y: 0.35 },
+    "worker-pool": { x: presetColumn(5), y: 0.7 },
+    "queue-node": { x: presetColumn(5), y: 1 },
+  },
+};
+
 /**
  * Deterministic left-to-right layered layout: BFS depth from the entry node
  * (first node without incoming connections, else the first node) gives the
  * column; config order gives the row within a column. `positions` overrides
- * (already-normalized) coordinates per node.
+ * (already-normalized) coordinates per node; when omitted, curated presets for
+ * known topology ids (SCHEMATIC_POSITION_PRESETS) are used.
  */
 export function buildSchematicLayout(
   config: SimulationConfig,
-  positions?: Readonly<Record<string, { x: number; y: number }>>
+  explicitPositions?: PositionMap
 ): SchematicLayout {
+  const positions = explicitPositions ?? SCHEMATIC_POSITION_PRESETS[config.id];
   const order = config.nodes.map((n) => n.id);
   const known = new Set(order);
   const incoming = new Set<string>();

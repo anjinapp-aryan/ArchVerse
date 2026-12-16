@@ -742,11 +742,14 @@ export class SimulationEngine {
     if (useCache) {
       const memoized = this.frameMemoCache.get(memoKey);
       if (memoized !== undefined) {
-        this.frameMemoCache.delete(memoKey);
-        this.frameMemoCache.set(memoKey, memoized);
-        return memoized.cacheHitFromSnapshot
+        // Store the flagged copy back so repeat lookups return one stable
+        // object (downstream memoization keys on frame identity).
+        const hit = memoized.cacheHitFromSnapshot
           ? memoized
           : { ...memoized, cacheHitFromSnapshot: true };
+        this.frameMemoCache.delete(memoKey);
+        this.frameMemoCache.set(memoKey, hit);
+        return hit;
       }
     }
 

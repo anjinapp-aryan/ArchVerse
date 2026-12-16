@@ -54,7 +54,10 @@ export function TimelineTransport() {
   useEffect(() => {
     if (
       !isPlaying ||
-      viewportStatus !== "fallback" ||
+      // The viewport controller advances the clock only while "ready" (render
+      // loop in 3D, draw-free clock loop in 2D). Own it in every non-WebGL
+      // state so playback never freezes, and never double-advances.
+      (viewportStatus !== "fallback" && viewportStatus !== "context-lost") ||
       typeof window === "undefined"
     ) {
       return;
@@ -66,7 +69,10 @@ export function TimelineTransport() {
 
     const tick = (now: number) => {
       const state = useWorkspaceStore.getState();
-      if (!state.isPlaying || state.viewportStatus !== "fallback") {
+      if (
+        !state.isPlaying ||
+        (state.viewportStatus !== "fallback" && state.viewportStatus !== "context-lost")
+      ) {
         return;
       }
       const rawDelta = Math.min(Math.max(now - lastTimeMs, 0), 100);

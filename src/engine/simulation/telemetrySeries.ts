@@ -35,6 +35,9 @@ function nearestRank(sorted: readonly number[], pct: number): number {
   return sorted[Math.min(sorted.length, rank) - 1] ?? 0;
 }
 
+/** Hard cap on samples per series so callers can never request unbounded work. */
+export const MAX_TELEMETRY_BUCKETS = 240;
+
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 const seriesMemo = new WeakMap<SimulationFrameState, Map<string, TelemetrySeries>>();
@@ -44,7 +47,10 @@ export function computeTelemetrySeries(
   options: TelemetrySeriesOptions = {}
 ): TelemetrySeries {
   const bucketMs = Math.max(1, Math.round(options.bucketMs ?? 500));
-  const bucketCount = Math.max(1, Math.round(options.bucketCount ?? 24));
+  const bucketCount = Math.min(
+    MAX_TELEMETRY_BUCKETS,
+    Math.max(1, Math.round(options.bucketCount ?? 24))
+  );
   const windowMs = Math.max(bucketMs, options.windowMs ?? 1_000);
   const memoKey = `${bucketMs}:${bucketCount}:${windowMs}`;
   const memoForFrame = seriesMemo.get(frame);

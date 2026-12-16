@@ -1074,6 +1074,138 @@ const RAW_REQUEST_JOURNEY_LESSON: LessonDefinition = {
       focusConnectionIds: ["conn-lb-user", "conn-lb-product"],
     },
   ],
+  liveControls: [
+    {
+      id: "rj-request-rate",
+      label: "Request rate",
+      unit: "req/s",
+      min: 1,
+      max: 22,
+      step: 0.1,
+      defaultValue: 2.2,
+      parameterKey: "rps",
+    },
+    {
+      id: "rj-cache-ttl",
+      label: "Cache TTL",
+      unit: "ms",
+      min: 0,
+      max: 300_000,
+      step: 5_000,
+      defaultValue: 60_000,
+      parameterKey: "cacheTtlMs",
+    },
+    {
+      id: "rj-db-workers",
+      label: "Primary DB workers",
+      unit: "workers",
+      min: 1,
+      max: 8,
+      step: 1,
+      defaultValue: 3,
+      parameterKey: "workerCount",
+      targetNodeId: "database-node",
+    },
+    {
+      id: "rj-request-timeout",
+      label: "Client timeout (max = off)",
+      unit: "ms",
+      min: 100,
+      max: 5_000,
+      step: 50,
+      defaultValue: 5_000,
+      parameterKey: "timeoutMs",
+    },
+  ],
+  chaosTriggers: [
+    {
+      id: "rj-kill-user-service",
+      label: "Kill User Service",
+      severity: "critical",
+      actionType: "KILL_NODE",
+      targetId: "user-service",
+      durationMs: 4_000,
+      cooldownMs: 8_000,
+    },
+    {
+      id: "rj-db-latency",
+      label: "Slow Primary DB (6x)",
+      severity: "warning",
+      actionType: "INJECT_LATENCY",
+      targetId: "database-node",
+      durationMs: 5_000,
+      cooldownMs: 9_000,
+      payload: { latencyMultiplier: 6 },
+    },
+    {
+      id: "rj-flush-cache",
+      label: "Flush cache",
+      severity: "warning",
+      actionType: "FLUSH_CACHE",
+      durationMs: 8_000,
+      cooldownMs: 12_000,
+    },
+    {
+      id: "rj-traffic-spike",
+      label: "Traffic spike (4x)",
+      severity: "critical",
+      actionType: "SPIKE_TRAFFIC",
+      durationMs: 3_000,
+      cooldownMs: 8_000,
+      payload: { multiplier: 4 },
+    },
+  ],
+  guidedExperiments: [
+    {
+      id: "rj-try-overload-gateway",
+      title: "Push the front door",
+      instruction:
+        "Drag Request rate toward 15+ req/s and watch the API Gateway and Load Balancer queues.",
+      expectedOutcome:
+        "Queue depth and p95 latency climb; past saturation the gateway starts dropping requests.",
+      highlightControlId: "rj-request-rate",
+      chapterId: "ch-04-api-gateway",
+    },
+    {
+      id: "rj-try-kill-service",
+      title: "Lose a service instance",
+      instruction:
+        "Press Kill User Service and watch how the Load Balancer copes while it is offline.",
+      expectedOutcome:
+        "Requests routed to User Service are dropped until it recovers, then traffic returns to normal.",
+      highlightControlId: "rj-kill-user-service",
+      chapterId: "ch-05-load-balancer",
+    },
+    {
+      id: "rj-try-flush-cache",
+      title: "Cold cache",
+      instruction:
+        "Press Flush cache (or set Cache TTL to 0) and compare cache hit % with the Primary Database load.",
+      expectedOutcome:
+        "Hit rate falls toward zero and recovers over the 8s warm-up; misses push extra reads onto the database.",
+      highlightControlId: "rj-flush-cache",
+      chapterId: "ch-07-cache",
+    },
+    {
+      id: "rj-try-slow-db",
+      title: "Slow database, fewer workers",
+      instruction:
+        "Raise Request rate to ~10 req/s, trigger Slow Primary DB, then cut Primary DB workers to 1.",
+      expectedOutcome:
+        "Slow queries pile up in the Primary Database queue and p95 jumps; restoring workers drains it.",
+      highlightControlId: "rj-db-latency",
+      chapterId: "ch-09-database",
+    },
+    {
+      id: "rj-try-timeout",
+      title: "Tight timeouts",
+      instruction:
+        "Lower Client timeout below the typical end-to-end latency and watch the error rate.",
+      expectedOutcome:
+        "Slow requests are abandoned as timeouts, so error % rises even though the system is healthy.",
+      highlightControlId: "rj-request-timeout",
+    },
+  ],
   completionCondition: {
     minimumChaptersCompleted: 11,
     requiredChapterIds: [

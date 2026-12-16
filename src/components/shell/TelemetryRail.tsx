@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { Sparkline, type SparklineTone } from "@/components/lab/Sparkline";
 import {
   compareExperimentFrames,
   extractMetricsBreakdown,
@@ -11,6 +12,10 @@ import {
   isLldNavigationInLld,
 } from "@/engine/lld/lldNavigation";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
+import {
+  computeTelemetrySeries,
+  type TelemetrySample,
+} from "@/engine/simulation/telemetrySeries";
 import type { SimulationHealth } from "@/engine/simulation/simulationTypes";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
 import {
@@ -44,6 +49,25 @@ const HEALTH_BADGE_STYLES: Readonly<Record<SimulationHealth, string>> = {
   offline: "border-[var(--flow-critical)] bg-[#fef2f2] text-[#991b1b]",
 };
 
+type TelemetrySparkMetric = "rps" | "p95" | "errorPct" | "hitPct" | "queueDepth";
+
+const TELEMETRY_SPARKS: ReadonlyArray<{
+  metric: TelemetrySparkMetric;
+  label: string;
+  unit: string;
+  tone: SparklineTone;
+  pick: (sample: TelemetrySample) => number;
+}> = [
+  { metric: "rps", label: "Throughput", unit: "req/s", tone: "accent", pick: (s) => s.rps },
+  { metric: "p95", label: "p95 latency", unit: "ms", tone: "neutral", pick: (s) => s.p95Ms },
+  { metric: "errorPct", label: "Error rate", unit: "%", tone: "bad", pick: (s) => s.errorRatePct },
+  { metric: "hitPct", label: "Cache hit", unit: "%", tone: "good", pick: (s) => s.cacheHitRatePct },
+  { metric: "queueDepth", label: "Queue depth", unit: "", tone: "neutral", pick: (s) => s.queueDepth },
+];
+
+const formatSparkValue = (v: number) =>
+  Number.isInteger(v) ? String(v) : v.toFixed(1);
+
 function formatSignedDelta(value: number, decimals: number): string {
   const factor = 10 ** decimals;
   const rounded = Math.round(value * factor) / factor;
@@ -57,6 +81,8 @@ export function TelemetryRail() {
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
   const isPlaying = useWorkspaceStore((s) => s.isPlaying);
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
+  // Reference-stable (EMPTY_LAB_INTERVENTIONS when no lab state is active).
+  const labInterventions = useWorkspaceStore((s) => s.labInterventions);
   const cameraPreset = useWorkspaceStore((s) => s.cameraPreset);
   const explodedView = useWorkspaceStore((s) => s.explodedView);
   const xrayMode = useWorkspaceStore((s) => s.xrayMode);
@@ -80,9 +106,29 @@ export function TelemetryRail() {
   const jumpToLessonTime = useWorkspaceStore((s) => s.jumpToLessonTime);
 
   const frame = useMemo(
-    () => selectSceneSimulationFrame(activeSceneId, currentTimeMs, activeScenario),
-    [activeSceneId, currentTimeMs, activeScenario]
+    () =>
+      selectSceneSimulationFrame(
+        activeSceneId,
+        currentTimeMs,
+        activeScenario,
+        labInterventions
+      ),
+    [activeSceneId, currentTimeMs, activeScenario, labInterventions]
   );
+
+  const labInterventionsActive =
+    labInterventions.overrides.length > 0 ||
+    labInterventions.chaosEvents.length > 0;
+
+  // Rolling, bounded (24 x 500 ms buckets) series derived purely from the
+  // frame; recomputed only when the memoized frame changes.
+  const sparkSeries = useMemo(() => {
+    const { samples } = computeTelemetrySeries(frame);
+    return TELEMETRY_SPARKS.map((spec) => {
+      const values = samples.map(spec.pick);
+      return { ...spec, values, latest: values[values.length - 1] ?? 0 };
+    });
+  }, [frame]);
 
   const breakdown = useMemo(() => extractMetricsBreakdown(frame), [frame]);
 
@@ -104,16 +150,23 @@ export function TelemetryRail() {
   }, [activeLesson, activeScenario]);
 
   const experimentComparison = useMemo(() => {
-    if (!isLessonScene || activeScenario === "nominal") {
+    if (
+      !isLessonScene ||
+      (activeScenario === "nominal" &&
+        labInterventions.overrides.length === 0 &&
+        labInterventions.chaosEvents.length === 0)
+    ) {
       return null;
     }
+    // Baseline is deliberately pristine "nominal" with NO lab interventions,
+    // so the comparison shows experiment (preset + sliders + chaos) vs normal.
     const baselineFrame = selectSceneSimulationFrame(
       activeSceneId,
       currentTimeMs,
       "nominal"
     );
     return compareExperimentFrames(baselineFrame, frame);
-  }, [isLessonScene, activeScenario, activeSceneId, currentTimeMs, frame]);
+  }, [isLessonScene, activeScenario, activeSceneId, currentTimeMs, frame, labInterventions]);
 
   const orderedNodes = useMemo(() => {
     if (activeSceneId === "demo-server-rack") {
@@ -244,6 +297,50 @@ export function TelemetryRail() {
             ok: {breakdown.cumulative.successfulCount} · in-flight:{" "}
             {breakdown.cumulative.inFlightCount}
           </div>
+        </div>
+      </div>
+
+      {/* Rolling telemetry sparklines (derived from the frame, incl. lab interventions) */}
+      <div className="mt-3" data-testid="telemetry-sparklines">
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-2)]">
+            Rolling Telemetry
+          </span>
+          {labInterventionsActive ? (
+            <span
+              data-testid="telemetry-lab-interventions-active"
+              className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]"
+            >
+              Lab interventions active
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] text-[var(--ink-3)]">
+              12s window
+            </span>
+          )}
+        </div>
+        <div className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
+          {sparkSeries.map((spark) => (
+            <div
+              key={spark.metric}
+              data-testid={`telemetry-spark-${spark.metric}`}
+              data-latest={String(spark.latest)}
+              className="flex items-center justify-between gap-2 px-2 py-1"
+            >
+              <span className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
+                {spark.label}
+              </span>
+              <Sparkline
+                values={spark.values}
+                width={96}
+                height={22}
+                label={spark.label}
+                unit={spark.unit}
+                tone={spark.tone}
+                formatValue={formatSparkValue}
+              />
+            </div>
+          ))}
         </div>
       </div>
 

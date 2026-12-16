@@ -15,6 +15,7 @@ import { ExplanationPanel } from "./ExplanationPanel";
 import { InspectionPanel } from "./InspectionPanel";
 import { TelemetryRail } from "./TelemetryRail";
 import { TimelineTransport } from "./TimelineTransport";
+import { WorkspaceLabDeck } from "./WorkspaceLabDeck";
 
 const MOBILE_TABS: readonly MobilePanelTab[] = [
   "explanation",
@@ -90,6 +91,7 @@ export function ArchVerseShell({
           <LldNavigationBar />
           <PersistentViewportHost initialSceneId={initialSceneId} />
           <TimelineTransport />
+          <WorkspaceLabDeck />
         </div>
 
         {/* Unified Responsive Inspector Rail: Learning Hero First -> Inspection -> Telemetry */}

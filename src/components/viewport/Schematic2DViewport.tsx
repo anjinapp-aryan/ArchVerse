@@ -1,6 +1,15 @@
 "use client";
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  SCHEMATIC_CARD_H,
+  SCHEMATIC_VB_H,
+  SCHEMATIC_VB_W,
+  clipToSchematicCard,
+  computeSchematicCardWidth,
+  schematicToViewBox,
+  type SchematicPoint,
+} from "@/engine/schematic/schematicGeometry";
 import type {
   SchematicEdge,
   SchematicEdgeState,
@@ -14,20 +23,23 @@ import type {
 export interface Schematic2DViewportProps {
   readonly frame: SchematicFrame;
   readonly selectedNodeId?: string | null;
+  /** Optional highlighted edge (e.g. a selected connection). */
+  readonly selectedEdgeId?: string | null;
   readonly onSelectNode?: (id: string | null) => void;
   readonly onSelectEdge?: (id: string) => void;
   readonly className?: string;
   readonly ariaLabel?: string;
+  /**
+   * Minimum rendered width (CSS px) of the drawing. When the container is
+   * narrower, the schematic scrolls horizontally instead of shrinking cards
+   * below legibility. Omit for the legacy fit-to-container behaviour.
+   */
+  readonly minWidthPx?: number;
 }
 
-const VB_W = 1000;
-const VB_H = 600;
-const PAD_X = 90;
-const PAD_Y = 50;
-/** Max card size; cards shrink to fit dense rows (see computeCardWidth). */
-const CARD_W = 176;
-const CARD_H = 88;
-const MIN_CARD_W = 92;
+const VB_W = SCHEMATIC_VB_W;
+const VB_H = SCHEMATIC_VB_H;
+const CARD_H = SCHEMATIC_CARD_H;
 
 const HEALTH_COLOR: Record<SchematicHealth, string> = {
   healthy: "#059669",
@@ -61,49 +73,10 @@ const TONE_COLOR = {
   bad: "#b91c1c",
 } as const;
 
-interface Pt {
-  readonly x: number;
-  readonly y: number;
-}
-
-/** Point where the ray from `from` (card center) toward `to` leaves the card. */
-function clipToCard(from: Pt, to: Pt, cardW: number): Pt {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (dx === 0 && dy === 0) return from;
-  const hw = cardW / 2 + 3;
-  const hh = CARD_H / 2 + 3;
-  const t = Math.min(
-    dx === 0 ? Infinity : hw / Math.abs(dx),
-    dy === 0 ? Infinity : hh / Math.abs(dy)
-  );
-  return { x: from.x + dx * t, y: from.y + dy * t };
-}
-
-function toPx(n: { x: number; y: number }): Pt {
-  return {
-    x: PAD_X + n.x * (VB_W - 2 * PAD_X),
-    y: PAD_Y + n.y * (VB_H - 2 * PAD_Y),
-  };
-}
-
-/**
- * Widest card that keeps horizontally-adjacent cards (overlapping vertically)
- * from colliding. Pure layout math; deterministic for a given node set.
- */
-function computeCardWidth(points: readonly Pt[]): number {
-  let minDx = Infinity;
-  for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) {
-      const a = points[i]!;
-      const b = points[j]!;
-      if (Math.abs(a.y - b.y) < CARD_H + 6) {
-        minDx = Math.min(minDx, Math.abs(a.x - b.x));
-      }
-    }
-  }
-  return Math.max(MIN_CARD_W, Math.min(CARD_W, minDx - 12));
-}
+type Pt = SchematicPoint;
+const toPx = schematicToViewBox;
+const clipToCard = clipToSchematicCard;
+const computeCardWidth = computeSchematicCardWidth;
 
 export function selectionFromSchematicNode(
   id: string
@@ -128,6 +101,7 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
   onSelect: (id: string) => void;
   cardW: number;
 }) {
+  const [focused, setFocused] = useState(false);
   const CARD_W = cardW;
   const scale = Math.max(0.7, cardW / 176);
   const p = toPx(node);
@@ -139,6 +113,8 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
   return (
     <g
       data-testid={`schematic-node-${node.id}`}
+      data-selected={selected ? "true" : "false"}
+      data-health={node.health}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -154,9 +130,12 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
+          e.stopPropagation();
           onSelect(node.id);
         }
       }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       {/* Oversized transparent hit target for touch. */}
       <rect
@@ -168,24 +147,38 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       />
       {selected ? (
         <rect
-          x={-4}
-          y={-4}
-          width={CARD_W + 8}
-          height={CARD_H + 8}
+          data-testid={`schematic-node-selection-${node.id}`}
+          x={-5}
+          y={-5}
+          width={CARD_W + 10}
+          height={CARD_H + 10}
           rx={7}
+          fill="rgba(37, 99, 235, 0.08)"
+          stroke="#2563eb"
+          strokeWidth={3}
+        />
+      ) : null}
+      {focused ? (
+        <rect
+          x={-9}
+          y={-9}
+          width={CARD_W + 18}
+          height={CARD_H + 18}
+          rx={9}
           fill="none"
           stroke="#161b26"
           strokeWidth={2}
           strokeDasharray="5 3"
+          pointerEvents="none"
         />
       ) : null}
       <rect
         width={CARD_W}
         height={CARD_H}
         rx={4}
-        fill="#ffffff"
+        fill={selected ? "#f5f8ff" : "#ffffff"}
         stroke={color}
-        strokeWidth={2.5}
+        strokeWidth={selected ? 3 : 2.5}
       />
       <text
         x={8}
@@ -229,10 +222,12 @@ function packetPosition(g: EdgeGeometry, packet: SchematicPacket): Pt {
 function SchematicViewportImpl({
   frame,
   selectedNodeId = null,
+  selectedEdgeId = null,
   onSelectNode,
   onSelectEdge,
   className,
   ariaLabel = "System schematic",
+  minWidthPx,
 }: Schematic2DViewportProps) {
   const cardW = useMemo(() => computeCardWidth(frame.nodes.map(toPx)), [frame.nodes]);
   const geometry = useMemo(() => {
@@ -255,7 +250,16 @@ function SchematicViewportImpl({
   return (
     <div
       data-testid="schematic-2d-viewport"
-      className={`relative h-full w-full overflow-hidden bg-[var(--paper)] ${className ?? ""}`}
+      data-selected-node={selectedNodeId ?? ""}
+      className={`relative h-full w-full ${
+        minWidthPx ? "overflow-x-auto overflow-y-hidden" : "overflow-hidden"
+      } bg-[var(--paper)] ${className ?? ""}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && onSelectNode) {
+          e.preventDefault();
+          onSelectNode(null);
+        }
+      }}
     >
       <svg
         viewBox={`0 0 ${VB_W} ${VB_H}`}
@@ -263,6 +267,7 @@ function SchematicViewportImpl({
         role="group"
         aria-label={ariaLabel}
         className="h-full w-full select-none touch-manipulation"
+        style={minWidthPx ? { minWidth: minWidthPx } : undefined}
         onClick={() => onSelectNode?.(null)}
       >
         <defs>
@@ -286,18 +291,48 @@ function SchematicViewportImpl({
           const g = geometry.get(edge.id);
           if (!g) return null;
           const style = EDGE_STYLE[edge.state];
+          const edgeSelected = edge.id === selectedEdgeId;
           return (
             <g
               key={edge.id}
               data-testid={`schematic-edge-${edge.id}`}
               data-state={edge.state}
-              style={{ cursor: onSelectEdge ? "pointer" : "default" }}
+              data-selected={edgeSelected ? "true" : "false"}
+              role={onSelectEdge ? "button" : undefined}
+              tabIndex={onSelectEdge ? 0 : undefined}
+              aria-pressed={onSelectEdge ? edgeSelected : undefined}
+              aria-label={
+                onSelectEdge
+                  ? `Connection ${edge.sourceId} to ${edge.targetId}, ${edge.state}`
+                  : undefined
+              }
+              style={{ cursor: onSelectEdge ? "pointer" : "default", outline: "none" }}
               onClick={(e) => {
                 if (!onSelectEdge) return;
                 e.stopPropagation();
                 onSelectEdge(edge.id);
               }}
+              onKeyDown={(e) => {
+                if (!onSelectEdge) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSelectEdge(edge.id);
+                }
+              }}
             >
+              {edgeSelected ? (
+                <line
+                  x1={g.a.x}
+                  y1={g.a.y}
+                  x2={g.b.x}
+                  y2={g.b.y}
+                  stroke="#2563eb"
+                  strokeOpacity={0.25}
+                  strokeWidth={10}
+                  strokeLinecap="round"
+                />
+              ) : null}
               <line
                 x1={g.a.x}
                 y1={g.a.y}

@@ -225,9 +225,17 @@ export const LessonChaosTriggerSchema: z.ZodType<LessonChaosTrigger> = z
     actionType: ChaosActionTypeSchema,
     targetId: z.string().min(1).optional(),
     durationMs: z.number().finite().positive(),
+    cooldownMs: z.number().finite().positive().optional(),
     payload: ChaosEventPayloadSchema.optional(),
   })
   .superRefine((trigger, ctx) => {
+    if (trigger.cooldownMs !== undefined && trigger.cooldownMs < trigger.durationMs) {
+      ctx.addIssue({
+        code: "custom",
+        message: "cooldownMs must be >= durationMs",
+        path: ["cooldownMs"],
+      });
+    }
     const needsTarget =
       trigger.actionType === "KILL_NODE" ||
       trigger.actionType === "INJECT_LATENCY" ||
