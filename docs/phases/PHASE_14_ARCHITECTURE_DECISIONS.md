@@ -116,3 +116,30 @@ No existing table changes.
 The Workbench enters challenge mode through `?challenge=<id>` (the starter) or `?challenge=<id>&attempt=<attemptId>` (resume from a submitted attempt). Without those parameters, the Workbench behaves as in Phase 13.
 
 **Consequences.** Lesson content is not duplicated. Challenge mode composes with the existing editor, simulation dock and intelligence tabs.
+
+## ADR-14.9: Review hardening (gaming vectors)
+
+The independent review found several ways to game the grading. Each one now fails, and each has a pinning test in `tests/unit/phase14Fairness.test.ts`.
+
+| Vector | Decision |
+|---|---|
+| A `kill-each` scenario failed only the first N components, so decoys placed first could hide the real single point of failure. | All client-reachable matching components are failure-tested, up to `CHALLENGE_LIMITS.maxFaultTargets` (12). Above that limit the check fails closed: there is no score and the criterion fails. |
+| Optional edges turn lost reads or writes into "degraded successes". | New structural `integrity` check, a required gate with weight 0 in every challenge. It fails when an edge into a database, replica set, shard ring, broker or queue is optional. |
+| A weighted or first-success branch that never reaches storage answers requests without touching data. | The same `integrity` check fails when a weighted or first-routed node with a path to storage also has a sync branch that cannot reach storage. |
+| Requests left unsettled at the end of a run are invisible to the error-rate and latency metrics. | New required gate in every challenge: `arch.successRatio` (completed ÷ offered) of at least 0.9. |
+| Dropped writes. | `storage.writeCoverage` is now required in every challenge. |
+| Concurrent submissions could regress `best_score` or un-complete a challenge (read-modify-write). | The progress upsert merges against the stored row in SQL: completion is sticky, the best score is a maximum, `attempt_count = attempt_count + 1`, and `completed_at` and `started_at` use COALESCE. Tested on SQLite and pglite. |
+
+### Write-coverage limitation (accepted, documented)
+
+The flow engine exposes only total offered requests. It has no read/write split. Adding a counter would change the `total.architecture` hash, which would change every Phase 13 fingerprint and break replay of saved experiments.
+
+The expected write count is therefore `n·p`, with a 2-sigma binomial tolerance (`writeFloor`, `writeCoverageValue`). What the check guarantees:
+
+| Write loss | At threshold 0.9 | Pinned by |
+|---|---|---|
+| Total (100%) | Always detected | Unit test |
+| 50% or more | Always detected | Unit test |
+| Up to about 20% (n=400, p=0.3) | Can pass undetected | Unit test, so tightening it is a deliberate version bump |
+
+The `integrity` and `requests-complete` gates close the main paths by which writes go missing without surfacing as failures.

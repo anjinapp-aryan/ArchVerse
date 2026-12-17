@@ -1,3 +1,4 @@
+import { SQLITE_MIGRATIONS } from "@/server/database/migrations/sqliteMigrations";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -75,6 +76,10 @@ function buildSampleBrief(): ContentBrief {
   };
 }
 
+/** Migration expectations derive from the registry, not from a hand-maintained count. */
+const EXPECTED_VERSIONS = SQLITE_MIGRATIONS.map((m) => m.version);
+const LATEST_VERSION = EXPECTED_VERSIONS[EXPECTED_VERSIONS.length - 1];
+
 describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", () => {
   const originalDbPath = process.env.ARCHVERSE_DB_PATH;
   const originalSecret = process.env.ARCHVERSE_SESSION_SECRET;
@@ -119,7 +124,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     runLearningMigrations(db);
 
     const migrations = listAppliedMigrations(dbPath);
-    expect(migrations).toHaveLength(7);
+    expect(migrations.map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
     expect(migrations.map((m) => [m.version, m.name])).toEqual([
       [1, "001_initial_learning_schema"],
       [2, "002_phase8_ai_content_factory"],
@@ -168,7 +173,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     }
 
     const diagnostics = getDatabaseDiagnostics(dbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(7);
+    expect(diagnostics.appliedMigrations.map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
     expect(diagnostics.journalMode).toBe("wal");
     expect(diagnostics.foreignKeysEnabled).toBe(true);
     expect(diagnostics.busyTimeoutMs).toBe(5000);
@@ -176,7 +181,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     for (const table of ARCHVERSE_PERSISTED_TABLES) {
       expect(typeof diagnostics.tableRowCounts[table]).toBe("number");
     }
-    expect(diagnostics.tableRowCounts.schema_migrations).toBe(7);
+    expect(diagnostics.tableRowCounts.schema_migrations).toBe(EXPECTED_VERSIONS.length);
   });
 
   it("upgrades an existing v1+v2 database cleanly to Migration 4 without data loss", () => {
@@ -215,7 +220,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const upgradedDb = getDatabase(legacyDbPath);
     expect(upgradedDb.isOpen).toBe(true);
     const diagnostics = getDatabaseDiagnostics(legacyDbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(7);
+    expect(diagnostics.appliedMigrations.map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
     expect(diagnostics.appliedMigrations[2]?.name).toBe(
       "003_phase9_production_indexes_and_integrity"
     );
@@ -461,7 +466,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       workbench_experiments: 0,
       challenge_progress: 0,
       challenge_attempts: 0,
-      schema_migrations: 7,
+      schema_migrations: EXPECTED_VERSIONS.length,
     });
     const diagSerialized = JSON.stringify(sourceDiag);
     expect(diagSerialized).not.toContain("recovery.author@archverse.dev");
@@ -471,7 +476,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const backupResult = backupSqliteDatabase(backupPath, { sourceDbPath });
     expect(backupResult.valid).toBe(true);
     expect(backupResult.integrityCheckOk).toBe(true);
-    expect(backupResult.schemaVersion).toBe(7);
+    expect(backupResult.schemaVersion).toBe(LATEST_VERSION);
     expect(backupResult.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(backupResult.sha256).toBe(sha256Hex(backupPath));
     expect(backupResult.tableRowCounts).toEqual(sourceDiag.tableRowCounts);
@@ -671,7 +676,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       tableRowCounts: Record<string, number>;
     };
     expect(backupJson.valid).toBe(true);
-    expect(backupJson.schemaVersion).toBe(7);
+    expect(backupJson.schemaVersion).toBe(LATEST_VERSION);
     expect(backupJson.tableRowCounts.learners).toBe(1);
     expect(backupJson.tableRowCounts.enrollments).toBe(1);
 

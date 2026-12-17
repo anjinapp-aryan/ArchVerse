@@ -1,3 +1,4 @@
+import { SQLITE_MIGRATIONS } from "@/server/database/migrations/sqliteMigrations";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -187,6 +188,10 @@ function buildWrongAnswers(assessmentId: string): Record<string, string[]> {
   return answers;
 }
 
+/** Migration expectations derive from the registry, not from a hand-maintained count. */
+const EXPECTED_VERSIONS = SQLITE_MIGRATIONS.map((m) => m.version);
+const LATEST_VERSION = EXPECTED_VERSIONS[EXPECTED_VERSIONS.length - 1];
+
 describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Routes", () => {
   const originalDbPath = process.env.ARCHVERSE_DB_PATH;
   const originalSecret = process.env.ARCHVERSE_SESSION_SECRET;
@@ -224,7 +229,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       runLearningMigrations(db);
 
       const migrations = listAppliedMigrations(":memory:");
-      expect(migrations).toHaveLength(7);
+      expect(migrations.map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
       expect(migrations[0]?.version).toBe(1);
       expect(migrations[0]?.name).toBe("001_initial_learning_schema");
       expect(migrations[1]?.version).toBe(2);
@@ -362,7 +367,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
 
       const reopenedDb = getDatabase(nestedDbPath);
       expect(reopenedDb.isOpen).toBe(true);
-      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(7);
+      expect(listAppliedMigrations(nestedDbPath).map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
 
       const dashRes = await client.call(
         dashboardRoute,
