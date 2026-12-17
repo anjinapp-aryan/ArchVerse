@@ -4,6 +4,7 @@ import type {
   WorkbenchComponentKind,
   WorkbenchEdge,
   WorkbenchNode,
+  WorkbenchRoutingPolicy,
   WorkbenchNodeConfig,
 } from "./workbenchTypes";
 import { WORKBENCH_SCHEMA_VERSION } from "./workbenchTypes";
@@ -23,11 +24,17 @@ interface TemplateNodeSpec {
   readonly col: number;
   readonly row: number;
   readonly config?: WorkbenchNodeConfig;
+  /** Phase 13: explicit routing policy. */
+  readonly routing?: WorkbenchRoutingPolicy;
 }
+
+/** Phase 13 optional edge fields a template may set. */
+type TemplateEdgeExtras = Pick<WorkbenchEdge, "weight" | "condition" | "optional" | "timeoutMs" | "latencyMs">;
+type TemplateEdge = readonly [string, string] | readonly [string, string, Partial<TemplateEdgeExtras>];
 
 interface TemplateSpec extends ArchitectureTemplateSummary {
   readonly nodes: readonly TemplateNodeSpec[];
-  readonly edges: readonly (readonly [string, string])[];
+  readonly edges: readonly TemplateEdge[];
 }
 
 const COLUMN_WIDTH = 220;
@@ -77,7 +84,7 @@ const TEMPLATES: readonly TemplateSpec[] = [
     id: "microservices",
     name: "Microservices",
     summary:
-      "Gateway, discovery, Orders and Payments services. Orders also publishes to a broker and worker pool; that branch is drawn but not on the simulated request path.",
+      "Gateway, discovery, Orders and Payments services. Orders also publishes to a broker whose worker pool consumes asynchronously.",
     nodes: [
       { key: "client", kind: "ClientCluster", col: 0, row: 0 },
       { key: "gateway", kind: "APIGateway", col: 1, row: 0 },
@@ -134,6 +141,115 @@ const TEMPLATES: readonly TemplateSpec[] = [
     ]),
     edges: chainEdges(["client", "lb", "service", "cache", "replicas"]),
   },
+  {
+    id: "fanout-aggregator",
+    name: "Fan-out aggregator (BFF)",
+    summary:
+      "A BFF calls Profile, Orders and Recommendations in parallel and waits for the required ones. Recommendations is optional with a short timeout, so its failures degrade the page instead of failing it.",
+    nodes: [
+      { key: "client", kind: "ClientCluster", col: 0, row: 1 },
+      { key: "gateway", kind: "APIGateway", col: 1, row: 1 },
+      { key: "bff", kind: "ServiceNode", label: "BFF", col: 2, row: 1, routing: "fanout" },
+      { key: "profile", kind: "ServiceNode", label: "Profile", col: 3, row: 0, config: { processingMs: 12 } },
+      { key: "orders", kind: "ServiceNode", label: "Orders", col: 3, row: 1, config: { processingMs: 20 } },
+      {
+        key: "recs",
+        kind: "ServiceNode",
+        label: "Recommendations",
+        col: 3,
+        row: 2,
+        config: { processingMs: 45, errorRatePct: 3 },
+      },
+      { key: "profile-db", kind: "DatabaseNode", label: "Profile DB", col: 4, row: 0 },
+      { key: "orders-cache", kind: "CacheNode", label: "Orders cache", col: 4, row: 1 },
+      { key: "recs-cache", kind: "CacheNode", label: "Recs cache", col: 4, row: 2, config: { cacheCapacity: 2_000 } },
+      { key: "orders-db", kind: "DatabaseNode", label: "Orders DB", col: 5, row: 1 },
+      { key: "recs-db", kind: "DatabaseNode", label: "Recs DB", col: 5, row: 2 },
+    ],
+    edges: [
+      ...chainEdges(["client", "gateway", "bff"]),
+      ["bff", "profile"],
+      ["bff", "orders"],
+      ["bff", "recs", { optional: true, timeoutMs: 150 }],
+      ["profile", "profile-db"],
+      ["orders", "orders-cache"],
+      ["orders-cache", "orders-db"],
+      ["recs", "recs-cache"],
+      ["recs-cache", "recs-db"],
+    ],
+  },
+  {
+    id: "kafka-pipeline",
+    name: "Kafka-style pipeline",
+    summary:
+      "An ingest service publishes to a 4-partition broker. Two consumer groups (Indexer and Analytics workers) each receive every message and persist it, with retries and a dead-letter queue.",
+    nodes: [
+      { key: "client", kind: "ClientCluster", col: 0, row: 1 },
+      { key: "gateway", kind: "APIGateway", col: 1, row: 1 },
+      { key: "ingest", kind: "ServiceNode", label: "Ingest", col: 2, row: 1 },
+      {
+        key: "broker",
+        kind: "MessageBroker",
+        label: "Event broker",
+        col: 3,
+        row: 1,
+        config: { instances: 4, concurrency: 2, maxRetries: 3, retryBackoffMs: 200 },
+      },
+      {
+        key: "indexer",
+        kind: "WorkerPool",
+        label: "Indexer workers",
+        col: 4,
+        row: 0,
+        config: { concurrency: 8, processingMs: 25, errorRatePct: 3 },
+      },
+      {
+        key: "analytics",
+        kind: "WorkerPool",
+        label: "Analytics workers",
+        col: 4,
+        row: 2,
+        config: { concurrency: 8, processingMs: 40 },
+      },
+      { key: "index-db", kind: "DatabaseNode", label: "Search index DB", col: 5, row: 0 },
+      { key: "analytics-db", kind: "DatabaseNode", label: "Analytics DB", col: 5, row: 2 },
+    ],
+    edges: [
+      ...chainEdges(["client", "gateway", "ingest", "broker"]),
+      ["broker", "indexer"],
+      ["broker", "analytics"],
+      ["indexer", "index-db"],
+      ["analytics", "analytics-db"],
+    ],
+  },
+  {
+    id: "read-replica-cqrs",
+    name: "Read replicas (CQRS-style)",
+    summary:
+      "Reads go through a cache to a replica set; writes go to the primary database, which replicates to the replicas with a visible lag. Reads of freshly written keys can be stale.",
+    nodes: [
+      { key: "client", kind: "ClientCluster", col: 0, row: 1, config: { rps: 40, readRatioPct: 80 } },
+      { key: "gateway", kind: "APIGateway", col: 1, row: 1 },
+      { key: "service", kind: "ServiceNode", label: "Catalog service", col: 2, row: 1, routing: "fanout" },
+      { key: "read-cache", kind: "CacheNode", label: "Read cache", col: 3, row: 0, config: { cacheTtlMs: 10_000 } },
+      { key: "primary", kind: "DatabaseNode", label: "Primary DB", col: 3, row: 2 },
+      {
+        key: "replicas",
+        kind: "ReplicaSet",
+        label: "Read replicas",
+        col: 4,
+        row: 1,
+        config: { instances: 3, replicationLagMs: 200 },
+      },
+    ],
+    edges: [
+      ...chainEdges(["client", "gateway", "service"]),
+      ["service", "read-cache", { condition: "read" }],
+      ["service", "primary", { condition: "write" }],
+      ["read-cache", "replicas"],
+      ["primary", "replicas"],
+    ],
+  },
 ];
 
 export function listTemplates(): readonly ArchitectureTemplateSummary[] {
@@ -153,13 +269,19 @@ export function instantiateTemplate(
     label: node.label ?? COMPONENT_CATALOG[node.kind].label,
     position: { x: node.col * COLUMN_WIDTH, y: node.row * ROW_HEIGHT },
     config: { ...defaultConfigFor(node.kind), ...(node.config ?? {}) },
+    ...(node.routing !== undefined ? { routing: node.routing } : {}),
   }));
-  const edges: WorkbenchEdge[] = spec.edges.map(([source, target]) => ({
-    id: `e-${source}-${target}`,
-    source,
-    target,
-    latencyMs: DEFAULT_EDGE_LATENCY_MS,
-  }));
+  const edges: WorkbenchEdge[] = spec.edges.map((entry) => {
+    const [source, target] = entry;
+    const extras: Partial<TemplateEdgeExtras> = entry.length === 3 ? entry[2] : {};
+    return {
+      id: `e-${source}-${target}`,
+      source,
+      target,
+      ...extras,
+      latencyMs: extras.latencyMs ?? DEFAULT_EDGE_LATENCY_MS,
+    };
+  });
   return {
     schemaVersion: WORKBENCH_SCHEMA_VERSION,
     id: input.id,

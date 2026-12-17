@@ -17,6 +17,7 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from "@xyflow/react";
+import { edgeModeFor } from "@/engine/workbench/flow";
 import { validateArchitecture } from "@/engine/workbench/validation";
 import { WORKBENCH_COMPONENT_KINDS, type WorkbenchComponentKind } from "@/engine/workbench/workbenchTypes";
 import { useWorkbenchStore } from "@/state/useWorkbenchStore";
@@ -40,6 +41,23 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function isComponentKind(value: string): value is WorkbenchComponentKind {
   return (WORKBENCH_COMPONENT_KINDS as readonly string[]).includes(value);
+}
+
+function EdgeLegend() {
+  const line = (dash: string | undefined, marker?: boolean) => (
+    <svg viewBox="0 0 26 8" aria-hidden="true">
+      <line x1={marker ? 5 : 1} y1={4} x2={25} y2={4} stroke="#4a5263" strokeWidth={1.5} strokeDasharray={dash} />
+      {marker ? <rect x={1} y={1.5} width={5} height={5} fill="#4a5263" /> : null}
+    </svg>
+  );
+  return (
+    <div className="wb-edge-legend" data-testid="wb-edge-legend" aria-label="Connection types">
+      <span>{line(undefined)} sync</span>
+      <span>{line(undefined, true)} publish</span>
+      <span>{line("6 3")} consume</span>
+      <span>{line("1.5 2.5")} replication</span>
+    </div>
+  );
 }
 
 function CanvasInner() {
@@ -90,34 +108,47 @@ function CanvasInner() {
     [document.nodes, issueByNode, selectedNodeId]
   );
 
-  const edges = useMemo<Edge[]>(
-    () =>
-      document.edges.map((edge) => {
-        const selected = selectedEdgeId === edge.id;
-        const unsimulated = unsimulatedEdges.has(edge.id);
-        const color = selected ? EDGE_SELECTED : EDGE_COLOR;
-        return {
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          type: "smoothstep",
-          interactionWidth: 12,
-          selected,
-          label: `${edge.latencyMs} ms`,
-          labelStyle: { fontFamily: "var(--font-mono), monospace", fontSize: 10, fill: selected ? EDGE_SELECTED : "#4a5263" },
-          labelBgStyle: { fill: "#f8f9fb", stroke: "#cfd6e0", strokeWidth: 1 },
-          labelBgPadding: [4, 2] as [number, number],
-          labelBgBorderRadius: 0,
-          markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
-          style: {
-            stroke: color,
-            strokeWidth: selected ? 2.25 : 1.25,
-            strokeDasharray: unsimulated ? "5 4" : undefined,
-          },
-        };
-      }),
-    [document.edges, selectedEdgeId, unsimulatedEdges]
-  );
+  const edges = useMemo<Edge[]>(() => {
+    const kindById = new Map(document.nodes.map((n) => [n.id, n.kind] as const));
+    return document.edges.map((edge) => {
+      const selected = selectedEdgeId === edge.id;
+      const unsimulated = unsimulatedEdges.has(edge.id);
+      const color = selected ? EDGE_SELECTED : EDGE_COLOR;
+      const sourceKind = kindById.get(edge.source);
+      const targetKind = kindById.get(edge.target);
+      const mode = sourceKind && targetKind ? edgeModeFor(sourceKind, targetKind) : "sync";
+      const labelParts = [`${edge.latencyMs} ms`];
+      if (mode === "sync") {
+        if (edge.condition && edge.condition !== "always") labelParts.push(edge.condition === "read" ? "reads" : "writes");
+        if (edge.weight !== undefined && edge.weight !== 1) labelParts.push(`w${edge.weight}`);
+        if (edge.optional) labelParts.push("optional");
+      }
+      if (edge.timeoutMs !== undefined) labelParts.push(`timeout ${edge.timeoutMs} ms`);
+      const dash = unsimulated ? "5 4" : mode === "consume" ? "7 4" : mode === "replication" ? "2 3" : undefined;
+      return {
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        type: "smoothstep",
+        className: `wb-edge-${mode}`,
+        interactionWidth: 12,
+        selected,
+        label: labelParts.join(" · "),
+        labelStyle: { fontFamily: "var(--font-mono), monospace", fontSize: 10, fill: selected ? EDGE_SELECTED : "#4a5263" },
+        labelBgStyle: { fill: "#f8f9fb", stroke: "#cfd6e0", strokeWidth: 1 },
+        labelBgPadding: [4, 2] as [number, number],
+        labelBgBorderRadius: 0,
+        markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
+        ...(mode === "publish" ? { markerStart: { type: MarkerType.ArrowClosed, color, width: 8, height: 8 } } : {}),
+        style: {
+          stroke: color,
+          strokeWidth: selected ? 2.25 : 1.25,
+          strokeDasharray: dash,
+          opacity: unsimulated ? 0.55 : 1,
+        },
+      };
+    });
+  }, [document.edges, document.nodes, selectedEdgeId, unsimulatedEdges]);
 
   const onNodesChange = useCallback<OnNodesChange<WorkbenchFlowNode>>((changes) => {
     const store = useWorkbenchStore.getState();
@@ -207,6 +238,11 @@ function CanvasInner() {
       },
       fit: () => {
         void rf.fitView(FIT_OPTIONS);
+      },
+      centerOn: (nodeId) => {
+        const node = useWorkbenchStore.getState().document.nodes.find((n) => n.id === nodeId);
+        if (!node) return;
+        void rf.setCenter(node.position.x + 88, node.position.y + 38, { zoom: Math.min(1.1, Math.max(rf.getZoom(), 0.7)), duration: 0 });
       },
     });
     return () => registerWorkbenchCanvas(null);
@@ -311,6 +347,8 @@ function CanvasInner() {
         <Controls showInteractive={false} position="bottom-left" />
         <MiniMap className="wb-minimap" pannable zoomable nodeColor="#cfd6e0" nodeStrokeColor="#161b26" maskColor="rgba(238,242,246,0.7)" />
       </ReactFlow>
+
+      {!isEmpty && <EdgeLegend />}
 
       {isEmpty && (
         <div data-testid="workbench-empty-state" className="wb-empty">

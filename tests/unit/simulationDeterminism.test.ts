@@ -60,10 +60,12 @@ describe("ArchVerse Phase 3 Simulation Determinism & Architecture Boundaries", (
   });
 
   it("enforces zero browser, React, Three.js, Zustand, timer, or wall-clock dependencies in src/engine/simulation/", () => {
-    const files = fs
-      .readdirSync(SIMULATION_DIR)
+    // Recursive so subfolders such as flow/ (Phase 13) are held to the same rules.
+    const files = (fs.readdirSync(SIMULATION_DIR, { recursive: true }) as string[])
+      .map((name) => name.split(path.sep).join("/"))
       .filter((name) => name.endsWith(".ts"))
       .sort();
+    expect(files.some((name) => name.startsWith("flow/"))).toBe(true);
 
     expect(files.length).toBeGreaterThanOrEqual(10);
 

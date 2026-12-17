@@ -54,6 +54,13 @@ export const WORKBENCH_CONFIG_KEYS = [
   "timeoutMs",
   "cacheCapacity",
   "cacheTtlMs",
+  // Phase 13 (additive, optional):
+  "readRatioPct",
+  "errorRatePct",
+  "replicationLagMs",
+  "maxRetries",
+  "retryBackoffMs",
+  "deadLetter",
 ] as const;
 export type WorkbenchConfigKey = (typeof WORKBENCH_CONFIG_KEYS)[number];
 
@@ -64,6 +71,14 @@ export interface WorkbenchPosition {
   readonly y: number;
 }
 
+/** Phase 13: how a node dispatches to several downstream calls. Absent = kind default. */
+export const WORKBENCH_ROUTING_POLICIES = ["fanout", "sequential", "weighted", "first"] as const;
+export type WorkbenchRoutingPolicy = (typeof WORKBENCH_ROUTING_POLICIES)[number];
+
+/** Phase 13: which request operations travel over an edge. Absent = "always". */
+export const WORKBENCH_EDGE_CONDITIONS = ["always", "read", "write"] as const;
+export type WorkbenchEdgeCondition = (typeof WORKBENCH_EDGE_CONDITIONS)[number];
+
 export interface WorkbenchNode {
   readonly id: string;
   readonly kind: WorkbenchComponentKind;
@@ -71,6 +86,8 @@ export interface WorkbenchNode {
   /** Presentation only. */
   readonly position: WorkbenchPosition;
   readonly config: WorkbenchNodeConfig;
+  /** Phase 13 (optional): routing policy for multiple outgoing calls. */
+  readonly routing?: WorkbenchRoutingPolicy;
 }
 
 export interface WorkbenchEdge {
@@ -80,6 +97,14 @@ export interface WorkbenchEdge {
   readonly target: string;
   /** One-way network transit latency in ms. */
   readonly latencyMs: number;
+  /** Phase 13 (optional): weighted-routing weight 1..100 (default 1). */
+  readonly weight?: number;
+  /** Phase 13 (optional): conditional routing (default "always"). */
+  readonly condition?: WorkbenchEdgeCondition;
+  /** Phase 13 (optional): a failing optional branch degrades but does not fail the join. */
+  readonly optional?: boolean;
+  /** Phase 13 (optional): per-call timeout in ms (10..60000). */
+  readonly timeoutMs?: number;
 }
 
 export interface ArchitectureDocument {
@@ -131,6 +156,12 @@ export const WorkbenchNodeConfigSchema = z
     timeoutMs: z.number().finite().optional(),
     cacheCapacity: z.number().finite().optional(),
     cacheTtlMs: z.number().finite().optional(),
+    readRatioPct: z.number().finite().optional(),
+    errorRatePct: z.number().finite().optional(),
+    replicationLagMs: z.number().finite().optional(),
+    maxRetries: z.number().finite().optional(),
+    retryBackoffMs: z.number().finite().optional(),
+    deadLetter: z.number().finite().optional(),
   })
   .strict();
 
@@ -141,6 +172,7 @@ export const WorkbenchNodeSchema = z
     label: z.string().trim().min(1).max(WORKBENCH_LIMITS.maxLabelLength),
     position: z.object({ x: FiniteCoord, y: FiniteCoord }).strict(),
     config: WorkbenchNodeConfigSchema,
+    routing: z.enum(WORKBENCH_ROUTING_POLICIES).optional(),
   })
   .strict();
 
@@ -150,6 +182,10 @@ export const WorkbenchEdgeSchema = z
     source: IdSchema,
     target: IdSchema,
     latencyMs: z.number().finite().min(0.1).max(5_000),
+    weight: z.number().int().min(1).max(100).optional(),
+    condition: z.enum(WORKBENCH_EDGE_CONDITIONS).optional(),
+    optional: z.boolean().optional(),
+    timeoutMs: z.number().finite().min(10).max(60_000).optional(),
   })
   .strict();
 

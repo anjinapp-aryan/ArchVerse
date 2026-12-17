@@ -8,6 +8,13 @@ import type {
   WorkbenchNode,
 } from "./workbenchTypes";
 import { WORKBENCH_CONFIG_KEYS } from "./workbenchTypes";
+import {
+  MESSAGING_PUBLISH_SLOTS,
+  defaultRoutingFor,
+  edgeModeFor,
+  isMessagingKind,
+  isStorageKind,
+} from "./flow/routing";
 
 const SEVERITY_RANK: Record<ValidationSeverity, number> = { error: 0, warning: 1, info: 2 };
 
@@ -213,12 +220,53 @@ export function validateArchitecture(doc: ArchitectureDocument): ValidationRepor
       });
     }
     if (outs.length > 1) {
+      const policy = node.routing ?? defaultRoutingFor(node.kind);
+      let how: string;
+      if (node.kind === "MessageBroker") {
+        how = "each outgoing connection is its own consumer group and receives every message";
+      } else if (node.kind === "QueueNode") {
+        how = "its consumers share messages across the targets by connection weight";
+      } else if (isStorageKind(node.kind)) {
+        how = "writes are replicated to every target";
+      } else {
+        how = `calls follow the "${policy}" routing policy${node.routing ? "" : " (the default for this component)"}; connection conditions and weights refine it`;
+      }
       add({
         code: "BRANCHING",
-        severity: "warning",
-        message: `${node.label} calls ${outs.length} components. Only its first connection in document order (to ${label(outs[0] as string)}) is on the simulated request path; the other branches are drawn but not simulated.`,
+        severity: "info",
+        message: `${node.label} has ${outs.length} outgoing connections (${outs.map(label).join(", ")}): ${how}.`,
         nodeIds: [node.id, ...outs],
       });
+    }
+    if (isMessagingKind(node.kind) && outs.length === 0 && (degree.get(node.id) ?? 0) > 0) {
+      add({
+        code: "MESSAGING_NO_CONSUMER",
+        severity: "warning",
+        message: `${node.label} has no outgoing consume connection, so published messages pile up until the backlog is full and producers are rejected. Connect it to the component that should process them.`,
+        nodeIds: [node.id],
+      });
+    }
+    if (node.routing !== undefined) {
+      const syncOuts = validEdges.filter(
+        (e) =>
+          e.source === node.id &&
+          edgeModeFor(node.kind, (byId.get(e.target) as WorkbenchNode).kind) === "sync"
+      );
+      if (isMessagingKind(node.kind) || isStorageKind(node.kind)) {
+        add({
+          code: "ROUTING_IGNORED",
+          severity: "info",
+          message: `${node.label} sets a routing policy, but ${COMPONENT_CATALOG[node.kind].label} has no synchronous downstream calls, so it is ignored.`,
+          nodeIds: [node.id],
+        });
+      } else if (syncOuts.length < 2) {
+        add({
+          code: "ROUTING_IGNORED",
+          severity: "info",
+          message: `${node.label} sets a routing policy but has fewer than two synchronous outgoing connections, so it has no effect yet.`,
+          nodeIds: [node.id],
+        });
+      }
     }
   }
 
@@ -251,7 +299,10 @@ export function validateArchitecture(doc: ArchitectureDocument): ValidationRepor
         const processing = resolveConfigValue(node.kind, node.config, "processingMs");
         if (concurrency === undefined || processing === undefined || processing <= 0) continue;
         const instances = resolveConfigValue(node.kind, node.config, "instances") ?? 1;
-        const capacity = (concurrency * instances * 1000) / processing;
+        // Broker/queue concurrency means consumers; publish capacity is a fixed slot count.
+        const capacity = isMessagingKind(node.kind)
+          ? (MESSAGING_PUBLISH_SLOTS * 1000) / processing
+          : (concurrency * instances * 1000) / processing;
         if (offered > capacity) {
           add({
             code: "CAPACITY",

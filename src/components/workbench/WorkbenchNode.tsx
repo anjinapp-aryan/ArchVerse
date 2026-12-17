@@ -147,6 +147,9 @@ function WorkbenchNodeView({ data, selected }: NodeProps<WorkbenchFlowNode>) {
                 </span>
               )}
               {status.utilization !== undefined && <span>{Math.round(status.utilization * 100)}% util</span>}
+              {status.down && (
+                <span style={{ border: "1px solid var(--flow-critical)", color: "var(--flow-critical)", padding: "0 4px" }}>Down (fault)</span>
+              )}
               {status.bottleneck && (
                 <span style={{ border: "1px solid var(--flow-critical)", color: "var(--flow-critical)", padding: "0 4px", fontWeight: 600 }}>
                   Bottleneck

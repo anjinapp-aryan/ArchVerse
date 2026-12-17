@@ -186,8 +186,8 @@ describe.each(dialects)("Phase 12 workbench persistence ($name)", ({ make }) => 
 
 describe("Phase 12 workbench migrations declare v5 in both dialects", () => {
   it("has matching version and name", () => {
-    expect(SQLITE_MIGRATIONS.at(-1)?.name).toBe("005_phase12_workbench_architectures");
-    expect(POSTGRES_MIGRATIONS.at(-1)?.name).toBe("005_phase12_workbench_architectures");
+    expect(SQLITE_MIGRATIONS[4]?.name).toBe("005_phase12_workbench_architectures");
+    expect(POSTGRES_MIGRATIONS[4]?.name).toBe("005_phase12_workbench_architectures");
   });
 });
 

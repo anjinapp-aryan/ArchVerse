@@ -7,15 +7,20 @@ import {
   resolveConfigValue,
   type ConfigFieldSpec,
 } from "@/engine/workbench/componentCatalog";
+import { defaultRoutingFor, edgeModeFor } from "@/engine/workbench/flow";
 import { validateArchitecture } from "@/engine/workbench/validation";
+import { WORKBENCH_ROUTING_POLICIES } from "@/engine/workbench/workbenchTypes";
 import type {
   ArchitectureDocument,
+  WorkbenchEdgeCondition,
+  WorkbenchRoutingPolicy,
   ValidationIssue,
   ValidationSeverity,
   WorkbenchEdge,
   WorkbenchNode,
 } from "@/engine/workbench/workbenchTypes";
 import { useWorkbenchStore } from "@/state/useWorkbenchStore";
+import { fmtInt, fmtMs, fmtNum, fmtUtil } from "./flowView";
 
 const labelStyle: CSSProperties = {
   display: "block",
@@ -158,13 +163,80 @@ function NumberField({
   );
 }
 
+const ROUTING_HELP: Record<WorkbenchRoutingPolicy, string> = {
+  fanout: "Calls every eligible downstream connection in parallel and waits for all required ones.",
+  sequential: "Calls downstream connections one after another; a required failure stops the chain.",
+  weighted: "Sends each request to exactly one downstream connection, in proportion to the connection weights.",
+  first: "Calls all in parallel; the first success wins, and it fails only if every call fails.",
+};
+
+/** Small live readout of the selected element at the simulation playhead. */
+function LiveReadout({ kind, id }: { readonly kind: "node" | "edge"; readonly id: string }) {
+  const win = useWorkbenchStore((s) => s.liveWindow);
+  if (!win) {
+    return (
+      <p style={helpStyle} data-testid="inspector-live">
+        Live telemetry appears here while a simulation is available.
+      </p>
+    );
+  }
+  const mono: CSSProperties = { fontFamily: "var(--font-mono)", fontSize: 11, margin: "2px 0", color: "var(--ink-2)" };
+  if (kind === "node") {
+    const c = win.components[id];
+    if (!c) {
+      return (
+        <p style={helpStyle} data-testid="inspector-live">
+          Not simulated: this component is not reachable from the client.
+        </p>
+      );
+    }
+    return (
+      <div data-testid="inspector-live" aria-label="Live telemetry at the playhead">
+        <p style={mono}>
+          util {fmtUtil(c.utilization)} · queue {c.queueDepth}/{c.queueCapacity} · {c.down ? "DOWN" : "up"}
+        </p>
+        <p style={mono}>
+          arrivals {c.arrivals} · done {c.completed} · failed {c.failed} · p95 {fmtMs(c.latency.p95Ms)}
+        </p>
+      </div>
+    );
+  }
+  const e = win.edges[id];
+  if (!e) {
+    return (
+      <p style={helpStyle} data-testid="inspector-live">
+        Not simulated: this connection carries no traffic.
+      </p>
+    );
+  }
+  return (
+    <div data-testid="inspector-live" aria-label="Live telemetry at the playhead">
+      <p style={mono}>
+        {e.mode} · sent {fmtInt(e.sent)} · ok {fmtInt(e.succeeded)} · failed {fmtInt(e.failed)} · timeouts {fmtInt(e.timeouts)}
+      </p>
+      <p style={mono}>
+        p95 {fmtMs(e.latency.p95Ms)} · {fmtNum(e.throughputPerSec)} /s
+      </p>
+    </div>
+  );
+}
+
 function NodeInspector({ node, doc }: { readonly node: WorkbenchNode; readonly doc: ArchitectureDocument }) {
   const updateNode = useWorkbenchStore((s) => s.updateNode);
   const connect = useWorkbenchStore((s) => s.connect);
   const select = useWorkbenchStore((s) => s.select);
   const duplicateNode = useWorkbenchStore((s) => s.duplicateNode);
   const removeSelection = useWorkbenchStore((s) => s.removeSelection);
+  const setNodeRouting = useWorkbenchStore((s) => s.setNodeRouting);
   const entry = getComponentEntry(node.kind);
+  const defaultRouting = defaultRoutingFor(node.kind);
+  const routedEdges = doc.edges.filter((e) => {
+    if (e.source !== node.id) return false;
+    const target = doc.nodes.find((n) => n.id === e.target);
+    if (!target) return false;
+    const mode = edgeModeFor(node.kind, target.kind);
+    return mode === "sync" || mode === "publish";
+  }).length;
 
   const [labelDraft, setLabelDraft] = useState(node.label);
   useEffect(() => setLabelDraft(node.label), [node.label, node.id]);
@@ -247,6 +319,38 @@ function NodeInspector({ node, doc }: { readonly node: WorkbenchNode; readonly d
           ))}
         </section>
       ) : null}
+
+      {routedEdges > 0 ? (
+        <section style={sectionStyle}>
+          <h2 style={headingStyle}>Routing</h2>
+          <label style={labelStyle} htmlFor="inspector-routing">
+            Downstream policy
+          </label>
+          <select
+            id="inspector-routing"
+            data-testid="inspector-routing"
+            style={{ ...inputStyle, fontFamily: "inherit" }}
+            value={node.routing ?? ""}
+            onChange={(event) => {
+              const value = event.target.value;
+              setNodeRouting(node.id, (WORKBENCH_ROUTING_POLICIES as readonly string[]).includes(value) ? (value as WorkbenchRoutingPolicy) : undefined);
+            }}
+          >
+            <option value="">default ({defaultRouting})</option>
+            {WORKBENCH_ROUTING_POLICIES.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+          <p style={helpStyle}>{ROUTING_HELP[node.routing ?? defaultRouting]}</p>
+        </section>
+      ) : null}
+
+      <section style={sectionStyle}>
+        <h2 style={headingStyle}>Live telemetry</h2>
+        <LiveReadout kind="node" id={node.id} />
+      </section>
 
       {entry.modelingNote ? (
         <section style={sectionStyle}>
@@ -334,6 +438,25 @@ function EdgeInspector({ edge, doc }: { readonly edge: WorkbenchEdge; readonly d
   const removeSelection = useWorkbenchStore((s) => s.removeSelection);
   const select = useWorkbenchStore((s) => s.select);
   const label = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
+  const sourceKind = doc.nodes.find((n) => n.id === edge.source)?.kind;
+  const targetKind = doc.nodes.find((n) => n.id === edge.target)?.kind;
+  const mode = sourceKind && targetKind ? edgeModeFor(sourceKind, targetKind) : "sync";
+  const callable = mode === "sync" || mode === "publish";
+  const [timeoutDraft, setTimeoutDraft] = useState(edge.timeoutMs === undefined ? "" : String(edge.timeoutMs));
+  useEffect(() => setTimeoutDraft(edge.timeoutMs === undefined ? "" : String(edge.timeoutMs)), [edge.timeoutMs, edge.id]);
+  const commitTimeout = () => {
+    const raw = timeoutDraft.trim();
+    if (raw === "") {
+      if (edge.timeoutMs !== undefined) updateEdge(edge.id, { timeoutMs: null });
+      return;
+    }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      setTimeoutDraft(edge.timeoutMs === undefined ? "" : String(edge.timeoutMs));
+      return;
+    }
+    updateEdge(edge.id, { timeoutMs: parsed });
+  };
   return (
     <>
       <section style={sectionStyle}>
@@ -355,6 +478,12 @@ function EdgeInspector({ edge, doc }: { readonly edge: WorkbenchEdge; readonly d
             {label(edge.target)}
           </button>
         </p>
+        <p style={helpStyle} data-testid="inspector-edge-mode">
+          Mode: <strong>{mode}</strong>
+          {mode === "consume" ? " (asynchronous delivery; never blocks the producer)" : null}
+          {mode === "replication" ? " (asynchronous write propagation)" : null}
+          {mode === "publish" ? " (answered after the append; consumers never block it)" : null}
+        </p>
       </section>
       <section style={sectionStyle}>
         <NumberField
@@ -369,6 +498,73 @@ function EdgeInspector({ edge, doc }: { readonly edge: WorkbenchEdge; readonly d
           help="One-way transit time added to every request crossing this connection."
           onCommit={(value) => updateEdge(edge.id, { latencyMs: value })}
         />
+        {callable ? (
+          <label style={labelStyle}>
+            Call timeout (ms, empty = none)
+            <input
+              data-testid="inspector-edge-timeout"
+              type="number"
+              min={10}
+              max={60000}
+              step={10}
+              value={timeoutDraft}
+              placeholder="none"
+              style={{ ...inputStyle, marginTop: 4 }}
+              onChange={(event) => setTimeoutDraft(event.target.value)}
+              onBlur={commitTimeout}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") commitTimeout();
+              }}
+            />
+          </label>
+        ) : null}
+      </section>
+      {mode === "sync" ? (
+        <section style={sectionStyle}>
+          <h2 style={headingStyle}>Routing behavior</h2>
+          <label style={labelStyle} htmlFor="inspector-edge-condition">
+            Taken for
+          </label>
+          <select
+            id="inspector-edge-condition"
+            data-testid="inspector-edge-condition"
+            style={{ ...inputStyle, fontFamily: "inherit", marginBottom: 10 }}
+            value={edge.condition ?? "always"}
+            onChange={(event) => updateEdge(edge.id, { condition: event.target.value as WorkbenchEdgeCondition })}
+          >
+            <option value="always">every request</option>
+            <option value="read">reads only</option>
+            <option value="write">writes only</option>
+          </select>
+          <NumberField
+            key={`${edge.id}-weight`}
+            testId="inspector-edge-weight"
+            label="Weight"
+            min={1}
+            max={100}
+            step={1}
+            value={edge.weight ?? 1}
+            help="Share of traffic when the source uses weighted routing."
+            onCommit={(value) => updateEdge(edge.id, { weight: value === 1 ? null : value })}
+          />
+          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+            <input
+              data-testid="inspector-edge-optional"
+              type="checkbox"
+              checked={edge.optional === true}
+              onChange={(event) => updateEdge(edge.id, { optional: event.target.checked ? true : null })}
+            />
+            Optional branch (a failure degrades the request instead of failing it)
+          </label>
+        </section>
+      ) : (
+        <section style={sectionStyle}>
+          <p style={helpStyle}>Conditions, weights and optional branches apply to synchronous calls only.</p>
+        </section>
+      )}
+      <section style={sectionStyle}>
+        <h2 style={headingStyle}>Live telemetry</h2>
+        <LiveReadout kind="edge" id={edge.id} />
       </section>
       <section style={sectionStyle}>
         <button

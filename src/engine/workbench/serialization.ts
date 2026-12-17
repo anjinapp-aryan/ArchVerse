@@ -1,5 +1,10 @@
 import { describeConfigProblems } from "./validation";
-import type { ArchitectureDocument, WorkbenchConfigKey, WorkbenchNodeConfig } from "./workbenchTypes";
+import type {
+  ArchitectureDocument,
+  WorkbenchConfigKey,
+  WorkbenchEdge,
+  WorkbenchNodeConfig,
+} from "./workbenchTypes";
 import {
   ArchitectureDocumentSchema,
   WORKBENCH_CONFIG_KEYS,
@@ -30,6 +35,16 @@ function pickConfig(config: WorkbenchNodeConfig): WorkbenchNodeConfig {
     if (value !== undefined) out[key] = value;
   }
   return out;
+}
+
+/** Phase 13 optional edge fields, in canonical order; absent fields stay absent. */
+function edgeExtras(edge: Pick<WorkbenchEdge, "weight" | "condition" | "optional" | "timeoutMs">): Partial<WorkbenchEdge> {
+  return {
+    ...(edge.weight !== undefined ? { weight: edge.weight } : {}),
+    ...(edge.condition !== undefined ? { condition: edge.condition } : {}),
+    ...(edge.optional !== undefined ? { optional: edge.optional } : {}),
+    ...(edge.timeoutMs !== undefined ? { timeoutMs: edge.timeoutMs } : {}),
+  };
 }
 
 /** Validates untrusted data into an ArchitectureDocument. Graph validity (cycles etc.) is NOT required. */
@@ -93,12 +108,14 @@ export function parseArchitectureDocument(raw: unknown): ParseArchitectureResult
       label: node.label,
       position: { x: node.position.x, y: node.position.y },
       config: pickConfig(node.config),
+      ...(node.routing !== undefined ? { routing: node.routing } : {}),
     })),
     edges: data.edges.map((edge) => ({
       id: edge.id,
       source: edge.source,
       target: edge.target,
       latencyMs: edge.latencyMs,
+      ...edgeExtras(edge),
     })),
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,
@@ -142,12 +159,14 @@ export function serializeArchitecture(doc: ArchitectureDocument): string {
           .sort()
           .map((key) => [key, node.config[key as WorkbenchConfigKey]])
       ),
+      ...(node.routing !== undefined ? { routing: node.routing } : {}),
     })),
     edges: doc.edges.map((edge) => ({
       id: edge.id,
       source: edge.source,
       target: edge.target,
       latencyMs: edge.latencyMs,
+      ...edgeExtras(edge),
     })),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,

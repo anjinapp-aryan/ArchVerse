@@ -141,10 +141,11 @@ describe("validation codes", () => {
     const doc = addNode(good(), "ClientCluster", { x: 0, y: 300 }).doc;
     expect(codes(doc)).toContain("MULTIPLE_CLIENTS");
   });
-  it("BRANCHING mentions the simulated path", () => {
+  it("BRANCHING is informational and names the routing policy (Phase 13: branches are simulated)", () => {
     const doc = instantiateTemplate("microservices", { id: "m", nowIso: NOW }) as ArchitectureDocument;
     const issue = validateArchitecture(doc).issues.find((i) => i.code === "BRANCHING");
-    expect(issue?.message).toContain("first connection");
+    expect(issue?.severity).toBe("info");
+    expect(issue?.message).toContain("routing policy");
   });
   it("NO_PERSISTENCE", () => {
     expect(codes(build(["ClientCluster", "LoadBalancer", "ServiceNode"]))).toContain("NO_PERSISTENCE");
@@ -248,9 +249,10 @@ describe("serialization", () => {
 });
 
 describe("templates", () => {
-  it("lists six templates", () => {
+  it("lists the six Phase 12 templates first, then the Phase 13 templates", () => {
     expect(listTemplates().map((t) => t.id)).toEqual([
       "three-tier", "scalable-web", "microservices", "cache-aside", "event-driven", "read-heavy",
+      "fanout-aggregator", "kafka-pipeline", "read-replica-cqrs",
     ]);
     expect(instantiateTemplate("nope", { id: "x", nowIso: NOW })).toBeNull();
   });

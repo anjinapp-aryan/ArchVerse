@@ -254,4 +254,22 @@ export const POSTGRES_MIGRATIONS: readonly SchemaMigration[] = [
         ON workbench_architectures(learner_id, updated_at DESC);
     `,
   },
+  {
+    version: 6,
+    name: "006_phase13_workbench_experiments",
+    sql: `
+      CREATE TABLE IF NOT EXISTS workbench_experiments (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        engine_version TEXT NOT NULL,
+        record JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workbench_experiments_learner_updated
+        ON workbench_experiments(learner_id, updated_at DESC);
+    `,
+  },
 ];

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import type { FlowFault, FlowWindowTelemetry, FlowWorkload } from "@/engine/simulation/flow/flowTypes";
 import type { SimulationHealth } from "@/engine/simulation/simulationTypes";
 import {
   addNode as addNodeOp,
@@ -13,9 +14,12 @@ import {
   removeElements as removeElementsOp,
   renameDocument,
   touchDocument,
+  setNodeRouting as setNodeRoutingOp,
   updateEdge as updateEdgeOp,
   updateNode as updateNodeOp,
+  type EdgePatch,
 } from "@/engine/workbench/graphOps";
+import type { NodeOverride } from "@/engine/workbench/flow";
 import { instantiateTemplate } from "@/engine/workbench/templates";
 import type {
   ArchitectureDocument,
@@ -23,6 +27,7 @@ import type {
   WorkbenchComponentKind,
   WorkbenchNodeConfig,
   WorkbenchPosition,
+  WorkbenchRoutingPolicy,
   WorkbenchSelection,
 } from "@/engine/workbench/workbenchTypes";
 
@@ -40,6 +45,8 @@ export interface WorkbenchNodeStatus {
   readonly health?: SimulationHealth;
   readonly utilization?: number;
   readonly bottleneck?: boolean;
+  /** Killed (fault active) at the playhead. */
+  readonly down?: boolean;
 }
 
 export interface WorkbenchState {
@@ -60,6 +67,25 @@ export interface WorkbenchState {
   /** Edges that carry no simulated traffic (off the primary path); null when not simulating. */
   readonly unsimulatedEdgeIds: readonly string[] | null;
 
+  /** Phase 13: snapshot the learner compares the current (variant) document against. */
+  readonly comparisonBaseline: ArchitectureDocument | null;
+  /** Phase 13: workload overrides on top of deriveWorkload(document). Cleared when another document is loaded. */
+  readonly flowWorkload: Partial<FlowWorkload>;
+  /** Phase 13: injected faults (part of the experiment). */
+  readonly flowFaults: readonly FlowFault[];
+  /** Phase 13: what-if config overrides applied to the simulated copy of the document. */
+  readonly flowOverrides: readonly NodeOverride[];
+  /** Phase 13: telemetry window at the playhead (transient, for the inspector). */
+  readonly liveWindow: FlowWindowTelemetry | null;
+
+  setComparisonBaseline: (doc: ArchitectureDocument | null) => void;
+  clearComparisonBaseline: () => void;
+  setFlowWorkload: (patch: Partial<FlowWorkload>, options?: { readonly replace?: boolean }) => void;
+  setFlowFaults: (faults: readonly FlowFault[]) => void;
+  setFlowOverrides: (overrides: readonly NodeOverride[]) => void;
+  setLiveWindow: (window: FlowWindowTelemetry | null) => void;
+  setNodeRouting: (nodeId: string, routing: WorkbenchRoutingPolicy | undefined) => void;
+
   newDocument: (name?: string) => void;
   loadTemplate: (templateId: string) => boolean;
   loadDocument: (doc: ArchitectureDocument, options: { readonly persisted: boolean }) => void;
@@ -77,7 +103,7 @@ export interface WorkbenchState {
   duplicateNode: (nodeId: string) => string | null;
   connect: (source: string, target: string) => ConnectResult;
   checkConnection: (source: string, target: string) => ConnectResult;
-  updateEdge: (edgeId: string, patch: { readonly latencyMs?: number }) => void;
+  updateEdge: (edgeId: string, patch: EdgePatch) => void;
   clearConnectionError: () => void;
 
   select: (selection: WorkbenchSelection | null) => void;
@@ -126,6 +152,11 @@ const freshState = (doc: ArchitectureDocument, persisted: boolean) => ({
   connectionError: null,
   nodeStatus: null,
   unsimulatedEdgeIds: null,
+  comparisonBaseline: null as ArchitectureDocument | null,
+  flowWorkload: {} as Partial<FlowWorkload>,
+  flowFaults: [] as readonly FlowFault[],
+  flowOverrides: [] as readonly NodeOverride[],
+  liveWindow: null as FlowWindowTelemetry | null,
 });
 
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
@@ -236,6 +267,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
     },
     checkConnection: (source, target) => canConnect(get().document, source, target),
     updateEdge: (edgeId, patch) => commit(updateEdgeOp(get().document, edgeId, patch)),
+    setNodeRouting: (nodeId, routing) => commit(setNodeRoutingOp(get().document, nodeId, routing)),
+    setComparisonBaseline: (doc) => set({ comparisonBaseline: doc }),
+    clearComparisonBaseline: () => set({ comparisonBaseline: null }),
+    setFlowWorkload: (patch, options) =>
+      set((state) => ({ flowWorkload: options?.replace ? { ...patch } : { ...state.flowWorkload, ...patch } })),
+    setFlowFaults: (faults) => set({ flowFaults: faults }),
+    setFlowOverrides: (overrides) => set({ flowOverrides: overrides }),
+    setLiveWindow: (window) => set({ liveWindow: window }),
     clearConnectionError: () => set({ connectionError: null }),
 
     select: (selection) => set({ selection: selectionExists(get().document, selection) }),

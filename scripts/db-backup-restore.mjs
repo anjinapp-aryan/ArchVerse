@@ -18,6 +18,7 @@ const ARCHVERSE_PERSISTED_TABLES = [
   "factory_published_content",
   "factory_audit_logs",
   "workbench_architectures",
+  "workbench_experiments",
 ];
 
 const MINIMUM_EXPECTED_SCHEMA_VERSION = 4;
@@ -25,6 +26,7 @@ const MINIMUM_EXPECTED_SCHEMA_VERSION = 4;
 /** Tables added after the minimum schema: optional in older (pre-migration) backups. */
 const TABLE_INTRODUCED_IN_VERSION = {
   workbench_architectures: 5,
+  workbench_experiments: 6,
 };
 
 function printUsage() {

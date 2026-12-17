@@ -6,6 +6,8 @@ export interface WorkbenchCanvasApi {
   /** Flow-space center of the visible viewport, or null when not ready. */
   readonly getViewportCenter: () => { x: number; y: number } | null;
   readonly fit: () => void;
+  /** Centers the viewport on a node (no animation). */
+  readonly centerOn?: (nodeId: string) => void;
 }
 
 let canvasApi: WorkbenchCanvasApi | null = null;

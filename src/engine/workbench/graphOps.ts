@@ -5,11 +5,13 @@ import type {
   WorkbenchComponentKind,
   WorkbenchConfigKey,
   WorkbenchEdge,
+  WorkbenchEdgeCondition,
   WorkbenchNode,
   WorkbenchNodeConfig,
   WorkbenchPosition,
+  WorkbenchRoutingPolicy,
 } from "./workbenchTypes";
-import { WORKBENCH_LIMITS } from "./workbenchTypes";
+import { WORKBENCH_EDGE_CONDITIONS, WORKBENCH_LIMITS, WORKBENCH_ROUTING_POLICIES } from "./workbenchTypes";
 
 /**
  * Pure, immutable topology transformations on the canonical ArchitectureDocument.
@@ -249,20 +251,71 @@ export function connect(
   return { doc: { ...doc, edges: [...doc.edges, edge] }, result, edgeId };
 }
 
-export function updateEdge(
-  doc: ArchitectureDocument,
-  edgeId: string,
-  patch: { readonly latencyMs?: number }
-): ArchitectureDocument {
-  if (patch.latencyMs === undefined || !Number.isFinite(patch.latencyMs)) return doc;
-  const latencyMs = Math.min(5_000, Math.max(0.1, patch.latencyMs));
+/**
+ * Patch for an edge. Phase 13 fields accept `null` to clear back to the default
+ * (weight 1, condition "always", not optional, no per-call timeout).
+ */
+export interface EdgePatch {
+  readonly latencyMs?: number;
+  readonly weight?: number | null;
+  readonly condition?: WorkbenchEdgeCondition | null;
+  readonly optional?: boolean | null;
+  readonly timeoutMs?: number | null;
+}
+
+export function updateEdge(doc: ArchitectureDocument, edgeId: string, patch: EdgePatch): ArchitectureDocument {
   let changed = false;
   const edges = doc.edges.map((edge) => {
-    if (edge.id !== edgeId || edge.latencyMs === latencyMs) return edge;
+    if (edge.id !== edgeId) return edge;
+    const next: { -readonly [K in keyof WorkbenchEdge]: WorkbenchEdge[K] } = { ...edge };
+    if (patch.latencyMs !== undefined && Number.isFinite(patch.latencyMs)) {
+      next.latencyMs = Math.min(5_000, Math.max(0.1, patch.latencyMs));
+    }
+    if (patch.weight !== undefined) {
+      if (patch.weight === null) delete next.weight;
+      else if (Number.isFinite(patch.weight)) next.weight = Math.min(100, Math.max(1, Math.round(patch.weight)));
+    }
+    if (patch.condition !== undefined) {
+      if (patch.condition === null || patch.condition === "always") delete next.condition;
+      else if (WORKBENCH_EDGE_CONDITIONS.includes(patch.condition)) next.condition = patch.condition;
+    }
+    if (patch.optional !== undefined) {
+      if (patch.optional === null || patch.optional === false) delete next.optional;
+      else next.optional = true;
+    }
+    if (patch.timeoutMs !== undefined) {
+      if (patch.timeoutMs === null) delete next.timeoutMs;
+      else if (Number.isFinite(patch.timeoutMs)) next.timeoutMs = Math.min(60_000, Math.max(10, patch.timeoutMs));
+    }
+    const same =
+      next.latencyMs === edge.latencyMs &&
+      next.weight === edge.weight &&
+      next.condition === edge.condition &&
+      next.optional === edge.optional &&
+      next.timeoutMs === edge.timeoutMs;
+    if (same) return edge;
     changed = true;
-    return { ...edge, latencyMs };
+    return next;
   });
   return changed ? { ...doc, edges } : doc;
+}
+
+/** Sets (or clears with `undefined`) a node's routing policy. */
+export function setNodeRouting(
+  doc: ArchitectureDocument,
+  nodeId: string,
+  routing: WorkbenchRoutingPolicy | undefined
+): ArchitectureDocument {
+  if (routing !== undefined && !WORKBENCH_ROUTING_POLICIES.includes(routing)) return doc;
+  let changed = false;
+  const nodes = doc.nodes.map((node) => {
+    if (node.id !== nodeId || node.routing === routing) return node;
+    changed = true;
+    const { routing: _previous, ...rest } = node;
+    void _previous;
+    return routing === undefined ? rest : { ...rest, routing };
+  });
+  return changed ? { ...doc, nodes } : doc;
 }
 
 export function renameDocument(doc: ArchitectureDocument, name: string): ArchitectureDocument {
