@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Schematic2DViewport } from "@/components/viewport/Schematic2DViewport";
 import {
   getSceneSchematicLayout,
@@ -17,15 +17,29 @@ import {
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
 import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 
-/** Below this width the schematic scrolls horizontally instead of shrinking. */
-const SCHEMATIC_MIN_WIDTH_PX = 640;
-
 /**
  * 2D schematic for the main workspace. Same deterministic frame (incl. learner
  * interventions) and the same store-owned `selectedTarget` as the 3D viewport,
  * so selection and inspection survive switching between 2D and 3D.
  */
+/** At lg and up the host box is fixed-height; below it the page scrolls. */
+const LG_QUERY = "(min-width: 1024px)";
+
+function useIsLg(): boolean {
+  const [isLg, setIsLg] = useState(true);
+  useEffect(() => {
+    if (typeof matchMedia === "undefined") return;
+    const mq = matchMedia(LG_QUERY);
+    const apply = () => setIsLg(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  return isLg;
+}
+
 export function WorkspaceSchematicView() {
+  const isLg = useIsLg();
   const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
@@ -84,7 +98,7 @@ export function WorkspaceSchematicView() {
       data-testid="workspace-schematic-view"
       data-scene-id={activeSceneId}
       data-selected-id={selectedTarget?.id ?? ""}
-      className="absolute inset-0 bg-[var(--paper)]"
+      className={`bg-[var(--paper)] ${isLg ? "absolute inset-0" : "relative"}`}
     >
       {schematic ? (
         <Schematic2DViewport
@@ -93,7 +107,7 @@ export function WorkspaceSchematicView() {
           selectedEdgeId={selectedEdgeId}
           onSelectNode={onSelectNode}
           onSelectEdge={onSelectEdge}
-          minWidthPx={SCHEMATIC_MIN_WIDTH_PX}
+          fitHeight={isLg}
           ariaLabel="System schematic (2D view). Use Tab to move between components, Enter to select, Escape to clear."
         />
       ) : (

@@ -185,7 +185,7 @@ export function TimelineTransport() {
           {isLessonScene ? (
             <div
               data-testid="lesson-timeline-chapters"
-              className="mt-1 grid grid-cols-6 gap-1 sm:grid-cols-11"
+              className="mt-1 grid grid-cols-6 gap-1 min-[1400px]:grid-cols-11"
             >
               {chapters.map((chapter) => {
                 const isActive =

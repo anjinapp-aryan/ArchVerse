@@ -3,6 +3,16 @@
 import React, { useMemo } from "react";
 import { Sparkline, type SparklineTone } from "@/components/lab/Sparkline";
 import {
+  STATUS_GLYPH,
+  STATUS_TEXT_COLOR,
+  classifyMetric,
+  describeMetricForSr,
+  formatMetricDelta,
+  formatMetricValue,
+  thresholdMarks,
+  type TelemetryMetricKey,
+} from "@/components/lab/telemetryStatus";
+import {
   compareExperimentFrames,
   extractMetricsBreakdown,
 } from "@/engine/lessons";
@@ -49,7 +59,7 @@ const HEALTH_BADGE_STYLES: Readonly<Record<SimulationHealth, string>> = {
   offline: "border-[var(--flow-critical)] bg-[#fef2f2] text-[#991b1b]",
 };
 
-type TelemetrySparkMetric = "rps" | "p95" | "errorPct" | "hitPct" | "queueDepth";
+type TelemetrySparkMetric = TelemetryMetricKey;
 
 const TELEMETRY_SPARKS: ReadonlyArray<{
   metric: TelemetrySparkMetric;
@@ -64,9 +74,6 @@ const TELEMETRY_SPARKS: ReadonlyArray<{
   { metric: "hitPct", label: "Cache hit", unit: "%", tone: "good", pick: (s) => s.cacheHitRatePct },
   { metric: "queueDepth", label: "Queue depth", unit: "", tone: "neutral", pick: (s) => s.queueDepth },
 ];
-
-const formatSparkValue = (v: number) =>
-  Number.isInteger(v) ? String(v) : v.toFixed(1);
 
 function formatSignedDelta(value: number, decimals: number): string {
   const factor = 10 ** decimals;
@@ -120,16 +127,6 @@ export function TelemetryRail() {
     labInterventions.overrides.length > 0 ||
     labInterventions.chaosEvents.length > 0;
 
-  // Rolling, bounded (24 x 500 ms buckets) series derived purely from the
-  // frame; recomputed only when the memoized frame changes.
-  const sparkSeries = useMemo(() => {
-    const { samples } = computeTelemetrySeries(frame);
-    return TELEMETRY_SPARKS.map((spec) => {
-      const values = samples.map(spec.pick);
-      return { ...spec, values, latest: values[values.length - 1] ?? 0 };
-    });
-  }, [frame]);
-
   const breakdown = useMemo(() => extractMetricsBreakdown(frame), [frame]);
 
   const isLessonScene = isInteractiveLessonSceneId(activeSceneId);
@@ -149,24 +146,53 @@ export function TelemetryRail() {
     );
   }, [activeLesson, activeScenario]);
 
+  // Pristine "nominal" frame with NO lab interventions. Single memoized lookup
+  // shared by the experiment comparison and the sparkline baselines.
+  const baselineFrame = useMemo(() => {
+    const needed =
+      labInterventionsActive || (isLessonScene && activeScenario !== "nominal");
+    return needed
+      ? selectSceneSimulationFrame(activeSceneId, currentTimeMs, "nominal")
+      : null;
+  }, [labInterventionsActive, isLessonScene, activeScenario, activeSceneId, currentTimeMs]);
+
   const experimentComparison = useMemo(() => {
-    if (
-      !isLessonScene ||
-      (activeScenario === "nominal" &&
-        labInterventions.overrides.length === 0 &&
-        labInterventions.chaosEvents.length === 0)
-    ) {
+    if (!isLessonScene || !baselineFrame) {
       return null;
     }
-    // Baseline is deliberately pristine "nominal" with NO lab interventions,
-    // so the comparison shows experiment (preset + sliders + chaos) vs normal.
-    const baselineFrame = selectSceneSimulationFrame(
-      activeSceneId,
-      currentTimeMs,
-      "nominal"
-    );
     return compareExperimentFrames(baselineFrame, frame);
-  }, [isLessonScene, activeScenario, activeSceneId, currentTimeMs, frame, labInterventions]);
+  }, [isLessonScene, baselineFrame, frame]);
+
+  // Rolling, bounded (24 x 500 ms buckets) series derived purely from the
+  // frames; recomputed only when a memoized frame changes. Baseline series is
+  // only produced while lab interventions are active.
+  const sparkSeries = useMemo(() => {
+    const { samples } = computeTelemetrySeries(frame);
+    const baseSamples =
+      labInterventionsActive && baselineFrame
+        ? computeTelemetrySeries(baselineFrame).samples
+        : null;
+    return TELEMETRY_SPARKS.map((spec) => {
+      const values = samples.map(spec.pick);
+      const baseValues = baseSamples ? baseSamples.map(spec.pick) : null;
+      const latest = values[values.length - 1] ?? 0;
+      const base = baseValues ? (baseValues[baseValues.length - 1] ?? 0) : null;
+      return {
+        ...spec,
+        values,
+        baseValues,
+        latest,
+        base,
+        // A cache hit-rate series that is all zero means "no cache lookups
+        // yet" (telemetrySeries reports 0 when hits + misses === 0), not a
+        // critical miss rate.
+        status:
+          spec.metric === "hitPct" && values.every((v) => v === 0)
+            ? ("ok" as const)
+            : classifyMetric(spec.metric, latest),
+      };
+    });
+  }, [frame, baselineFrame, labInterventionsActive]);
 
   const orderedNodes = useMemo(() => {
     if (activeSceneId === "demo-server-rack") {
@@ -319,28 +345,93 @@ export function TelemetryRail() {
             </span>
           )}
         </div>
+        <p className="mt-1 font-mono text-[11px] text-[var(--ink-3)]">
+          Dashed line = warn/crit threshold
+          {labInterventionsActive ? " · thin grey line = base (no interventions)" : ""}
+        </p>
         <div className="mt-1.5 divide-y divide-[var(--rule-soft)] border border-[var(--rule)] bg-[var(--paper)]">
-          {sparkSeries.map((spark) => (
-            <div
-              key={spark.metric}
-              data-testid={`telemetry-spark-${spark.metric}`}
-              data-latest={String(spark.latest)}
-              className="flex items-center justify-between gap-2 px-2 py-1"
-            >
-              <span className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
-                {spark.label}
-              </span>
-              <Sparkline
-                values={spark.values}
-                width={96}
-                height={22}
-                label={spark.label}
-                unit={spark.unit}
-                tone={spark.tone}
-                formatValue={formatSparkValue}
-              />
-            </div>
-          ))}
+          {sparkSeries.map((spark) => {
+            const showBase = spark.base !== null;
+            const delta = showBase ? spark.latest - (spark.base as number) : 0;
+            const unit = spark.unit ? ` ${spark.unit}` : "";
+            return (
+              <div
+                key={spark.metric}
+                data-testid={`telemetry-spark-${spark.metric}`}
+                data-latest={String(spark.latest)}
+                data-status={spark.status}
+                className="px-2 py-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] uppercase text-[var(--ink-3)]">
+                    {spark.label}
+                  </span>
+                  <span
+                    data-testid={`telemetry-status-${spark.metric}`}
+                    className="inline-block min-w-[6.5ch] text-right font-mono text-[11px] font-semibold"
+                    style={{ color: STATUS_TEXT_COLOR[spark.status] }}
+                  >
+                    {STATUS_GLYPH[spark.status]}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between gap-2">
+                  <Sparkline
+                    values={spark.values}
+                    baselineValues={spark.baseValues ?? undefined}
+                    thresholds={thresholdMarks(spark.metric)}
+                    width={96}
+                    height={22}
+                    label={spark.label}
+                    unit={spark.unit}
+                    tone={spark.tone}
+                    showValue={false}
+                    formatValue={(v) => formatMetricValue(spark.metric, v)}
+                    ariaSummary={describeMetricForSr({
+                      label: spark.label,
+                      unit: spark.unit,
+                      latest: spark.latest,
+                      base: spark.base ?? undefined,
+                      status: spark.status,
+                      metric: spark.metric,
+                    })}
+                  />
+                  <dl
+                    className="m-0 grid shrink-0 grid-cols-[auto_9ch] items-baseline gap-x-2 font-mono tabular-nums"
+                    style={{ fontVariantNumeric: "tabular-nums" }}
+                  >
+                    <dt className="text-[11px] text-[var(--ink-3)]">now</dt>
+                    <dd
+                      data-testid={`telemetry-now-${spark.metric}`}
+                      className="m-0 text-right text-[13px] font-semibold text-[var(--ink)]"
+                    >
+                      {formatMetricValue(spark.metric, spark.latest)}
+                      {unit}
+                    </dd>
+                    {showBase ? (
+                      <>
+                        <dt className="text-[11px] text-[var(--ink-3)]">base</dt>
+                        <dd
+                          data-testid={`telemetry-base-${spark.metric}`}
+                          className="m-0 text-right text-[12px] text-[var(--ink-2)]"
+                        >
+                          {formatMetricValue(spark.metric, spark.base as number)}
+                          {unit}
+                        </dd>
+                        <dt className="text-[11px] text-[var(--ink-3)]">delta</dt>
+                        <dd
+                          data-testid={`telemetry-delta-${spark.metric}`}
+                          className="m-0 text-right text-[12px] text-[var(--ink-2)]"
+                        >
+                          {formatMetricDelta(spark.metric, delta)}
+                          {unit}
+                        </dd>
+                      </>
+                    ) : null}
+                  </dl>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

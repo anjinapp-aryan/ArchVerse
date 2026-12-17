@@ -105,6 +105,63 @@ export function isControlModified(control: Pick<DeckControl, "defaultValue" | "s
   return Math.abs(value - control.defaultValue) > eps;
 }
 
+/** Baseline (default) value text, e.g. "base 120 rps". */
+export function formatBaseValue(control: DeckControl): string {
+  return `base ${formatControlValue(control, control.defaultValue)}`;
+}
+
+/** Seconds text for durations/cooldowns: 6000 -> "6 s", 1500 -> "1.5 s". */
+export function formatSeconds(ms: number): string {
+  if (!Number.isFinite(ms)) return "—";
+  return `${trimNumber(Math.max(0, ms) / 1000, 1)} s`;
+}
+
+/** Separate duration / cooldown fields for a trigger (cooldown defaults to duration). */
+export function triggerTiming(trigger: Pick<DeckTrigger, "durationMs" | "cooldownMs">): {
+  duration: string;
+  cooldown: string;
+} {
+  return {
+    duration: formatSeconds(trigger.durationMs),
+    cooldown: formatSeconds(trigger.cooldownMs ?? trigger.durationMs),
+  };
+}
+
+export function countModified(controls: readonly DeckControl[], values: Readonly<Record<string, number>>): number {
+  let n = 0;
+  for (const c of controls) if (isControlModified(c, values[c.id] ?? c.defaultValue)) n += 1;
+  return n;
+}
+
+/** "2 modified · 1 incident", or "No changes" when nothing is modified or running. */
+export function summarizeDeck(modified: number, incidents: number): string {
+  if (modified <= 0 && incidents <= 0) return "No changes";
+  const parts: string[] = [];
+  if (modified > 0) parts.push(`${modified} modified`);
+  if (incidents > 0) parts.push(`${incidents} ${incidents === 1 ? "incident" : "incidents"}`);
+  return parts.join(" · ");
+}
+
+/** Viewport height (px) at or below which the deck starts compact. */
+export const COMPACT_MAX_HEIGHT_PX = 820;
+/** Viewport width (px) below which the deck also starts compact (narrow/mobile). */
+export const COMPACT_NARROW_MAX_WIDTH_PX = 767;
+export const COMPACT_MEDIA_QUERY = `(max-height: ${COMPACT_MAX_HEIGHT_PX}px), (max-width: ${COMPACT_NARROW_MAX_WIDTH_PX}px)`;
+
+export function isShortViewport(heightPx: number): boolean {
+  return Number.isFinite(heightPx) && heightPx <= COMPACT_MAX_HEIGHT_PX;
+}
+
+/** Mirrors COMPACT_MEDIA_QUERY: short (<= 820px high) OR narrow (< 768px wide). */
+export function shouldAutoCompact(widthPx: number, heightPx: number): boolean {
+  return isShortViewport(heightPx) || (Number.isFinite(widthPx) && widthPx <= COMPACT_NARROW_MAX_WIDTH_PX);
+}
+
+/** Learner override (non-null) wins over the automatic short-viewport decision. */
+export function resolveCompact(userOverride: boolean | null, autoCompact: boolean): boolean {
+  return userOverride ?? autoCompact;
+}
+
 export function sparklinePath(
   values: readonly number[],
   width: number,

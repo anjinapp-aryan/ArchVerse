@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import {
   type DeckControl,
   type DeckInjection,
   type DeckTrigger,
   computeTriggerStatus,
+  countModified,
+  formatBaseValue,
   formatControlValue,
   isControlModified,
+  summarizeDeck,
+  triggerTiming,
 } from "./labDeckModel";
 
 export interface LabControlDeckProps {
@@ -20,13 +24,17 @@ export interface LabControlDeckProps {
   onTrigger: (id: string) => void;
   onReset: () => void;
   highlightedControlId?: string | null;
+  /** Compact state: header with one-line summary only. */
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   disabled?: boolean;
+  /**
+   * Whether Reset has anything to do. Defaults to "a parameter is modified or
+   * an incident exists"; hosts whose reset also clears other state (e.g. the
+   * /labs clock and comparison toggles) pass true.
+   */
+  canReset?: boolean;
 }
-
-const SEV = { warning: "var(--flow-alert)", critical: "var(--flow-critical)" } as const;
-const mono = { fontFamily: "var(--font-mono)" } as const;
 
 function ControlRow({
   control,
@@ -50,24 +58,23 @@ function ControlRow({
   const modified = isControlModified(control, value);
   const kind = control.kind ?? "range";
   const inputId = `lab-input-${control.id}`;
+  const descId = control.description ? `${inputId}-desc` : undefined;
+  const valueText = formatControlValue(control, value);
   return (
     <div
       ref={ref}
       data-testid={highlighted ? `lab-highlight-${control.id}` : undefined}
       className={highlighted ? "lab-deck-pulse" : undefined}
-      style={{ padding: "6px 8px", border: "1px solid var(--rule-soft)", flex: "1 1 220px", minWidth: 0 }}
+      style={{ minWidth: 0 }}
     >
-      <div data-testid={`lab-control-${control.id}`}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-          <label htmlFor={inputId} style={{ fontSize: 12, color: "var(--ink-2)" }}>
-            {modified ? (
-              <span aria-label="modified" title="Modified from default" style={{ color: "var(--flow-sync)", marginRight: 4 }}>
-                ●
-              </span>
-            ) : null}
+      <div data-testid={`lab-control-${control.id}`} className="lab-deck-row" data-modified={modified ? "true" : "false"}>
+        <div className="lab-deck-row-top">
+          <label htmlFor={inputId} className="lab-deck-label">
             {control.label}
           </label>
-          <span style={{ ...mono, fontSize: 12, color: "var(--ink)" }}>{formatControlValue(control, value)}</span>
+          <span className="lab-deck-value" aria-hidden={kind === "range" ? true : undefined}>
+            {valueText}
+          </span>
         </div>
         {kind === "toggle" ? (
           <button
@@ -75,31 +82,21 @@ function ControlRow({
             type="button"
             role="switch"
             aria-checked={value >= 0.5}
+            aria-describedby={descId}
             disabled={disabled}
             onClick={() => onChange(control.id, value >= 0.5 ? 0 : 1)}
-            style={{
-              marginTop: 4,
-              width: 40,
-              height: 20,
-              borderRadius: 10,
-              border: "1px solid var(--rule)",
-              background: value >= 0.5 ? "var(--flow-sync)" : "var(--rule-soft)",
-              position: "relative",
-              cursor: disabled ? "not-allowed" : "pointer",
-            }}
+            className="lab-deck-switch"
           >
-            <span
-              aria-hidden
-              style={{ position: "absolute", top: 2, left: value >= 0.5 ? 22 : 2, width: 14, height: 14, borderRadius: 7, background: "#fff", transition: "left 120ms" }}
-            />
+            {value >= 0.5 ? "ON" : "OFF"}
           </button>
         ) : kind === "select" ? (
           <select
             id={inputId}
             disabled={disabled}
             value={value}
+            aria-describedby={descId}
             onChange={(e) => onChange(control.id, Number(e.target.value))}
-            style={{ marginTop: 4, width: "100%", fontSize: 12 }}
+            className="lab-deck-select"
           >
             {(control.options ?? []).map((o) => (
               <option key={o.value} value={o.value}>
@@ -116,31 +113,40 @@ function ControlRow({
             step={control.step}
             value={value}
             disabled={disabled}
-            aria-valuetext={formatControlValue(control, value)}
+            aria-valuetext={valueText}
+            aria-describedby={descId}
             onChange={(e) => onChange(control.id, Number(e.target.value))}
             onDoubleClick={() => onChange(control.id, control.defaultValue)}
-            style={{ width: "100%", marginTop: 4 }}
+            className="lab-deck-range"
           />
         )}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", ...mono, fontSize: 10, color: "var(--ink-3)" }}>
+        {control.description ? (
+          <p id={descId} className="lab-deck-desc">
+            {control.description}
+          </p>
+        ) : null}
+        <div className="lab-deck-meta">
+          <span>{formatBaseValue(control)}</span>
           {kind === "range" ? (
-            <>
-              <span>{control.min}</span>
-              <span>{control.max}</span>
-            </>
-          ) : (
-            <span />
-          )}
+            <span>
+              {control.min}–{control.max}
+            </span>
+          ) : null}
           {modified ? (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange(control.id, control.defaultValue)}
-              aria-label={`Reset ${control.label} to default`}
-              style={{ fontSize: 10, border: "none", background: "none", color: "var(--flow-sync)", cursor: "pointer", textDecoration: "underline" }}
-            >
-              reset
-            </button>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span className="lab-deck-mod">
+                <span aria-hidden="true">● </span>modified
+              </span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onChange(control.id, control.defaultValue)}
+                aria-label={`Reset ${control.label} to default`}
+                className="lab-deck-link"
+              >
+                reset
+              </button>
+            </span>
           ) : null}
         </div>
       </div>
@@ -149,27 +155,36 @@ function ControlRow({
 }
 
 export function LabControlDeck(props: LabControlDeckProps) {
-  const { controls, values, onChange, triggers, injections, nowMs, onTrigger, onReset, highlightedControlId, collapsed, onToggleCollapsed, disabled } = props;
+  const { controls, values, onChange, triggers, injections, nowMs, onTrigger, onReset, highlightedControlId, collapsed, onToggleCollapsed, disabled, canReset } = props;
+  const bodyId = useId();
   const statuses = triggers.map((t) => ({ t, s: computeTriggerStatus(t, injections, nowMs) }));
   const live = statuses
     .filter(({ s }) => s.state === "active")
-    .map(({ t, s }) => `${t.label} active, ${Math.ceil(s.remainingMs / 1000)} seconds remaining`)
+    .map(({ t }) => `${t.label} active`)
     .join(". ");
+  const modifiedCount = countModified(controls, values);
+  const incidentCount = statuses.reduce((n, { s }) => n + s.activeCount, 0);
+  const dirty = modifiedCount > 0 || incidentCount > 0 || injections.length > 0;
+  const summary = summarizeDeck(modifiedCount, incidentCount);
+  const resettable = canReset ?? dirty;
   return (
-    <section
-      data-testid="lab-control-deck"
-      aria-label="Poke and Break controls"
-      style={{ border: "1px solid var(--rule)", background: "var(--paper)", padding: "8px 12px" }}
-    >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-        <h3 style={{ margin: 0, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ink)" }}>Poke &amp; Break</h3>
-        <div style={{ display: "flex", gap: 8 }}>
+    <section data-testid="lab-control-deck" aria-label="Poke and Break controls" className="lab-deck">
+      <div className="lab-deck-head">
+        <h3 className="lab-deck-title">Poke &amp; Break</h3>
+        <span className="lab-deck-summary" data-testid="lab-deck-summary" data-dirty={dirty ? "true" : "false"}>
+          {summary}
+        </span>
+        <div className="lab-deck-actions">
           <button
             type="button"
             data-testid="lab-reset"
-            onClick={onReset}
+            onClick={() => {
+              if (resettable) onReset();
+            }}
             disabled={disabled}
-            style={{ fontSize: 12, padding: "3px 10px", border: "1px solid var(--ink-2)", background: "transparent", color: "var(--ink)", cursor: disabled ? "not-allowed" : "pointer" }}
+            aria-disabled={resettable ? undefined : true}
+            title={resettable ? "Reset all controls and incidents to baseline" : "Nothing to reset"}
+            className="lab-deck-btn"
           >
             Reset System
           </button>
@@ -178,7 +193,8 @@ export function LabControlDeck(props: LabControlDeckProps) {
               type="button"
               onClick={onToggleCollapsed}
               aria-expanded={!collapsed}
-              style={{ fontSize: 12, padding: "3px 10px", border: "1px solid var(--rule)", background: "transparent", color: "var(--ink-2)", cursor: "pointer" }}
+              aria-controls={bodyId}
+              className="lab-deck-btn lab-deck-btn--quiet"
             >
               {collapsed ? "Expand" : "Collapse"}
             </button>
@@ -188,76 +204,105 @@ export function LabControlDeck(props: LabControlDeckProps) {
       <div aria-live="polite" role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
         {live}
       </div>
-      {collapsed ? null : (
-        <>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-            {controls.map((c) => (
-              <ControlRow
-                key={c.id}
-                control={c}
-                value={values[c.id] ?? c.defaultValue}
-                onChange={onChange}
-                disabled={disabled}
-                highlighted={highlightedControlId === c.id}
-              />
-            ))}
-          </div>
-          {triggers.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-              {statuses.map(({ t, s }) => {
-                const color = SEV[t.severity];
-                const busy = s.state !== "ready";
-                const highlighted = highlightedControlId === t.id;
-                return (
-                  <span
-                    key={t.id}
-                    data-testid={highlighted ? `lab-highlight-${t.id}` : undefined}
-                    className={highlighted ? "lab-deck-pulse" : undefined}
-                    style={{ display: "flex", flex: "1 1 140px" }}
-                  >
-                  <button
-                    type="button"
-                    data-testid={`lab-chaos-${t.id}`}
-                    data-state={s.state}
-                    disabled={disabled || busy}
-                    title={t.description}
-                    onClick={() => onTrigger(t.id)}
-                    style={{
-                      position: "relative",
-                      overflow: "hidden",
-                      flex: "1 1 auto",
-                      padding: "8px 10px",
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: busy ? "var(--ink-3)" : "#fff",
-                      background: busy ? "var(--rule-soft)" : color,
-                      border: `1px solid ${color}`,
-                      cursor: busy || disabled ? "not-allowed" : "pointer",
-                    }}
-                  >
-                    {t.label}
-                    {s.state === "active" ? (
-                      <span style={{ ...mono, marginLeft: 6, fontSize: 11, color }}>
-                        {(s.remainingMs / 1000).toFixed(1)}s{s.activeCount > 1 ? ` ×${s.activeCount}` : ""}
+      {collapsed ? (
+        <p className="lab-deck-compact" data-testid="lab-deck-compact-summary">
+          {controls.length} parameter{controls.length === 1 ? "" : "s"} · {triggers.length} fault{triggers.length === 1 ? "" : "s"} · {summary}
+        </p>
+      ) : null}
+      <div id={bodyId} className="lab-deck-body" hidden={collapsed ? true : undefined}>
+        {collapsed ? null : (
+          <>
+            {controls.length > 0 ? (
+              <section className="lab-deck-group" aria-label="Parameters">
+                <h4 className="lab-deck-group-title">Parameters</h4>
+                <div className="lab-deck-grid">
+                  {controls.map((c) => (
+                    <ControlRow
+                      key={c.id}
+                      control={c}
+                      value={values[c.id] ?? c.defaultValue}
+                      onChange={onChange}
+                      disabled={disabled}
+                      highlighted={highlightedControlId === c.id}
+                    />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+            {triggers.length > 0 ? (
+              <section className="lab-deck-group lab-deck-group--fault" aria-label="Fault injection">
+                <h4 className="lab-deck-group-title">
+                  <span aria-hidden>⚠ </span>Fault injection
+                </h4>
+                <div className="lab-deck-grid">
+                  {statuses.map(({ t, s }) => {
+                    const busy = s.state !== "ready";
+                    const highlighted = highlightedControlId === t.id;
+                    const timing = triggerTiming(t);
+                    const timingId = `lab-timing-${t.id}`;
+                    const descId = `lab-desc-${t.id}`;
+                    return (
+                      <span
+                        key={t.id}
+                        data-testid={highlighted ? `lab-highlight-${t.id}` : undefined}
+                        className={highlighted ? "lab-deck-pulse" : undefined}
+                        style={{ display: "flex", minWidth: 0 }}
+                      >
+                        <span className="lab-deck-trigger-card" style={{ flex: "1 1 auto" }}>
+                          <button
+                            type="button"
+                            data-testid={`lab-chaos-${t.id}`}
+                            data-state={s.state}
+                            disabled={disabled}
+                            aria-disabled={busy ? true : undefined}
+                            aria-describedby={t.description ? `${descId} ${timingId}` : timingId}
+                            onClick={() => {
+                              if (!busy) onTrigger(t.id);
+                            }}
+                            className="lab-deck-trigger"
+                          >
+                            <span className="lab-deck-trigger-name">
+                              <span className="lab-deck-sev" data-severity={t.severity}>
+                                {t.severity === "critical" ? "CRIT" : "WARN"}
+                              </span>
+                              {t.label}
+                            </span>
+                            <span className="lab-deck-trigger-state">
+                              {s.state === "ready"
+                                ? "Ready · click to inject"
+                                : s.state === "active"
+                                  ? `Running · ${(s.remainingMs / 1000).toFixed(1)}s left${s.activeCount > 1 ? ` ×${s.activeCount}` : ""}`
+                                  : `Cooling down · ${(s.remainingMs / 1000).toFixed(1)}s`}
+                            </span>
+                            {s.state === "cooldown" ? (
+                              <span aria-hidden className="lab-deck-trigger-bar" style={{ width: `${Math.round(s.cooldownProgress * 100)}%` }} />
+                            ) : null}
+                          </button>
+                          {t.description ? (
+                            <span id={descId} className="sr-only">
+                              {t.description}
+                            </span>
+                          ) : null}
+                          <dl id={timingId} className="lab-deck-timing">
+                            <div>
+                              <dt>Duration</dt>
+                              <dd>{timing.duration}</dd>
+                            </div>
+                            <div>
+                              <dt>Cooldown</dt>
+                              <dd>{timing.cooldown}</dd>
+                            </div>
+                          </dl>
+                        </span>
                       </span>
-                    ) : null}
-                    {s.state === "cooldown" ? (
-                      <>
-                        <span style={{ ...mono, marginLeft: 6, fontSize: 11 }}>cooldown {(s.remainingMs / 1000).toFixed(1)}s</span>
-                        <span
-                          aria-hidden
-                          style={{ position: "absolute", left: 0, bottom: 0, height: 3, width: `${Math.round(s.cooldownProgress * 100)}%`, background: color }}
-                        />
-                      </>
-                    ) : null}
-                  </button>
-                  </span>
-                );
-              })}
-            </div>
-          ) : null}
-        </>
-      )}
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
     </section>
   );
 }

@@ -314,7 +314,7 @@ test.describe("Phase 11 Phase 3 — viewport toggle, labs and quality", () => {
     await page.waitForTimeout(1_237);
     await page.getByRole("button", { name: "Pause Timeline" }).click();
     {
-      const chaosNow = page.locator('[data-testid^="lab-chaos-"]:enabled').first();
+      const chaosNow = page.locator('[data-testid^="lab-chaos-"][data-state="ready"]').first();
       await chaosNow.scrollIntoViewIfNeeded();
       await chaosNow.click();
       const chips = page.locator('[data-testid^="lab-active-event-"]');
@@ -332,7 +332,7 @@ test.describe("Phase 11 Phase 3 — viewport toggle, labs and quality", () => {
     await expect(page.getByTestId("timeline-timestamp")).not.toHaveText(/^0\.00s/);
 
     // Chaos trigger -> active event chip -> reset clears it.
-    const chaos = page.locator('[data-testid^="lab-chaos-"]:enabled').first();
+    const chaos = page.locator('[data-testid^="lab-chaos-"][data-state="ready"]').first();
     await chaos.scrollIntoViewIfNeeded();
     await chaos.click();
     const activeEvents = page.locator('[data-testid^="lab-active-event-"]');

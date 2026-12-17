@@ -33,7 +33,7 @@ export interface ViewportToolbarProps {
 }
 
 const MODE_BUTTON_BASE =
-  "inline-flex h-7 items-center px-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-9 sm:h-7 items-center px-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 const VIEWPORT_CAMERA_PRESETS: ReadonlyArray<{
   id: CameraPreset;
@@ -122,7 +122,8 @@ export function ViewportToolbar({
   return (
     <div
       data-testid="viewport-toolbar"
-      className="pointer-events-auto flex flex-wrap items-center justify-end gap-1"
+      data-viewport-mode={effectiveMode}
+      className="atlas-vt pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1"
     >
       {/* 3D / 2D Segmented Mode Toggle (keyboard: V) */}
       <div
@@ -130,7 +131,7 @@ export function ViewportToolbar({
         aria-label="Viewport mode"
         data-testid="viewport-mode-toggle"
         data-effective-mode={effectiveMode}
-        className="flex h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px]"
+        className="flex h-9 sm:h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px]"
       >
         <button
           type="button"
@@ -174,7 +175,7 @@ export function ViewportToolbar({
         role="group"
         aria-label="Viewport Camera Presets"
         hidden={is2D}
-        className="hidden h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px] sm:flex"
+        className="hidden h-9 sm:h-7 border border-[var(--rule)] bg-[var(--paper)]/95 font-mono text-[11px] sm:flex"
       >
         {VIEWPORT_CAMERA_PRESETS.map((preset) => (
           <button
@@ -202,7 +203,7 @@ export function ViewportToolbar({
         aria-label="Reset Viewport Camera"
         title="Reset Viewport Camera"
         hidden={is2D}
-        className="hidden h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] sm:inline-flex"
+        className="hidden h-9 sm:h-7 items-center gap-1 border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] sm:inline-flex"
       >
         <ResetIcon className="h-3 w-3" />
         <span className="hidden md:inline">Reset</span>
@@ -217,7 +218,7 @@ export function ViewportToolbar({
           aria-label="Toggle Exploded View"
           title="Toggle Exploded View"
           hidden={is2D}
-          className={`inline-flex h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
+          className={`inline-flex h-9 sm:h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
             explodedView
               ? "bg-[var(--ink)] font-semibold text-white"
               : "text-[var(--ink-2)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
@@ -234,7 +235,7 @@ export function ViewportToolbar({
           aria-label="Toggle X-Ray Cutaway"
           title="Toggle X-Ray Cutaway"
           hidden={is2D}
-          className={`inline-flex h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
+          className={`inline-flex h-9 sm:h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
             xrayMode
               ? "bg-[var(--ink)] font-semibold text-white"
               : "text-[var(--ink-2)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
@@ -250,7 +251,7 @@ export function ViewportToolbar({
           aria-pressed={showGrid}
           aria-label="Toggle Drafting Grid"
           title="Toggle Drafting Grid"
-          className={`inline-flex h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
+          className={`inline-flex h-9 sm:h-7 items-center gap-1 border-r border-[var(--rule-soft)] px-1.5 transition-colors sm:px-2 ${
             showGrid
               ? "bg-[var(--desk)] font-medium text-[var(--ink)]"
               : "text-[var(--ink-3)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
@@ -267,7 +268,7 @@ export function ViewportToolbar({
           aria-label="Toggle Drafting Callouts"
           title="Toggle Drafting Balloons"
           hidden={is2D}
-          className={`inline-flex h-7 items-center gap-1 px-1.5 transition-colors sm:px-2 ${
+          className={`inline-flex h-9 sm:h-7 items-center gap-1 px-1.5 transition-colors sm:px-2 ${
             showBalloons
               ? "bg-[var(--desk)] font-medium text-[var(--ink)]"
               : "text-[var(--ink-3)] hover:bg-[var(--desk)] hover:text-[var(--ink)]"
@@ -287,7 +288,7 @@ export function ViewportToolbar({
           data-fps={stats.fps}
           data-quality-tier={qualityTier}
           aria-hidden={showDebug ? undefined : true}
-          className={`h-7 items-center border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] tabular-nums text-[var(--ink-2)] ${
+          className={`h-9 sm:h-7 items-center border border-[var(--rule)] bg-[var(--paper)]/95 px-2 font-mono text-[11px] tabular-nums text-[var(--ink-2)] ${
             showDebug ? "inline-flex" : "hidden"
           }`}
         >

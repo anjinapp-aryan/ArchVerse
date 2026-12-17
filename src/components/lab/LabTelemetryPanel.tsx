@@ -8,11 +8,20 @@ export interface LabTelemetryPanelProps {
   comparison?: readonly LabMetricComparison[];
 }
 
+// Text colours chosen for AA contrast on paper; verdict also carries a glyph.
 const VERDICT_COLOR = {
-  improved: "var(--flow-response)",
-  regressed: "var(--flow-critical)",
+  improved: "#065f46",
+  regressed: "#991b1b",
   unchanged: "var(--ink-3)",
 } as const;
+
+const VERDICT_GLYPH = {
+  improved: "▼ better",
+  regressed: "▲ worse",
+  unchanged: "= same",
+} as const;
+
+const NUM_STYLE = { fontVariantNumeric: "tabular-nums" } as const;
 
 function fmt(v: number): string {
   if (!Number.isFinite(v)) return "—";
@@ -45,7 +54,7 @@ export function LabTelemetryPanel({ metrics, history, comparison }: LabTelemetry
           {spark ? (
             <Sparkline values={series} label={m.label} unit={m.unit} tone={tone} formatValue={fmt} />
           ) : (
-            <span style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>
+            <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, minWidth: "8ch", textAlign: "right", ...NUM_STYLE }}>
               {series.length ? `${fmt(series[series.length - 1] as number)} ${m.unit}` : "—"}
             </span>
           )}
@@ -53,10 +62,10 @@ export function LabTelemetryPanel({ metrics, history, comparison }: LabTelemetry
         {cmp ? (
           <div
             data-testid={`lab-compare-${m.id}`}
-            style={{ fontFamily: "var(--font-mono)", fontSize: 11, marginTop: 2, color: VERDICT_COLOR[cmp.verdict] }}
+            style={{ fontFamily: "var(--font-mono)", fontSize: 11, marginTop: 2, color: VERDICT_COLOR[cmp.verdict], ...NUM_STYLE }}
           >
             baseline {fmt(cmp.baseline)} → experiment {fmt(cmp.experiment)} {m.unit} ({cmp.delta > 0 ? "+" : ""}
-            {fmt(cmp.delta)}) · {cmp.verdict}
+            {fmt(cmp.delta)}) · {cmp.verdict} <span aria-hidden="true">{VERDICT_GLYPH[cmp.verdict]}</span>
           </div>
         ) : null}
       </li>

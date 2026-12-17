@@ -25,6 +25,7 @@ import {
   BADGE_ROLE_COLORS,
   CANVAS_METRICS_STRIP,
   resolveBadgeRole,
+  setMeasuredMetricsStripTop,
 } from "@/engine/viewport/nodeBadgeLayout";
 import { CanvasMetricsStrip } from "./CanvasMetricsStrip";
 import { getLldSceneId } from "@/engine/lld/visual";
@@ -56,6 +57,9 @@ const INITIAL_STATS: EngineRenderStats = {
   frameTimeMs: 0,
   fps: 0,
 };
+
+/** Gap between the measured toolbar row and the metrics strip. */
+const METRICS_STRIP_GAP_PX = 6;
 
 const ZONE_COLS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 const ZONE_ROWS = ["A", "B", "C", "D"] as const;
@@ -102,12 +106,20 @@ export function PersistentViewportHost({
   useEffect(() => {
     const row = overlayRowRef.current;
     if (!row || typeof ResizeObserver === "undefined") return;
-    const measure = () =>
-      setOverlayRowBottom(Math.ceil(row.offsetTop + row.offsetHeight));
+    const measure = () => {
+      const next = Math.ceil(row.offsetTop + row.offsetHeight);
+      // Bail out when unchanged so ResizeObserver churn never re-renders.
+      setOverlayRowBottom((prev) => (prev === next ? prev : next));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(row);
-    return () => observer.disconnect();
+    // Web fonts / orientation changes can re-wrap the row without resizing it.
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, []);
 
   const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
@@ -137,6 +149,7 @@ export function PersistentViewportHost({
     modeAvailability
   );
   const is2D = effectiveMode === "2d";
+  const is2DRef = useRef(is2D);
 
   const [status, setStatus] = useState<ViewportStatus>("initializing");
   const [stats, setStats] = useState<EngineRenderStats>(INITIAL_STATS);
@@ -242,6 +255,10 @@ export function PersistentViewportHost({
       observer = new ResizeObserver(() => {
         const nextDims = readDims();
         setDimensions(nextDims);
+        // In 2D the mount grows with the schematic (h-auto on mobile); the
+        // paused renderer must not reallocate a buffer for that height. The
+        // effect below resizes once when 3D resumes.
+        if (is2DRef.current) return;
         controller.resize(nextDims);
         setQualityTier(controller.getQualityTier());
       });
@@ -263,8 +280,30 @@ export function PersistentViewportHost({
   // after the attach effect so the controller exists on first run; re-run on
   // status changes so a retry/restore honours the current mode.
   useEffect(() => {
-    controllerRef.current?.setRenderPaused(is2D);
+    is2DRef.current = is2D;
+    const controller = controllerRef.current;
+    controller?.setRenderPaused(is2D);
+    const handle = handleRef.current;
+    if (!is2D && controller && handle) {
+      const dims = handle.getDimensions();
+      setDimensions(dims);
+      controller.resize(dims);
+      setQualityTier(controller.getQualityTier());
+    }
   }, [is2D, status, initialSceneId]);
+
+  // The metrics strip's actual top (below the measured toolbar row) is pushed
+  // imperatively to the badge layout so its reserve follows the strip.
+  const metricsStripVisible =
+    !is2D &&
+    status === "ready" &&
+    dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth;
+  const metricsStripTop =
+    overlayRowBottom === null ? null : overlayRowBottom + METRICS_STRIP_GAP_PX;
+  useEffect(() => {
+    setMeasuredMetricsStripTop(metricsStripVisible ? metricsStripTop : null);
+    return () => setMeasuredMetricsStripTop(null);
+  }, [metricsStripVisible, metricsStripTop]);
 
   const mountStatus: ViewportMountStatus =
     status === "ready" ? "renderer-attached" : "mount-ready";
@@ -288,7 +327,9 @@ export function PersistentViewportHost({
   return (
     <section
       aria-label="3D Blueprint Viewport"
-      className="relative flex h-[45vh] min-h-[320px] flex-col overflow-hidden bg-[var(--paper)] sm:h-[48vh] sm:min-h-[380px] lg:h-auto lg:min-h-0 lg:flex-1"
+      className={`relative flex min-h-[320px] min-w-0 flex-col overflow-hidden bg-[var(--paper)] sm:min-h-[380px] lg:h-auto lg:min-h-[360px] lg:flex-1 ${
+        is2D ? "h-auto" : "h-[45vh] sm:h-[48vh]"
+      }`}
     >
       {/* Persistent WebGL Mount Container */}
       <div
@@ -411,20 +452,18 @@ export function PersistentViewportHost({
         {is2D && (
           <div
             data-viewport-layer="schematic"
-            className="absolute inset-x-3 bottom-3 top-12 z-[5] lg:inset-x-[26px] lg:bottom-[26px] lg:top-16"
+            className="relative z-[5] mx-3 mb-3 mt-12 lg:absolute lg:inset-x-[26px] lg:bottom-[26px] lg:top-16 lg:m-0"
           >
             <WorkspaceSchematicView />
           </div>
         )}
 
         {/* Live Metrics Strip (DOM overlay, 0 draw calls; footprint reserved in badge layout) */}
-        {!is2D &&
-          status === "ready" &&
-          dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth && (
-            <CanvasMetricsStrip
-              minTopPx={overlayRowBottom === null ? undefined : overlayRowBottom + 6}
-            />
-          )}
+        {metricsStripVisible && (
+          <CanvasMetricsStrip
+            minTopPx={metricsStripTop === null ? undefined : metricsStripTop}
+          />
+        )}
 
         {/* Anchored On-Node Pill Badges (pure DOM/SVG overlay, 0 WebGL draw calls; >= 520px) */}
         {visibleAnnotations.length > 0 && !isNarrowMobile && (

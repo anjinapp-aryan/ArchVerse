@@ -1,13 +1,23 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  SCHEMATIC_CARD_H,
-  SCHEMATIC_VB_H,
-  SCHEMATIC_VB_W,
-  clipToSchematicCard,
-  computeSchematicCardWidth,
-  schematicToViewBox,
+  SCHEMATIC_MIN_HIT_PX,
+  SCHEMATIC_MOBILE_HIT_PX,
+  clipToSchematicCardRect,
+  computeSchematicPxLayout,
+  schematicBadgeCapacity,
+  schematicHitPadding,
+  schematicLabelFontPx,
+  schematicMaxChars,
+  wrapSchematicLabel,
+  type SchematicLayoutMode,
   type SchematicPoint,
 } from "@/engine/schematic/schematicGeometry";
 import type {
@@ -30,21 +40,34 @@ export interface Schematic2DViewportProps {
   readonly className?: string;
   readonly ariaLabel?: string;
   /**
-   * Minimum rendered width (CSS px) of the drawing. When the container is
-   * narrower, the schematic scrolls horizontally instead of shrinking cards
-   * below legibility. Omit for the legacy fit-to-container behaviour.
+   * Accepted for backwards compatibility. The schematic no longer forces a
+   * minimum width or horizontal scrolling: narrow containers switch to a
+   * compact layout that fits the available width instead.
    */
   readonly minWidthPx?: number;
+  /**
+   * true (default): the drawing fits the container box (height included) and
+   * scrolls vertically only if the layout cannot fit. false: the drawing
+   * takes its intrinsic height and the surrounding page scrolls instead.
+   */
+  readonly fitHeight?: boolean;
 }
 
-const VB_W = SCHEMATIC_VB_W;
-const VB_H = SCHEMATIC_VB_H;
-const CARD_H = SCHEMATIC_CARD_H;
+const INK = "#161b26";
+const INK_2 = "#4a5263";
+const PAPER = "#f8f9fb";
+const MONO = "var(--font-mono), ui-monospace, Menlo, Consolas, monospace";
 
 const HEALTH_COLOR: Record<SchematicHealth, string> = {
   healthy: "#059669",
   degraded: "#d97706",
   offline: "#dc2626",
+};
+
+const HEALTH_WORD: Record<SchematicHealth, string> = {
+  healthy: "ok",
+  degraded: "degraded",
+  offline: "offline",
 };
 
 const PACKET_COLOR: Record<SchematicPacketStatus, string> = {
@@ -59,7 +82,7 @@ const EDGE_STYLE: Record<
   SchematicEdgeState,
   { stroke: string; width: number; dash?: string }
 > = {
-  idle: { stroke: "#9aa5b5", width: 1.5 },
+  idle: { stroke: "#7d8899", width: 1.5 },
   active: { stroke: "#2563eb", width: 2.5 },
   severed: { stroke: "#dc2626", width: 2, dash: "6 6" },
   waiting: { stroke: "#d97706", width: 2, dash: "4 5" },
@@ -67,16 +90,11 @@ const EDGE_STYLE: Record<
 };
 
 const TONE_COLOR = {
-  neutral: "#4a5263",
+  neutral: INK_2,
   good: "#047857",
-  warn: "#b45309",
+  warn: "#92400e",
   bad: "#b91c1c",
 } as const;
-
-type Pt = SchematicPoint;
-const toPx = schematicToViewBox;
-const clipToCard = clipToSchematicCard;
-const computeCardWidth = computeSchematicCardWidth;
 
 export function selectionFromSchematicNode(
   id: string
@@ -86,30 +104,143 @@ export function selectionFromSchematicNode(
 
 interface EdgeGeometry {
   readonly edge: SchematicEdge;
-  readonly a: Pt;
-  readonly b: Pt;
+  readonly a: SchematicPoint;
+  readonly b: SchematicPoint;
+}
+
+/** Shape + colour health marker (never colour alone). */
+function HealthGlyph({
+  health,
+  x,
+  y,
+  r,
+}: {
+  health: SchematicHealth;
+  x: number;
+  y: number;
+  r: number;
+}) {
+  const color = HEALTH_COLOR[health];
+  if (health === "healthy") {
+    return <circle cx={x} cy={y} r={r} fill={color} stroke={INK} strokeWidth={1} />;
+  }
+  if (health === "degraded") {
+    return (
+      <path
+        d={`M${x} ${y - r - 1} L${x + r + 1} ${y + r} L${x - r - 1} ${y + r} Z`}
+        fill={color}
+        stroke={INK}
+        strokeWidth={1}
+        strokeLinejoin="round"
+      />
+    );
+  }
+  return (
+    <g>
+      <rect
+        x={x - r}
+        y={y - r}
+        width={2 * r}
+        height={2 * r}
+        fill={color}
+        stroke={INK}
+        strokeWidth={1}
+      />
+      <path
+        d={`M${x - r + 2} ${y - r + 2} L${x + r - 2} ${y + r - 2} M${x + r - 2} ${y - r + 2} L${x - r + 2} ${y + r - 2}`}
+        stroke="#ffffff"
+        strokeWidth={1.5}
+      />
+    </g>
+  );
+}
+
+function PacketMark({
+  status,
+  x,
+  y,
+  r,
+  testId,
+  direction,
+}: {
+  status: SchematicPacketStatus;
+  x: number;
+  y: number;
+  r: number;
+  testId?: string;
+  direction?: string;
+}) {
+  const common = {
+    "data-testid": testId,
+    "data-status": testId ? status : undefined,
+    "data-direction": direction,
+    fill: PACKET_COLOR[status],
+    stroke: "#ffffff",
+    strokeWidth: 1.5,
+  } as const;
+  if (status === "dropped") {
+    // diamond
+    return (
+      <path
+        {...common}
+        d={`M${x} ${y - r - 1} L${x + r + 1} ${y} L${x} ${y + r + 1} L${x - r - 1} ${y} Z`}
+      />
+    );
+  }
+  if (status === "retrying") {
+    return (
+      <path
+        {...common}
+        d={`M${x} ${y - r - 1} L${x + r + 1} ${y + r} L${x - r - 1} ${y + r} Z`}
+      />
+    );
+  }
+  if (status === "delayed") {
+    return <rect {...common} x={x - r} y={y - r} width={2 * r} height={2 * r} />;
+  }
+  return <circle {...common} cx={x} cy={y} r={r} />;
 }
 
 const SchematicNodeCard = React.memo(function SchematicNodeCard({
   node,
+  center,
   selected,
   onSelect,
   cardW,
+  cardH,
+  mode,
 }: {
   node: SchematicNode;
+  center: SchematicPoint;
   selected: boolean;
   onSelect: (id: string) => void;
   cardW: number;
+  cardH: number;
+  mode: SchematicLayoutMode;
 }) {
   const [focused, setFocused] = useState(false);
-  const CARD_W = cardW;
-  const scale = Math.max(0.7, cardW / 176);
-  const p = toPx(node);
+  const compact = mode === "compact";
   const color = HEALTH_COLOR[node.health];
-  const barW = CARD_W - 16;
   const util = Math.min(1, Math.max(0, node.utilization));
-  const badges = node.badges.slice(0, 3);
-  const maxChars = Math.floor((CARD_W - 16) / (8.4 * scale));
+  const pct = Math.round(util * 100);
+  const barW = cardW - 16;
+  const badgeFont = 12;
+  const glyphReserve = compact ? 0 : 18;
+  const labelWidth = cardW - 16 - glyphReserve;
+  const labelFont = schematicLabelFontPx(node.label, labelWidth, compact ? 11 : 13);
+  const labelChars = schematicMaxChars(labelWidth, labelFont);
+  const labelLines = wrapSchematicLabel(node.label, labelChars, 2);
+  const badgeChars = schematicMaxChars(cardW - 16, badgeFont);
+  const badges = compact
+    ? []
+    : node.badges.slice(0, Math.min(3, schematicBadgeCapacity(cardH)));
+  const hitPad = schematicHitPadding(
+    Math.min(cardW, cardH),
+    compact ? SCHEMATIC_MOBILE_HIT_PX : SCHEMATIC_MIN_HIT_PX,
+    compact ? 3 : 8
+  );
+  const strokeW = selected ? 3 : 2;
+
   return (
     <g
       data-testid={`schematic-node-${node.id}`}
@@ -118,10 +249,8 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       role="button"
       tabIndex={0}
       aria-pressed={selected}
-      aria-label={`${node.label}, ${node.kind}, ${node.health}, ${Math.round(
-        util * 100
-      )} percent utilization`}
-      transform={`translate(${p.x - CARD_W / 2} ${p.y - CARD_H / 2})`}
+      aria-label={`${node.label}, ${node.kind}, ${node.health}, ${pct} percent utilization`}
+      transform={`translate(${center.x - cardW / 2} ${center.y - cardH / 2})`}
       style={{ cursor: "pointer", outline: "none" }}
       onClick={(e) => {
         e.stopPropagation();
@@ -137,12 +266,12 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
     >
-      {/* Oversized transparent hit target for touch. */}
+      {/* Transparent hit target: at least 24 px (regular) / 36 px (compact). */}
       <rect
-        x={-8}
-        y={-8}
-        width={CARD_W + 16}
-        height={CARD_H + 16}
+        x={-hitPad}
+        y={-hitPad}
+        width={cardW + 2 * hitPad}
+        height={cardH + 2 * hitPad}
         fill="transparent"
       />
       {selected ? (
@@ -150,11 +279,10 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
           data-testid={`schematic-node-selection-${node.id}`}
           x={-5}
           y={-5}
-          width={CARD_W + 10}
-          height={CARD_H + 10}
-          rx={7}
-          fill="rgba(37, 99, 235, 0.08)"
-          stroke="#2563eb"
+          width={cardW + 10}
+          height={cardH + 10}
+          fill="none"
+          stroke={INK}
           strokeWidth={3}
         />
       ) : null}
@@ -162,61 +290,137 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
         <rect
           x={-9}
           y={-9}
-          width={CARD_W + 18}
-          height={CARD_H + 18}
-          rx={9}
+          width={cardW + 18}
+          height={cardH + 18}
           fill="none"
-          stroke="#161b26"
+          stroke="#2563eb"
           strokeWidth={2}
           strokeDasharray="5 3"
           pointerEvents="none"
         />
       ) : null}
       <rect
-        width={CARD_W}
-        height={CARD_H}
-        rx={4}
-        fill={selected ? "#f5f8ff" : "#ffffff"}
-        stroke={color}
-        strokeWidth={selected ? 3 : 2.5}
+        width={cardW}
+        height={cardH}
+        fill={selected ? "#eef2f6" : "#ffffff"}
+        stroke={selected ? INK : color}
+        strokeWidth={strokeW}
+        strokeDasharray={node.health === "offline" ? "6 3" : undefined}
       />
-      <text
+      {/* Health indicator: shape (circle / triangle / crossed square) + colour. */}
+      {compact ? null : (
+        <HealthGlyph health={node.health} x={cardW - 12} y={14} r={5} />
+      )}
+      <title>{`${node.label} (${node.kind}), ${HEALTH_WORD[node.health]}`}</title>
+      {labelLines.map((line, i) => (
+        <text
+          key={i}
+          x={8}
+          y={(compact ? 15 : 18) + i * (compact ? 13 : 16)}
+          fontSize={labelFont}
+          fontWeight={600}
+          fill={INK}
+          style={{ fontFamily: MONO }}
+        >
+          {line}
+        </text>
+      ))}
+      <rect
         x={8}
-        y={20}
-        fontSize={16 * scale}
-        fontWeight={600}
-        fill="#161b26"
-        style={{ fontFamily: "var(--font-sans), system-ui, sans-serif" }}
-      >
-        {node.label.length > maxChars ? `${node.label.slice(0, Math.max(1, maxChars - 1))}…` : node.label}
-      </text>
-      <title>{`${node.label} (${node.kind})`}</title>
-      <rect x={8} y={27} width={barW} height={5} rx={2} fill="#e4e9f0" />
-      <rect x={8} y={27} width={barW * util} height={5} rx={2} fill={color} />
-      {badges.map((b, i) => {
-        const text = `${b.label} ${b.value}`;
-        return (
+        y={compact ? 35 : 40}
+        width={barW}
+        height={compact ? 5 : 6}
+        fill="#e4e9f0"
+      />
+      <rect
+        x={8}
+        y={compact ? 35 : 40}
+        width={barW * util}
+        height={compact ? 5 : 6}
+        fill={color}
+      />
+      {compact ? (
+        <g>
+          <HealthGlyph health={node.health} x={14} y={52} r={4} />
           <text
-            key={b.label}
-            x={8}
-            y={49 + i * 15}
-            fontSize={13 * scale}
-            fill={TONE_COLOR[b.tone ?? "neutral"]}
-            style={{ fontFamily: "var(--font-mono), ui-monospace, monospace" }}
+            x={24}
+            y={56}
+            fontSize={11}
+            fill={INK}
+            style={{ fontFamily: MONO }}
           >
-            {text.length > maxChars + 2 ? `${text.slice(0, maxChars + 1)}…` : text}
+            {node.health === "offline" ? "DOWN" : `${pct}%`}
           </text>
-        );
-      })}
+        </g>
+      ) : (
+        badges.map((b, i) => {
+          const text = `${b.label} ${b.value}`;
+          return (
+            <text
+              key={b.label}
+              x={8}
+              y={60 + i * 14}
+              fontSize={badgeFont}
+              fill={TONE_COLOR[b.tone ?? "neutral"]}
+              style={{ fontFamily: MONO, fontVariantNumeric: "tabular-nums" }}
+            >
+              {text.length > badgeChars
+                ? `${text.slice(0, Math.max(1, badgeChars - 1))}…`
+                : text}
+            </text>
+          );
+        })
+      )}
     </g>
   );
 });
 
-function packetPosition(g: EdgeGeometry, packet: SchematicPacket): Pt {
+function packetPosition(g: EdgeGeometry, packet: SchematicPacket): SchematicPoint {
   const from = packet.direction === "forward" ? g.a : g.b;
   const to = packet.direction === "forward" ? g.b : g.a;
   const t = Math.min(1, Math.max(0, packet.progress));
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+}
+
+const LEGEND_PACKETS = Object.keys(PACKET_COLOR) as SchematicPacketStatus[];
+const LEGEND_HEALTH: SchematicHealth[] = ["healthy", "degraded", "offline"];
+
+function SchematicLegend() {
+  return (
+    <div
+      data-testid="schematic-legend"
+      aria-hidden="true"
+      className="shrink-0 border-t border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-[11px] leading-[1.4] text-[var(--ink-2)] sm:text-[12px]"
+      style={{ fontFamily: MONO }}
+    >
+      <ul className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1.5 p-0">
+        <li className="font-semibold uppercase tracking-[0.08em] text-[var(--ink)]">
+          Packets
+        </li>
+        {LEGEND_PACKETS.map((s) => (
+          <li key={s} className="inline-flex items-center gap-1.5">
+            <svg width={14} height={14} viewBox="0 0 14 14" focusable="false">
+              <PacketMark status={s} x={7} y={7} r={4} />
+            </svg>
+            <span>{s}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="m-0 mt-1.5 flex list-none flex-wrap items-center gap-x-4 gap-y-1.5 p-0">
+        <li className="font-semibold uppercase tracking-[0.08em] text-[var(--ink)]">
+          Health
+        </li>
+        {LEGEND_HEALTH.map((h) => (
+          <li key={h} className="inline-flex items-center gap-1.5">
+            <svg width={14} height={14} viewBox="0 0 14 14" focusable="false">
+              <HealthGlyph health={h} x={7} y={7} r={4} />
+            </svg>
+            <span>{HEALTH_WORD[h]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function SchematicViewportImpl({
@@ -227,33 +431,72 @@ function SchematicViewportImpl({
   onSelectEdge,
   className,
   ariaLabel = "System schematic",
-  minWidthPx,
+  fitHeight = false,
 }: Schematic2DViewportProps) {
-  const cardW = useMemo(() => computeCardWidth(frame.nodes.map(toPx)), [frame.nodes]);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 960, h: 560 });
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const apply = (w: number, h: number) => {
+      const rw = Math.floor(w);
+      const rh = Math.floor(h);
+      if (rw <= 0) return;
+      setSize((prev) => (prev.w === rw && prev.h === rh ? prev : { w: rw, h: rh }));
+    };
+    apply(el.clientWidth, el.clientHeight);
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      apply(entry.contentRect.width, entry.contentRect.height);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const layout = useMemo(
+    () =>
+      computeSchematicPxLayout(
+        frame.nodes.map((n) => ({ id: n.id, x: n.x, y: n.y })),
+        size.w,
+        fitHeight ? size.h : 0
+      ),
+    [frame.nodes, size.w, size.h, fitHeight]
+  );
+  const compact = layout.mode === "compact";
+
   const geometry = useMemo(() => {
-    const byId = new Map(frame.nodes.map((n) => [n.id, toPx(n)]));
     const map = new Map<string, EdgeGeometry>();
     for (const edge of frame.edges) {
-      const s = byId.get(edge.sourceId);
-      const t = byId.get(edge.targetId);
+      const s = layout.centers.get(edge.sourceId);
+      const t = layout.centers.get(edge.targetId);
       if (!s || !t) continue;
-      map.set(edge.id, { edge, a: clipToCard(s, t, cardW), b: clipToCard(t, s, cardW) });
+      map.set(edge.id, {
+        edge,
+        a: clipToSchematicCardRect(s, t, layout.cardW, layout.cardH),
+        b: clipToSchematicCardRect(t, s, layout.cardW, layout.cardH),
+      });
     }
     return map;
-  }, [frame.nodes, frame.edges, cardW]);
+  }, [frame.edges, layout]);
 
   const selectNode = useCallback(
     (id: string) => onSelectNode?.(id),
     [onSelectNode]
   );
 
+  const packetR = compact ? 6 : 6;
+
   return (
     <div
       data-testid="schematic-2d-viewport"
       data-selected-node={selectedNodeId ?? ""}
-      className={`relative h-full w-full ${
-        minWidthPx ? "overflow-x-auto overflow-y-hidden" : "overflow-hidden"
-      } bg-[var(--paper)] ${className ?? ""}`}
+      data-layout-mode={layout.mode}
+      className={`relative flex w-full min-w-0 flex-col bg-[var(--paper)] ${
+        fitHeight ? "h-full overflow-hidden" : "h-auto overflow-x-hidden"
+      } ${className ?? ""}`}
       onKeyDown={(e) => {
         if (e.key === "Escape" && onSelectNode) {
           e.preventDefault();
@@ -261,162 +504,177 @@ function SchematicViewportImpl({
         }
       }}
     >
-      <svg
-        viewBox={`0 0 ${VB_W} ${VB_H}`}
-        preserveAspectRatio="xMidYMid meet"
-        role="group"
-        aria-label={ariaLabel}
-        className="h-full w-full select-none touch-manipulation"
-        style={minWidthPx ? { minWidth: minWidthPx } : undefined}
-        onClick={() => onSelectNode?.(null)}
+      <div
+        ref={hostRef}
+        data-testid="schematic-2d-canvas"
+        className={`w-full min-w-0 overflow-x-hidden ${
+          fitHeight ? "min-h-0 flex-1 overflow-y-auto" : "shrink-0"
+        }`}
+        style={{ scrollbarGutter: "stable" }}
       >
-        <defs>
-          {(Object.keys(EDGE_STYLE) as SchematicEdgeState[]).map((s) => (
-            <marker
-              key={s}
-              id={`schematic-arrow-${s}`}
-              viewBox="0 0 10 10"
-              refX={9}
-              refY={5}
-              markerWidth={7}
-              markerHeight={7}
-              orient="auto-start-reverse"
-            >
-              <path d="M0 1 L10 5 L0 9 z" fill={EDGE_STYLE[s].stroke} />
-            </marker>
-          ))}
-        </defs>
+        <svg
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          role="group"
+          aria-label={ariaLabel}
+          className="block max-w-full select-none"
+          style={{ touchAction: "manipulation" }}
+          onClick={() => onSelectNode?.(null)}
+        >
+          <defs>
+            {(Object.keys(EDGE_STYLE) as SchematicEdgeState[]).map((s) => (
+              <marker
+                key={s}
+                id={`schematic-arrow-${s}`}
+                viewBox="0 0 10 10"
+                refX={9}
+                refY={5}
+                markerWidth={7}
+                markerHeight={7}
+                orient="auto-start-reverse"
+              >
+                <path d="M0 1 L10 5 L0 9 z" fill={EDGE_STYLE[s].stroke} />
+              </marker>
+            ))}
+          </defs>
 
-        {frame.edges.map((edge) => {
-          const g = geometry.get(edge.id);
-          if (!g) return null;
-          const style = EDGE_STYLE[edge.state];
-          const edgeSelected = edge.id === selectedEdgeId;
-          return (
-            <g
-              key={edge.id}
-              data-testid={`schematic-edge-${edge.id}`}
-              data-state={edge.state}
-              data-selected={edgeSelected ? "true" : "false"}
-              role={onSelectEdge ? "button" : undefined}
-              tabIndex={onSelectEdge ? 0 : undefined}
-              aria-pressed={onSelectEdge ? edgeSelected : undefined}
-              aria-label={
-                onSelectEdge
-                  ? `Connection ${edge.sourceId} to ${edge.targetId}, ${edge.state}`
-                  : undefined
-              }
-              style={{ cursor: onSelectEdge ? "pointer" : "default", outline: "none" }}
-              onClick={(e) => {
-                if (!onSelectEdge) return;
-                e.stopPropagation();
-                onSelectEdge(edge.id);
-              }}
-              onKeyDown={(e) => {
-                if (!onSelectEdge) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
+          {frame.edges.map((edge) => {
+            const g = geometry.get(edge.id);
+            if (!g) return null;
+            const style = EDGE_STYLE[edge.state];
+            const edgeSelected = edge.id === selectedEdgeId;
+            return (
+              <g
+                key={edge.id}
+                data-testid={`schematic-edge-${edge.id}`}
+                data-state={edge.state}
+                data-selected={edgeSelected ? "true" : "false"}
+                role={onSelectEdge ? "button" : undefined}
+                tabIndex={onSelectEdge ? 0 : undefined}
+                aria-pressed={onSelectEdge ? edgeSelected : undefined}
+                aria-label={
+                  onSelectEdge
+                    ? `Connection ${edge.sourceId} to ${edge.targetId}, ${edge.state}`
+                    : undefined
+                }
+                className="schematic-edge"
+                style={{ cursor: onSelectEdge ? "pointer" : "default", outline: "none" }}
+                onClick={(e) => {
+                  if (!onSelectEdge) return;
                   e.stopPropagation();
                   onSelectEdge(edge.id);
-                }
-              }}
-            >
-              {edgeSelected ? (
+                }}
+                onKeyDown={(e) => {
+                  if (!onSelectEdge) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectEdge(edge.id);
+                  }
+                }}
+              >
+                {edgeSelected ? (
+                  /* Ink casing under the coloured line: shape cue, not colour only. */
+                  <line
+                    data-testid={`schematic-edge-selection-${edge.id}`}
+                    x1={g.a.x}
+                    y1={g.a.y}
+                    x2={g.b.x}
+                    y2={g.b.y}
+                    stroke={INK}
+                    strokeWidth={style.width + 6}
+                    strokeLinecap="butt"
+                  />
+                ) : null}
+                {/* Keyboard focus ring (shown via :focus-visible in globals.css). */}
+                <line
+                  className="schematic-edge-focus"
+                  x1={g.a.x}
+                  y1={g.a.y}
+                  x2={g.b.x}
+                  y2={g.b.y}
+                  stroke="none"
+                  strokeWidth={style.width + 12}
+                  strokeDasharray="6 4"
+                  fill="none"
+                  pointerEvents="none"
+                />
                 <line
                   x1={g.a.x}
                   y1={g.a.y}
                   x2={g.b.x}
                   y2={g.b.y}
-                  stroke="#2563eb"
-                  strokeOpacity={0.25}
-                  strokeWidth={10}
-                  strokeLinecap="round"
+                  stroke="transparent"
+                  strokeWidth={compact ? 36 : 24}
                 />
-              ) : null}
-              <line
-                x1={g.a.x}
-                y1={g.a.y}
-                x2={g.b.x}
-                y2={g.b.y}
-                stroke="transparent"
-                strokeWidth={22}
-              />
-              <line
-                x1={g.a.x}
-                y1={g.a.y}
-                x2={g.b.x}
-                y2={g.b.y}
-                stroke={style.stroke}
-                strokeWidth={style.width}
-                strokeDasharray={style.dash}
-                markerEnd={`url(#schematic-arrow-${edge.state})`}
-              />
-              {edge.label ? (
-                <text
-                  x={(g.a.x + g.b.x) / 2}
-                  y={(g.a.y + g.b.y) / 2 - 5}
-                  fontSize={9}
-                  textAnchor="middle"
-                  fill="#5f6878"
-                >
-                  {edge.label}
-                </text>
-              ) : null}
-            </g>
-          );
-        })}
+                <line
+                  x1={g.a.x}
+                  y1={g.a.y}
+                  x2={g.b.x}
+                  y2={g.b.y}
+                  stroke={style.stroke}
+                  strokeWidth={style.width}
+                  strokeDasharray={style.dash}
+                  markerEnd={`url(#schematic-arrow-${edge.state})`}
+                />
+                {edge.label && !compact ? (
+                  <text
+                    x={(g.a.x + g.b.x) / 2}
+                    y={(g.a.y + g.b.y) / 2 - 6}
+                    fontSize={11}
+                    textAnchor="middle"
+                    fill={INK_2}
+                    stroke={PAPER}
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    style={{ fontFamily: MONO }}
+                  >
+                    {edge.label}
+                  </text>
+                ) : null}
+              </g>
+            );
+          })}
 
-        {frame.nodes.map((node) => (
-          <SchematicNodeCard
-            key={node.id}
-            node={node}
-            selected={node.id === selectedNodeId}
-            onSelect={selectNode}
-            cardW={cardW}
-          />
-        ))}
-
-        <g pointerEvents="none">
-          {frame.packets.map((packet) => {
-            const g = geometry.get(packet.edgeId);
-            if (!g) return null;
-            const pos = packetPosition(g, packet);
+          {frame.nodes.map((node) => {
+            const center = layout.centers.get(node.id);
+            if (!center) return null;
             return (
-              <circle
-                key={packet.id}
-                data-testid="schematic-packet"
-                data-status={packet.status}
-                data-direction={packet.direction}
-                cx={pos.x}
-                cy={pos.y}
-                r={packet.status === "dropped" ? 6 : 5}
-                fill={PACKET_COLOR[packet.status]}
-                stroke="#ffffff"
-                strokeWidth={1.5}
+              <SchematicNodeCard
+                key={node.id}
+                node={node}
+                center={center}
+                selected={node.id === selectedNodeId}
+                onSelect={selectNode}
+                cardW={layout.cardW}
+                cardH={layout.cardH}
+                mode={layout.mode}
               />
             );
           })}
-        </g>
 
-        <g
-          transform={`translate(12 ${VB_H - 18})`}
-          fontSize={9}
-          fill="#4a5263"
-          pointerEvents="none"
-          aria-hidden="true"
-        >
-          {(Object.keys(PACKET_COLOR) as SchematicPacketStatus[]).map(
-            (s, i) => (
-              <g key={s} transform={`translate(${i * 92} 0)`}>
-                <circle cx={4} cy={-3} r={4} fill={PACKET_COLOR[s]} />
-                <text x={12} y={0}>
-                  {s}
-                </text>
-              </g>
-            )
-          )}
-        </g>
-      </svg>
+          <g pointerEvents="none">
+            {frame.packets.map((packet) => {
+              const g = geometry.get(packet.edgeId);
+              if (!g) return null;
+              const pos = packetPosition(g, packet);
+              return (
+                <PacketMark
+                  key={packet.id}
+                  testId="schematic-packet"
+                  status={packet.status}
+                  direction={packet.direction}
+                  x={pos.x}
+                  y={pos.y}
+                  r={packetR}
+                />
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+      <SchematicLegend />
     </div>
   );
 }

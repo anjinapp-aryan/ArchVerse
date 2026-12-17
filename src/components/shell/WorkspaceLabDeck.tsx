@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { LabControlDeck } from "@/components/lab/LabControlDeck";
+import { COMPACT_MEDIA_QUERY, resolveCompact } from "@/components/lab/labDeckModel";
 import { GuidedExperimentCards } from "@/components/lab/GuidedExperimentCards";
 import {
   getActiveLessonDefinition,
@@ -22,6 +23,19 @@ import {
 
 /** Countdown granularity: the deck re-renders at most every 100ms of sim time. */
 const NOW_QUANTUM_MS = 100;
+
+function subscribeShortViewport(onChange: () => void): () => void {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const mq = window.matchMedia(COMPACT_MEDIA_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+function getShortViewportSnapshot(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(COMPACT_MEDIA_QUERY).matches;
+}
+function getShortViewportServerSnapshot(): boolean {
+  return false;
+}
 
 /**
  * Poke & Break deck for the 3D/2D workspace. Binds the active lesson's
@@ -48,7 +62,14 @@ export function WorkspaceLabDeck() {
   const setHighlightedControlId = useWorkspaceStore(
     (s) => s.setHighlightedControlId
   );
-  const [collapsed, setCollapsed] = useState(false);
+  // Auto-compact on short viewports; once the learner toggles, their choice wins.
+  const autoCompact = useSyncExternalStore(
+    subscribeShortViewport,
+    getShortViewportSnapshot,
+    getShortViewportServerSnapshot
+  );
+  const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
+  const collapsed = resolveCompact(userCollapsed, autoCompact);
 
   const lesson = useMemo(
     () =>
@@ -119,7 +140,10 @@ export function WorkspaceLabDeck() {
     },
     [guidedExperiments, highlightedControlId, setHighlightedControlId]
   );
-  const toggleCollapsed = useCallback(() => setCollapsed((c) => !c), []);
+  const toggleCollapsed = useCallback(
+    () => setUserCollapsed(!resolveCompact(userCollapsed, autoCompact)),
+    [userCollapsed, autoCompact]
+  );
 
   if (isLldActive || !lessonHasLabContent(lesson)) {
     return null;
@@ -130,7 +154,7 @@ export function WorkspaceLabDeck() {
       data-testid="workspace-lab-deck"
       aria-label="Lesson lab controls"
       data-collapsed={collapsed ? "true" : "false"}
-      className="min-w-0 shrink-0 border-t border-[var(--rule)] bg-[var(--desk)] p-2 lg:max-h-[34vh] lg:overflow-y-auto"
+      className="min-w-0 shrink-0 border-t border-[var(--rule)] bg-[var(--desk)] p-2 lg:max-h-[30vh] lg:overflow-y-auto lg:scroll-pt-[4.5rem]"
     >
       <LabControlDeck
         controls={deckControls}
@@ -156,12 +180,12 @@ export function WorkspaceLabDeck() {
           ) : (
             <div />
           )}
-          <section aria-label="Active incidents" aria-live="polite" className="min-w-0">
-            <h3 className="m-0 font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--ink-3)]">
+          <section aria-label="Active incidents" className="min-w-0">
+            <h3 className="lab-deck-group-title" style={{ margin: 0 }}>
               Active incidents
             </h3>
             {activeEvents.length === 0 ? (
-              <p className="mt-1 text-[12px] text-[var(--ink-3)]">None at this point in the timeline.</p>
+              <p className="mt-1 text-[12px] text-[var(--ink-2)]">None at this point in the timeline.</p>
             ) : (
               <ul className="mt-1 grid gap-1">
                 {activeEvents.map((event) => (
@@ -171,7 +195,7 @@ export function WorkspaceLabDeck() {
                     className="flex items-center justify-between gap-2 border border-[var(--rule-soft)] bg-[var(--paper)] px-2 py-1 text-[12px]"
                   >
                     <span className="min-w-0 truncate text-[var(--ink)]">{event.label}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--ink-2)]">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--ink-2)]">
                       {(event.remainingMs / 1000).toFixed(1)}s left
                     </span>
                   </li>

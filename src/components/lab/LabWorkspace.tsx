@@ -217,6 +217,7 @@ export function LabWorkspace({ labId }: { readonly labId: string }) {
               if (t) store.triggerChaos(t);
             }}
             onReset={store.resetToBaseline}
+            canReset
             highlightedControlId={store.highlightedControlId}
             collapsed={store.deckCollapsed}
             onToggleCollapsed={store.toggleDeck}

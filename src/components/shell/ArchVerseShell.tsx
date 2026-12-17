@@ -81,13 +81,18 @@ export function ArchVerseShell({
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--paper)] text-[var(--ink)] lg:h-screen lg:overflow-hidden">
+    <div className="flex min-h-screen max-w-full flex-col overflow-x-clip bg-[var(--paper)] text-[var(--ink)] lg:h-screen lg:overflow-hidden">
       <DraftingHeader />
       <LessonPersistenceSync initialSceneId={initialSceneId} />
 
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Primary Drafting Column: Persistent WebGL Viewport + Slim Timeline Dock */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* On lg the column scrolls internally so the viewport keeps its
+            min height (timeline/deck scroll below it on short screens). */}
+        <div
+          data-testid="primary-drafting-column"
+          className="flex min-h-0 min-w-0 flex-1 flex-col lg:overflow-y-auto lg:overflow-x-hidden"
+        >
           <LldNavigationBar />
           <PersistentViewportHost initialSceneId={initialSceneId} />
           <TimelineTransport />
@@ -97,7 +102,7 @@ export function ArchVerseShell({
         {/* Unified Responsive Inspector Rail: Learning Hero First -> Inspection -> Telemetry */}
         <aside
           aria-label="Blueprint Inspector Side Rail"
-          className={`min-h-0 flex-col border-t border-[var(--rule)] bg-[var(--paper)] lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[376px] ${
+          className={`min-h-0 min-w-0 flex-col border-t border-[var(--rule)] bg-[var(--paper)] lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[376px] ${
             isSideRailOpen ? "flex" : "flex lg:hidden"
           }`}
         >
@@ -135,7 +140,7 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "explanation"}
               aria-controls="panel-explanation"
               onClick={() => setMobilePanelTab("explanation")}
-              className={`border-r border-[var(--rule)] px-1.5 py-2 font-medium transition-colors ${
+              className={`border-r border-[var(--rule)] min-h-9 px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "explanation"
                   ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
                   : "text-[var(--ink-2)]"
@@ -154,7 +159,7 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "inspection"}
               aria-controls="panel-inspection"
               onClick={() => setMobilePanelTab("inspection")}
-              className={`border-r border-[var(--rule)] px-1.5 py-2 font-medium transition-colors ${
+              className={`border-r border-[var(--rule)] min-h-9 px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "inspection"
                   ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
                   : "text-[var(--ink-2)]"
@@ -173,7 +178,7 @@ export function ArchVerseShell({
               aria-selected={mobilePanelTab === "telemetry"}
               aria-controls="panel-telemetry"
               onClick={() => setMobilePanelTab("telemetry")}
-              className={`px-1.5 py-2 font-medium transition-colors ${
+              className={`min-h-9 px-1.5 py-2 font-medium transition-colors ${
                 mobilePanelTab === "telemetry"
                   ? "bg-[var(--paper)] font-semibold text-[var(--ink)]"
                   : "text-[var(--ink-2)]"
