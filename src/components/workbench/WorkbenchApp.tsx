@@ -21,16 +21,23 @@ const ArchitectureCanvas = dynamic(() => import("./ArchitectureCanvas").then((m)
   ),
 });
 
-type MobileTab = "palette" | "inspect" | "simulate";
+const ChallengePanel = dynamic(() => import("./ChallengePanel").then((m) => m.ChallengePanel), { ssr: false });
+
+type MobileTab = "palette" | "inspect" | "simulate" | "challenge";
 
 export interface WorkbenchAppProps {
   readonly initialArchitectureId?: string | null;
+  /** Phase 14: validated challenge id; enables challenge mode. */
+  readonly challengeId?: string | null;
+  /** Phase 14: past attempt whose design should be reopened. */
+  readonly attemptId?: string | null;
 }
 
-export function WorkbenchApp({ initialArchitectureId = null }: WorkbenchAppProps) {
+export function WorkbenchApp({ initialArchitectureId = null, challengeId = null, attemptId = null }: WorkbenchAppProps) {
   const [tab, setTab] = useState<MobileTab>("palette");
   const [simOpen, setSimOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(true);
+  const [challengeOpen, setChallengeOpen] = useState(true);
 
   // Warn before leaving with unsaved edits to a non-empty architecture.
   useEffect(() => {
@@ -53,7 +60,7 @@ export function WorkbenchApp({ initialArchitectureId = null }: WorkbenchAppProps
   }, []);
 
   return (
-    <div data-testid="workbench-root" className="wb-root drafting-sheet-grid" data-tab={tab} data-palette-open={paletteOpen} data-sim-open={simOpen}>
+    <div data-testid="workbench-root" className="wb-root drafting-sheet-grid" data-tab={tab} data-palette-open={paletteOpen} data-sim-open={simOpen} data-challenge={challengeId ? "true" : undefined}>
       <PlatformTopNav sheetCode="AV-ARCHITECT" />
 
       <div className="wb-header">
@@ -74,7 +81,8 @@ export function WorkbenchApp({ initialArchitectureId = null }: WorkbenchAppProps
               ["palette", "Palette"],
               ["inspect", "Inspect"],
               ["simulate", "Simulate"],
-            ] as const
+              ...(challengeId ? ([["challenge", "Challenge"]] as const) : []),
+            ] as ReadonlyArray<readonly [MobileTab, string]>
           ).map(([id, label]) => (
             <button
               key={id}
@@ -111,6 +119,10 @@ export function WorkbenchApp({ initialArchitectureId = null }: WorkbenchAppProps
         <aside className="wb-cell wb-inspector-cell" data-cell="inspect" aria-label="Inspector">
           <InspectorPanel />
         </aside>
+
+        {challengeId && (
+          <ChallengePanel challengeId={challengeId} attemptId={attemptId} open={challengeOpen} onToggle={() => setChallengeOpen((o) => !o)} />
+        )}
 
         <section className="wb-dock" data-cell="simulate" aria-label="Simulation">
           <button

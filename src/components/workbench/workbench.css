@@ -162,3 +162,42 @@
 .wb-edge-legend svg { width: 26px; height: 8px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .wb-dock *, .wb-canvas * { transition: none !important; animation: none !important; } }
 @media (max-width: 767px) { .wb-edge-legend { font-size: 9px; gap: 1px 8px; } .wb-dock-tab { padding: 4px 10px; } }
+
+/* ---- Phase 14 challenge mode (only rendered with ?challenge=) ---- */
+.wb-challenge { grid-area: challenge; border-top: 2px solid var(--ink); background: var(--paper); min-width: 0; }
+.wb-challenge-toggle { width: 100%; justify-content: space-between; border-width: 0 0 1px 0; border-color: var(--rule); }
+.wb-challenge-body { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 2fr); gap: 12px; padding: 8px 10px; max-height: 36dvh; overflow-y: auto; font-size: 12px; color: var(--ink); }
+.wb-challenge-body[hidden] { display: none; }
+.wb-challenge-list { margin: 0 0 6px; padding-left: 18px; line-height: 1.45; }
+.wb-challenge-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.wb-challenge-primary { background: var(--ink); color: var(--paper); }
+.wb-challenge-primary:hover:not(:disabled) { background: var(--ink-2); }
+.wb-challenge-mono { font-family: var(--font-mono), monospace; font-size: 11px; overflow-wrap: anywhere; }
+.wb-challenge-scoreline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 4px 0; }
+.wb-challenge-score { font-family: var(--font-serif), serif; font-size: 34px; line-height: 1; }
+.wb-challenge-badge { display: inline-block; border: 1px solid var(--ink-3); padding: 0 5px; font-family: var(--font-mono), monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.wb-challenge-badge[data-status="passed"] { border-color: #047857; color: #047857; }
+.wb-challenge-badge[data-status="failed"] { border-color: var(--flow-critical); color: #b91c1c; }
+.wb-challenge-criterion { border: 1px solid var(--rule); padding: 6px 8px; margin: 4px 0; list-style: none; }
+.wb-challenge-criterion[data-status="failed"] { border-left: 3px solid var(--flow-critical); }
+.wb-challenge-criterion[data-status="passed"] { border-left: 3px solid #047857; }
+.wb-challenge-criterion[data-status="unsupported"] { border-left: 3px dashed var(--ink-3); }
+.wb-challenge-crit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wb-challenge-components { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wb-challenge-dims { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; }
+.wb-challenge-error { color: #b91c1c; }
+.wb-challenge-evidence { margin: 2px 0; }
+.wb-challenge-evidence li { list-style: none; }
+.wb-challenge-toggle:focus-visible { outline: 2px solid var(--flow-sync); outline-offset: -2px; }
+.wb-challenge-body[hidden] { display: none !important; }
+@media (min-width: 1024px) {
+  .wb-root[data-challenge="true"] .wb-canvas-cell { overflow: hidden; }
+  .wb-root[data-challenge="true"] .wb-body { overflow-y: auto; grid-template-rows: minmax(280px, 1fr) auto auto; grid-template-areas: "palette canvas inspector" "challenge challenge challenge" "dock dock dock"; }
+}
+@media (max-width: 1023px) { .wb-challenge { order: 4; } .wb-dock { order: 5; } .wb-challenge-body { max-height: none; grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .wb-challenge { order: 3; display: none; }
+  .wb-challenge-toggle { display: none; }
+  .wb-challenge-body[hidden] { display: grid !important; }
+  .wb-root[data-tab="challenge"] .wb-challenge { display: block; }
+}

@@ -244,6 +244,7 @@ describe("Phase 9 PostgreSQL Dialect (PGlite) & Standalone Background Worker Int
       "004_phase9_worker_leases_and_postgres_readiness",
       "005_phase12_workbench_architectures",
       "006_phase13_workbench_experiments",
+      "007_phase14_challenges",
     ]);
 
     for (const table of ARCHVERSE_PERSISTED_TABLES) {

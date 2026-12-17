@@ -293,8 +293,8 @@ describe.each(dialects)("Phase 13 experiment persistence ($name)", ({ make }) =>
 
 describe("Phase 13 experiment migrations declare v6 in both dialects", () => {
   it("has matching version and name", () => {
-    expect(SQLITE_MIGRATIONS.at(-1)).toMatchObject({ version: 6, name: "006_phase13_workbench_experiments" });
-    expect(POSTGRES_MIGRATIONS.at(-1)).toMatchObject({ version: 6, name: "006_phase13_workbench_experiments" });
+    expect(SQLITE_MIGRATIONS.find((m) => m.version === 6)).toMatchObject({ version: 6, name: "006_phase13_workbench_experiments" });
+    expect(POSTGRES_MIGRATIONS.find((m) => m.version === 6)).toMatchObject({ version: 6, name: "006_phase13_workbench_experiments" });
   });
 });
 

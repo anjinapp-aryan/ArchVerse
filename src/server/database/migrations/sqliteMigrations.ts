@@ -267,4 +267,40 @@ export const SQLITE_MIGRATIONS: readonly SchemaMigration[] = [
         ON workbench_experiments(learner_id, updated_at DESC);
     `,
   },
+  {
+    version: 7,
+    name: "007_phase14_challenges",
+    sql: `
+      CREATE TABLE IF NOT EXISTS challenge_progress (
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        challenge_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        best_score INTEGER,
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT NOT NULL,
+        completed_at TEXT,
+        last_attempt_at TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (learner_id, challenge_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS challenge_attempts (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        challenge_id TEXT NOT NULL,
+        challenge_version INTEGER NOT NULL,
+        assessment_version TEXT NOT NULL,
+        status TEXT NOT NULL,
+        score INTEGER,
+        passed INTEGER NOT NULL,
+        document_fingerprint TEXT NOT NULL,
+        document_json TEXT NOT NULL,
+        result_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_challenge_attempts_learner_challenge_created
+        ON challenge_attempts(learner_id, challenge_id, created_at DESC);
+    `,
+  },
 ];
