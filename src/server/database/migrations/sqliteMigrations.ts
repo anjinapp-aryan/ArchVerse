@@ -231,4 +231,22 @@ export const SQLITE_MIGRATIONS: readonly SchemaMigration[] = [
         ON factory_jobs(status, lease_expires_at);
     `,
   },
+  {
+    version: 5,
+    name: "005_phase12_workbench_architectures",
+    sql: `
+      CREATE TABLE IF NOT EXISTS workbench_architectures (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        document_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workbench_architectures_learner_updated
+        ON workbench_architectures(learner_id, updated_at DESC);
+    `,
+  },
 ];

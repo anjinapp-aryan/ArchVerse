@@ -119,12 +119,13 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     runLearningMigrations(db);
 
     const migrations = listAppliedMigrations(dbPath);
-    expect(migrations).toHaveLength(4);
+    expect(migrations).toHaveLength(5);
     expect(migrations.map((m) => [m.version, m.name])).toEqual([
       [1, "001_initial_learning_schema"],
       [2, "002_phase8_ai_content_factory"],
       [3, "003_phase9_production_indexes_and_integrity"],
       [4, "004_phase9_worker_leases_and_postgres_readiness"],
+      [5, "005_phase12_workbench_architectures"],
     ]);
 
     const timeoutRow = db.prepare("PRAGMA busy_timeout;").get() as {
@@ -165,7 +166,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     }
 
     const diagnostics = getDatabaseDiagnostics(dbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(4);
+    expect(diagnostics.appliedMigrations).toHaveLength(5);
     expect(diagnostics.journalMode).toBe("wal");
     expect(diagnostics.foreignKeysEnabled).toBe(true);
     expect(diagnostics.busyTimeoutMs).toBe(5000);
@@ -173,7 +174,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     for (const table of ARCHVERSE_PERSISTED_TABLES) {
       expect(typeof diagnostics.tableRowCounts[table]).toBe("number");
     }
-    expect(diagnostics.tableRowCounts.schema_migrations).toBe(4);
+    expect(diagnostics.tableRowCounts.schema_migrations).toBe(5);
   });
 
   it("upgrades an existing v1+v2 database cleanly to Migration 4 without data loss", () => {
@@ -212,7 +213,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const upgradedDb = getDatabase(legacyDbPath);
     expect(upgradedDb.isOpen).toBe(true);
     const diagnostics = getDatabaseDiagnostics(legacyDbPath);
-    expect(diagnostics.appliedMigrations).toHaveLength(4);
+    expect(diagnostics.appliedMigrations).toHaveLength(5);
     expect(diagnostics.appliedMigrations[2]?.name).toBe(
       "003_phase9_production_indexes_and_integrity"
     );
@@ -454,7 +455,8 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       factory_review_decisions: 1,
       factory_published_content: 1,
       factory_audit_logs: 1,
-      schema_migrations: 4,
+      workbench_architectures: 0,
+      schema_migrations: 5,
     });
     const diagSerialized = JSON.stringify(sourceDiag);
     expect(diagSerialized).not.toContain("recovery.author@archverse.dev");
@@ -464,7 +466,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
     const backupResult = backupSqliteDatabase(backupPath, { sourceDbPath });
     expect(backupResult.valid).toBe(true);
     expect(backupResult.integrityCheckOk).toBe(true);
-    expect(backupResult.schemaVersion).toBe(4);
+    expect(backupResult.schemaVersion).toBe(5);
     expect(backupResult.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(backupResult.sha256).toBe(sha256Hex(backupPath));
     expect(backupResult.tableRowCounts).toEqual(sourceDiag.tableRowCounts);
@@ -664,7 +666,7 @@ describe("Phase 9 Database Migrations, Diagnostics & Backup/Restore Recovery", (
       tableRowCounts: Record<string, number>;
     };
     expect(backupJson.valid).toBe(true);
-    expect(backupJson.schemaVersion).toBe(4);
+    expect(backupJson.schemaVersion).toBe(5);
     expect(backupJson.tableRowCounts.learners).toBe(1);
     expect(backupJson.tableRowCounts.enrollments).toBe(1);
 

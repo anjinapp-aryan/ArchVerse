@@ -225,7 +225,7 @@ describe("Phase 9 PostgreSQL Dialect (PGlite) & Standalone Background Worker Int
     ).toBe("postgres");
   });
 
-  it("applies all 4 PostgreSQL migrations idempotently, reports diagnostics, and rolls back failed transactions", async () => {
+  it("applies all PostgreSQL migrations idempotently, reports diagnostics, and rolls back failed transactions", async () => {
     const adapter = pgAdapter!;
     // Re-running ensureMigrated must remain idempotent
     await adapter.ensureMigrated();
@@ -242,6 +242,7 @@ describe("Phase 9 PostgreSQL Dialect (PGlite) & Standalone Background Worker Int
       "002_phase8_ai_content_factory",
       "003_phase9_production_indexes_and_integrity",
       "004_phase9_worker_leases_and_postgres_readiness",
+      "005_phase12_workbench_architectures",
     ]);
 
     for (const table of ARCHVERSE_PERSISTED_TABLES) {

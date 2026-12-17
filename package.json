@@ -19,6 +19,7 @@
     "studio:promote": "node scripts/promote-studio-role.mjs"
   },
   "dependencies": {
+    "@xyflow/react": "13.1.0",
     "next": "16.4.6",
     "postgres": "^4.2.0",
     "react": "19.3.1",
