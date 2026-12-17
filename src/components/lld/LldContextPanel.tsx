@@ -51,6 +51,7 @@ export function LldContextPanel() {
   const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
+  const labInterventions = useWorkspaceStore((s) => s.labInterventions);
   const lldKnowledgeCheckAnswers = useWorkspaceStore(
     (s) => s.lldKnowledgeCheckAnswers
   );
@@ -100,9 +101,16 @@ export function LldContextPanel() {
       selectSceneSimulationFrame(
         current?.sceneId ?? activeSceneId,
         currentTimeMs,
-        activeScenario
+        activeScenario,
+        labInterventions
       ),
-    [current?.sceneId, activeSceneId, currentTimeMs, activeScenario]
+    [
+      current?.sceneId,
+      activeSceneId,
+      currentTimeMs,
+      activeScenario,
+      labInterventions,
+    ]
   );
 
   const projection = useMemo(() => {

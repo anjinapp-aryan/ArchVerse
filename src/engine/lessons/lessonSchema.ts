@@ -6,8 +6,16 @@ import {
   ScenarioPresetIdSchema,
   ViewModeSchema,
 } from "@/engines/content/shellSchema";
+import {
+  ChaosActionTypeSchema,
+  ChaosEventPayloadSchema,
+  LabParameterKeySchema,
+} from "@/engine/simulation/labInterventions";
 import type {
   ChapterCompletionCondition,
+  LessonChaosTrigger,
+  LessonGuidedExperiment,
+  LessonLiveControl,
   KnowledgeCheckOption,
   LessonCameraCue,
   LessonChapter,
@@ -177,6 +185,80 @@ export const LessonExperimentSchema: z.ZodType<LessonExperiment> = z.object({
   focusConnectionIds: z.array(z.string().min(1)).optional(),
 });
 
+export const LessonLiveControlSchema: z.ZodType<LessonLiveControl> = z
+  .object({
+    id: z.string().min(1),
+    label: z.string().min(1),
+    unit: z.string(),
+    min: z.number().finite(),
+    max: z.number().finite(),
+    step: z.number().finite().positive(),
+    defaultValue: z.number().finite(),
+    parameterKey: LabParameterKeySchema,
+    targetNodeId: z.string().min(1).optional(),
+  })
+  .superRefine((control, ctx) => {
+    if (control.max <= control.min) {
+      ctx.addIssue({ code: "custom", message: "max must exceed min", path: ["max"] });
+    }
+    if (control.defaultValue < control.min || control.defaultValue > control.max) {
+      ctx.addIssue({
+        code: "custom",
+        message: "defaultValue must lie within [min, max]",
+        path: ["defaultValue"],
+      });
+    }
+    if (control.parameterKey === "workerCount" && !control.targetNodeId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "workerCount controls require a targetNodeId",
+        path: ["targetNodeId"],
+      });
+    }
+  });
+
+export const LessonChaosTriggerSchema: z.ZodType<LessonChaosTrigger> = z
+  .object({
+    id: z.string().min(1),
+    label: z.string().min(1),
+    severity: z.enum(["warning", "critical"]),
+    actionType: ChaosActionTypeSchema,
+    targetId: z.string().min(1).optional(),
+    durationMs: z.number().finite().positive(),
+    cooldownMs: z.number().finite().positive().optional(),
+    payload: ChaosEventPayloadSchema.optional(),
+  })
+  .superRefine((trigger, ctx) => {
+    if (trigger.cooldownMs !== undefined && trigger.cooldownMs < trigger.durationMs) {
+      ctx.addIssue({
+        code: "custom",
+        message: "cooldownMs must be >= durationMs",
+        path: ["cooldownMs"],
+      });
+    }
+    const needsTarget =
+      trigger.actionType === "KILL_NODE" ||
+      trigger.actionType === "INJECT_LATENCY" ||
+      trigger.actionType === "SEVER_LINK";
+    if (needsTarget && !trigger.targetId) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Chaos action "${trigger.actionType}" requires a targetId`,
+        path: ["targetId"],
+      });
+    }
+  });
+
+export const LessonGuidedExperimentSchema: z.ZodType<LessonGuidedExperiment> =
+  z.object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    instruction: z.string().min(1),
+    expectedOutcome: z.string().min(1),
+    highlightControlId: z.string().min(1).optional(),
+    chapterId: z.string().min(1).optional(),
+  });
+
 export const LessonDefinitionSchema: z.ZodType<LessonDefinition> = z
   .object({
     id: z.string().min(1),
@@ -193,8 +275,53 @@ export const LessonDefinitionSchema: z.ZodType<LessonDefinition> = z
     chapters: z.array(LessonChapterSchema).min(1),
     experiments: z.array(LessonExperimentSchema).min(1),
     completionCondition: LessonCompletionConditionSchema,
+    liveControls: z.array(LessonLiveControlSchema).default([]),
+    chaosTriggers: z.array(LessonChaosTriggerSchema).default([]),
+    guidedExperiments: z.array(LessonGuidedExperimentSchema).default([]),
   })
   .superRefine((lesson, ctx) => {
+    const labIds = new Set<string>();
+    const labEntries: Array<readonly [string, string, number]> = [
+      ...lesson.liveControls.map((c, i) => ["liveControls", c.id, i] as const),
+      ...lesson.chaosTriggers.map((c, i) => ["chaosTriggers", c.id, i] as const),
+    ];
+    for (const [field, id, index] of labEntries) {
+      if (labIds.has(id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Duplicate lab control id "${id}"`,
+          path: [field, index, "id"],
+        });
+      }
+      labIds.add(id);
+    }
+    const lessonChapterIds = new Set(lesson.chapters.map((c) => c.id));
+    const experimentIds = new Set<string>();
+    lesson.guidedExperiments.forEach((exp, index) => {
+      if (experimentIds.has(exp.id)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Duplicate guided experiment id "${exp.id}"`,
+          path: ["guidedExperiments", index, "id"],
+        });
+      }
+      experimentIds.add(exp.id);
+      if (exp.highlightControlId && !labIds.has(exp.highlightControlId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Guided experiment "${exp.id}" highlights unknown control "${exp.highlightControlId}"`,
+          path: ["guidedExperiments", index, "highlightControlId"],
+        });
+      }
+      if (exp.chapterId && !lessonChapterIds.has(exp.chapterId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Guided experiment "${exp.id}" references unknown chapter "${exp.chapterId}"`,
+          path: ["guidedExperiments", index, "chapterId"],
+        });
+      }
+    });
+
     const componentSet = new Set<string>();
     lesson.componentIds.forEach((id, index) => {
       if (componentSet.has(id)) {

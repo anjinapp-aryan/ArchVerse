@@ -18,7 +18,10 @@ import { createSeededRng, quantizeMs } from "./prng";
 import { getScenarioPreset, resolveEffectiveConfig } from "./scenarios";
 import { DEFAULT_DEMO_TOPOLOGY_CONFIG } from "./simulationSchema";
 import type {
+  CacheFlushRule,
   FaultScheduleRule,
+  LinkFaultRule,
+  TrafficWindowRule,
   NodeSimulationState,
   SimulationConfig,
   SimulationConnection,
@@ -310,8 +313,66 @@ function buildTopologyPlan(config: SimulationConfig): TopologyPlan {
   };
 }
 
+/** Arrival-rate multiplier at `timeMs` (max of overlapping windows, 1 when none). */
+export function trafficMultiplierAt(
+  windows: readonly TrafficWindowRule[],
+  timeMs: number
+): number {
+  let multiplier = 1;
+  for (const span of windows) {
+    if (timeMs >= span.startMs && timeMs < span.endMs) {
+      multiplier = Math.max(multiplier, span.multiplier);
+    }
+  }
+  return multiplier;
+}
+
+/**
+ * Effective cache hit probability at `timeMs`: a flush empties the cache at
+ * startMs and it re-warms linearly over warmupMs (most recent flush wins).
+ */
+export function cacheHitRateAt(
+  baseHitRate: number,
+  flushes: readonly CacheFlushRule[],
+  timeMs: number
+): number {
+  let warmFraction = 1;
+  for (const flush of flushes) {
+    if (timeMs >= flush.startMs && timeMs < flush.startMs + flush.warmupMs) {
+      warmFraction = Math.min(
+        warmFraction,
+        (timeMs - flush.startMs) / flush.warmupMs
+      );
+    }
+  }
+  return baseHitRate * warmFraction;
+}
+
+function isLinkSevered(
+  linkFaults: readonly LinkFaultRule[],
+  connectionId: string,
+  timeMs: number
+): boolean {
+  for (const fault of linkFaults) {
+    if (
+      fault.connectionId === connectionId &&
+      timeMs >= fault.startMs &&
+      timeMs < fault.endMs
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Builds the deterministic arrival schedule. With no traffic windows or cache
+ * flushes the RNG call sequence (and so every existing schedule) is unchanged.
+ */
 function generateArrivalSchedule(
-  config: SimulationConfig
+  config: SimulationConfig,
+  trafficWindows: readonly TrafficWindowRule[] = [],
+  cacheFlushes: readonly CacheFlushRule[] = []
 ): readonly ScheduledArrival[] {
   if (config.durationMs < FIRST_ARRIVAL_MS) {
     return [];
@@ -329,13 +390,16 @@ function generateArrivalSchedule(
     requestId: `req-${String(sequence).padStart(4, "0")}`,
     sequence,
     arrivalTimeMs: FIRST_ARRIVAL_MS,
-    willHitCache: rng.next() < config.cacheHitRate,
+    willHitCache:
+      rng.next() <
+      cacheHitRateAt(config.cacheHitRate, cacheFlushes, FIRST_ARRIVAL_MS),
   });
   prevArrivalMs = FIRST_ARRIVAL_MS;
   sequence += 1;
 
   while (true) {
-    nominalMs += config.arrivalIntervalMs;
+    nominalMs +=
+      config.arrivalIntervalMs / trafficMultiplierAt(trafficWindows, nominalMs);
     if (nominalMs - config.arrivalJitterMs > config.durationMs) {
       break;
     }
@@ -348,7 +412,9 @@ function generateArrivalSchedule(
       prevArrivalMs + 1,
       quantizeMs(nominalMs + jitterMs, 1)
     );
-    const willHitCache = rng.next() < config.cacheHitRate;
+    const willHitCache =
+      rng.next() <
+      cacheHitRateAt(config.cacheHitRate, cacheFlushes, candidateMs);
 
     if (candidateMs <= config.durationMs) {
       arrivals.push({
@@ -532,6 +598,7 @@ interface PreparedSimulationPlan {
   readonly sortedFaults: readonly FaultScheduleRule[];
   readonly topologyPlan: TopologyPlan;
   readonly arrivalSchedule: readonly ScheduledArrival[];
+  readonly linkFaults: readonly LinkFaultRule[];
   readonly cacheKey: string;
 }
 
@@ -558,6 +625,9 @@ export class SimulationEngine {
   private readonly snapshotCache: SnapshotCache<SimulationSnapshot>;
   private readonly preparedPlans = new Map<string, PreparedSimulationPlan>();
   private readonly frameMemoCache = new Map<string, SimulationFrameState>();
+  /** Per-evaluation context; evaluation is synchronous so this is never shared. */
+  private activeLinkFaults: readonly LinkFaultRule[] = [];
+  private activeRequestTimeoutMs: number | undefined;
 
   constructor(
     maxCachedSnapshots = DEFAULT_DEMO_TOPOLOGY_CONFIG.maxCachedSnapshots
@@ -624,7 +694,12 @@ export class SimulationEngine {
       effectiveConfig,
       sortedFaults: sortFaults(scenario.faults),
       topologyPlan: buildTopologyPlan(effectiveConfig),
-      arrivalSchedule: generateArrivalSchedule(effectiveConfig),
+      arrivalSchedule: generateArrivalSchedule(
+        effectiveConfig,
+        scenario.trafficWindows ?? [],
+        scenario.cacheFlushes ?? []
+      ),
+      linkFaults: scenario.linkFaults ?? [],
       cacheKey: buildSimulationCacheKey(effectiveConfig, scenario),
     };
 
@@ -653,8 +728,11 @@ export class SimulationEngine {
       sortedFaults,
       topologyPlan,
       arrivalSchedule,
+      linkFaults,
       cacheKey,
     } = this.getPreparedPlan(scenarioOrId, baseConfig, useCache);
+    this.activeLinkFaults = linkFaults;
+    this.activeRequestTimeoutMs = effectiveConfig.requestTimeoutMs;
 
     const clampedTimeMs = Number.isFinite(timeMs)
       ? Math.max(0, Math.min(effectiveConfig.durationMs, timeMs))
@@ -664,11 +742,14 @@ export class SimulationEngine {
     if (useCache) {
       const memoized = this.frameMemoCache.get(memoKey);
       if (memoized !== undefined) {
-        this.frameMemoCache.delete(memoKey);
-        this.frameMemoCache.set(memoKey, memoized);
-        return memoized.cacheHitFromSnapshot
+        // Store the flagged copy back so repeat lookups return one stable
+        // object (downstream memoization keys on frame identity).
+        const hit = memoized.cacheHitFromSnapshot
           ? memoized
           : { ...memoized, cacheHitFromSnapshot: true };
+        this.frameMemoCache.delete(memoKey);
+        this.frameMemoCache.set(memoKey, hit);
+        return hit;
       }
     }
 
@@ -2243,6 +2324,32 @@ export class SimulationEngine {
 
     const sourceState = state.nodeStates[sourceNodeId];
     const targetState = state.nodeStates[targetNodeId];
+
+    if (
+      sourceState !== undefined &&
+      isLinkSevered(this.activeLinkFaults, connectionId, tickTimeMs)
+    ) {
+      if (isAsync) {
+        this.dropAsyncTaskAtNode(
+          state,
+          sourceState,
+          record.request.id,
+          forwardStage.kind,
+          tickTimeMs,
+          "link-severed"
+        );
+      } else {
+        this.dropRequestAtNode(
+          state,
+          sourceState,
+          record.request.id,
+          tickTimeMs,
+          "link-severed"
+        );
+      }
+      return;
+    }
+
     const isFailed = targetState?.health === "offline";
     const isDelayed =
       sourceState?.health === "degraded" || targetState?.health === "degraded";
@@ -2355,6 +2462,22 @@ export class SimulationEngine {
     tickTimeMs: number
   ): void {
     const totalLatencyMs = Math.max(0, tickTimeMs - record.request.createdAtMs);
+    const timeoutMs = this.activeRequestTimeoutMs;
+    const gatewayState = state.nodeStates[gatewayNodeId];
+    if (
+      timeoutMs !== undefined &&
+      totalLatencyMs > timeoutMs &&
+      gatewayState !== undefined
+    ) {
+      this.dropRequestAtNode(
+        state,
+        gatewayState,
+        record.request.id,
+        tickTimeMs,
+        "timeout"
+      );
+      return;
+    }
     record.request = {
       ...record.request,
       status: "completed",

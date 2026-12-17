@@ -25,6 +25,7 @@ import {
   BADGE_ROLE_COLORS,
   CANVAS_METRICS_STRIP,
   resolveBadgeRole,
+  setMeasuredMetricsStripTop,
 } from "@/engine/viewport/nodeBadgeLayout";
 import { CanvasMetricsStrip } from "./CanvasMetricsStrip";
 import { getLldSceneId } from "@/engine/lld/visual";
@@ -34,6 +35,12 @@ import {
   selectActiveLldBlueprint,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
+import { getSceneSchematicLayout } from "@/engine/schematic/schematicAdapter";
+import {
+  isSchematicModeAvailable,
+  resolveEffectiveViewportMode,
+} from "@/engine/viewport/viewportModeState";
+import { WorkspaceSchematicView } from "@/components/viewport/WorkspaceSchematicView";
 import { ViewportFallback } from "./ViewportFallback";
 import { ViewportToolbar } from "./ViewportToolbar";
 
@@ -50,6 +57,9 @@ const INITIAL_STATS: EngineRenderStats = {
   frameTimeMs: 0,
   fps: 0,
 };
+
+/** Gap between the measured toolbar row and the metrics strip. */
+const METRICS_STRIP_GAP_PX = 6;
 
 const ZONE_COLS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 const ZONE_ROWS = ["A", "B", "C", "D"] as const;
@@ -88,6 +98,29 @@ export function PersistentViewportHost({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<PersistentViewportHandle | null>(null);
   const controllerRef = useRef<ViewportController | null>(null);
+  // Top overlay row (sheet stamp + toolbar) can wrap to two lines on narrower
+  // canvases; the metrics strip is placed below its measured bottom edge so it
+  // never covers toolbar controls.
+  const overlayRowRef = useRef<HTMLDivElement | null>(null);
+  const [overlayRowBottom, setOverlayRowBottom] = useState<number | null>(null);
+  useEffect(() => {
+    const row = overlayRowRef.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const next = Math.ceil(row.offsetTop + row.offsetHeight);
+      // Bail out when unchanged so ResizeObserver churn never re-renders.
+      setOverlayRowBottom((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    // Web fonts / orientation changes can re-wrap the row without resizing it.
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   const activeSceneId = useWorkspaceStore((s) => s.activeSceneId);
   const showGrid = useWorkspaceStore((s) => s.showGrid);
@@ -103,6 +136,20 @@ export function PersistentViewportHost({
   const renderedSceneId = activeLldBlueprint
     ? getLldSceneId(activeLldBlueprint.id)
     : activeSceneId;
+  const requestedViewportMode = useWorkspaceStore((s) => s.viewportMode);
+  const modeAvailability = {
+    hasSchematicLayout: getSceneSchematicLayout(activeSceneId) !== null,
+    lldActive: Boolean(activeLldBlueprint),
+  };
+  const schematicAvailable = isSchematicModeAvailable(modeAvailability);
+  // Effective mode: a persisted "2d" preference falls back to 3D whenever the
+  // current scene has no schematic layout or an LLD blueprint is active.
+  const effectiveMode = resolveEffectiveViewportMode(
+    requestedViewportMode,
+    modeAvailability
+  );
+  const is2D = effectiveMode === "2d";
+  const is2DRef = useRef(is2D);
 
   const [status, setStatus] = useState<ViewportStatus>("initializing");
   const [stats, setStats] = useState<EngineRenderStats>(INITIAL_STATS);
@@ -122,6 +169,9 @@ export function PersistentViewportHost({
   const [showDebug, setShowDebug] = useState(false);
   useEffect(() => {
     setShowDebug(new URLSearchParams(window.location.search).has("debug"));
+    // Restore the persisted 3D/2D preference after mount so SSR markup (always
+    // "3d") and the first client render match.
+    useWorkspaceStore.getState().hydrateViewportMode();
   }, []);
 
   useEffect(() => {
@@ -205,6 +255,10 @@ export function PersistentViewportHost({
       observer = new ResizeObserver(() => {
         const nextDims = readDims();
         setDimensions(nextDims);
+        // In 2D the mount grows with the schematic (h-auto on mobile); the
+        // paused renderer must not reallocate a buffer for that height. The
+        // effect below resizes once when 3D resumes.
+        if (is2DRef.current) return;
         controller.resize(nextDims);
         setQualityTier(controller.getQualityTier());
       });
@@ -222,10 +276,40 @@ export function PersistentViewportHost({
     };
   }, [initialSceneId]);
 
+  // Pause WebGL draws (never dispose) while the effective mode is 2D. Declared
+  // after the attach effect so the controller exists on first run; re-run on
+  // status changes so a retry/restore honours the current mode.
+  useEffect(() => {
+    is2DRef.current = is2D;
+    const controller = controllerRef.current;
+    controller?.setRenderPaused(is2D);
+    const handle = handleRef.current;
+    if (!is2D && controller && handle) {
+      const dims = handle.getDimensions();
+      setDimensions(dims);
+      controller.resize(dims);
+      setQualityTier(controller.getQualityTier());
+    }
+  }, [is2D, status, initialSceneId]);
+
+  // The metrics strip's actual top (below the measured toolbar row) is pushed
+  // imperatively to the badge layout so its reserve follows the strip.
+  const metricsStripVisible =
+    !is2D &&
+    status === "ready" &&
+    dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth;
+  const metricsStripTop =
+    overlayRowBottom === null ? null : overlayRowBottom + METRICS_STRIP_GAP_PX;
+  useEffect(() => {
+    setMeasuredMetricsStripTop(metricsStripVisible ? metricsStripTop : null);
+    return () => setMeasuredMetricsStripTop(null);
+  }, [metricsStripVisible, metricsStripTop]);
+
   const mountStatus: ViewportMountStatus =
     status === "ready" ? "renderer-attached" : "mount-ready";
 
   const visibleAnnotations =
+    !is2D &&
     showBalloons &&
     status === "ready" &&
     dimensions.width > 0 &&
@@ -243,7 +327,9 @@ export function PersistentViewportHost({
   return (
     <section
       aria-label="3D Blueprint Viewport"
-      className="relative flex h-[45vh] min-h-[320px] flex-col overflow-hidden bg-[var(--paper)] sm:h-[48vh] sm:min-h-[380px] lg:h-auto lg:min-h-0 lg:flex-1"
+      className={`relative flex min-h-[320px] min-w-0 flex-col overflow-hidden bg-[var(--paper)] sm:min-h-[380px] lg:h-auto lg:min-h-[360px] lg:flex-1 ${
+        is2D ? "h-auto" : "h-[45vh] sm:h-[48vh]"
+      }`}
     >
       {/* Persistent WebGL Mount Container */}
       <div
@@ -255,6 +341,8 @@ export function PersistentViewportHost({
         data-active-scene={activeSceneId}
         data-rendered-scene={renderedSceneId}
         data-active-lld-blueprint={activeLldBlueprint?.id ?? ""}
+        data-viewport-mode={effectiveMode}
+        data-render-paused={is2D ? "true" : "false"}
         style={{ backgroundColor: showGrid ? undefined : "var(--paper)" }}
         className={`relative h-full w-full flex-1 select-none ${
           showGrid ? "drafting-sheet-grid" : "bg-white"
@@ -326,20 +414,23 @@ export function PersistentViewportHost({
         </div>
 
         {/* Non-overlapping Top Overlay Row: Sheet Stamp + Authoritative ViewportToolbar */}
-        <div className="pointer-events-none absolute inset-x-4 top-3.5 z-20 flex flex-wrap items-start justify-between gap-1.5 lg:inset-x-8 lg:top-7">
+        <div
+          ref={overlayRowRef}
+          className="pointer-events-none absolute inset-x-4 top-3.5 z-20 flex flex-wrap items-start justify-between gap-1.5 lg:inset-x-8 lg:top-7"
+        >
           <div className="flex flex-wrap items-center gap-1 font-mono text-[11px] uppercase tracking-[0.06em] text-[var(--ink-2)]">
             <span className="border border-[var(--rule)] bg-[var(--paper)]/95 px-1.5 py-0.5 font-semibold text-[var(--ink)]">
-              VIEW: {cameraPreset}
+              VIEW: {is2D ? "2D schematic" : cameraPreset}
             </span>
             <span className="border border-[var(--rule)] bg-[var(--paper)]/95 px-1.5 py-0.5">
               SCOPE: {viewMode}
             </span>
-            {explodedView && (
+            {!is2D && explodedView && (
               <span className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-semibold text-[#1e40af]">
                 EXPLODED
               </span>
             )}
-            {(xrayMode || scopedXrayPrimitiveId !== null) && (
+            {!is2D && (xrayMode || scopedXrayPrimitiveId !== null) && (
               <span className="border border-[var(--ink)] bg-[var(--ink)] px-1.5 py-0.5 font-semibold text-white">
                 {xrayMode ? "X-RAY" : "X-RAY SCOPED"}
               </span>
@@ -351,14 +442,28 @@ export function PersistentViewportHost({
             stats={stats}
             qualityTier={qualityTier}
             showDebug={showDebug}
+            effectiveMode={effectiveMode}
+            schematicAvailable={schematicAvailable}
           />
         </div>
 
+        {/* 2D schematic layer: the WebGL canvas stays mounted underneath
+            (visibility:hidden, draws paused) so switching back is instant. */}
+        {is2D && (
+          <div
+            data-viewport-layer="schematic"
+            className="relative z-[5] mx-3 mb-3 mt-12 lg:absolute lg:inset-x-[26px] lg:bottom-[26px] lg:top-16 lg:m-0"
+          >
+            <WorkspaceSchematicView />
+          </div>
+        )}
+
         {/* Live Metrics Strip (DOM overlay, 0 draw calls; footprint reserved in badge layout) */}
-        {status === "ready" &&
-          dimensions.width >= CANVAS_METRICS_STRIP.minCanvasWidth && (
-            <CanvasMetricsStrip />
-          )}
+        {metricsStripVisible && (
+          <CanvasMetricsStrip
+            minTopPx={metricsStripTop === null ? undefined : metricsStripTop}
+          />
+        )}
 
         {/* Anchored On-Node Pill Badges (pure DOM/SVG overlay, 0 WebGL draw calls; >= 520px) */}
         {visibleAnnotations.length > 0 && !isNarrowMobile && (
@@ -460,7 +565,7 @@ export function PersistentViewportHost({
         )}
 
         {/* Center Standby Placeholder (shown only while initializing) */}
-        {status === "initializing" && (
+        {!is2D && status === "initializing" && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
             <div className="max-w-md border border-[var(--rule)] bg-[var(--paper)]/95 px-5 py-4 text-center">
               <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[var(--flow-sync)]">
@@ -481,7 +586,7 @@ export function PersistentViewportHost({
         )}
 
         {/* WebGL Unavailable / Context Lost Fallback Banner */}
-        {(status === "fallback" || status === "context-lost") && (
+        {!is2D && (status === "fallback" || status === "context-lost") && (
           <ViewportFallback
             status={status}
             onRetry={() => controllerRef.current?.retryInitialization()}
@@ -491,7 +596,8 @@ export function PersistentViewportHost({
         {/* Non-overlapping Bottom Viewport Overlay Bar */}
         <div className="pointer-events-none absolute inset-x-4 bottom-3.5 z-10 flex flex-wrap items-center justify-between gap-2 lg:inset-x-8 lg:bottom-7">
           <div className="flex flex-wrap items-center gap-1.5">
-            {isInteractiveLessonSceneId(activeSceneId) &&
+            {!is2D &&
+              isInteractiveLessonSceneId(activeSceneId) &&
               !activeLldBlueprint &&
               status === "ready" && (
                 <div
@@ -521,7 +627,7 @@ export function PersistentViewportHost({
               )}
 
             {/* Compact single-line focused component pill on narrow mobile (< 520px) */}
-            {isNarrowMobile && showBalloons && activePrimitiveLabel && (
+            {!is2D && isNarrowMobile && showBalloons && activePrimitiveLabel && (
               <div
                 data-testid="mobile-active-component-pill"
                 className="inline-flex items-center gap-1.5 border border-[var(--ink)] bg-[var(--paper)]/95 px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)]"

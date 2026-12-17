@@ -36,6 +36,29 @@ export interface FaultScheduleRule {
   readonly latencyMultiplier?: number;
 }
 
+/** Arrival-rate multiplier active over [startMs, endMs). */
+export interface TrafficWindowRule {
+  readonly id: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly multiplier: number;
+}
+
+/** Cache is emptied at startMs and linearly re-warms over warmupMs. */
+export interface CacheFlushRule {
+  readonly id: string;
+  readonly startMs: number;
+  readonly warmupMs: number;
+}
+
+/** Connection is severed over [startMs, endMs): forward hops on it are dropped. */
+export interface LinkFaultRule {
+  readonly id: string;
+  readonly connectionId: string;
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
 export interface SimulationConfig {
   readonly id: string;
   readonly durationMs: number;
@@ -47,6 +70,8 @@ export interface SimulationConfig {
   readonly metricsWindowMs: number;
   readonly snapshotIntervalMs: number;
   readonly maxCachedSnapshots: number;
+  /** Optional client timeout: responses slower than this are recorded as failed. */
+  readonly requestTimeoutMs?: number;
   readonly nodes: readonly SimulationNode[];
   readonly connections: readonly SimulationConnection[];
 }
@@ -66,6 +91,9 @@ export interface SimulationScenario {
     >
   >;
   readonly faults: readonly FaultScheduleRule[];
+  readonly trafficWindows?: readonly TrafficWindowRule[];
+  readonly cacheFlushes?: readonly CacheFlushRule[];
+  readonly linkFaults?: readonly LinkFaultRule[];
 }
 
 export type SimulationEventType =

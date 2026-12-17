@@ -1,5 +1,6 @@
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
 import { getDynamicBundleBySceneId } from "@/engine/factory/runtimeRegistry";
+import { applyLabInterventions, type LabInterventionSet } from "./labInterventions";
 import { getScenarioPreset } from "./scenarios";
 import { SimulationEngine } from "./simulationEngine";
 import { DEFAULT_DEMO_TOPOLOGY_CONFIG } from "./simulationSchema";
@@ -94,8 +95,14 @@ export function selectSimulationFrame(
 export function selectSceneSimulationFrame(
   sceneId: string | null | undefined,
   currentTimeMs: number,
-  presetId: ScenarioPresetId
+  presetId: ScenarioPresetId,
+  interventions?: LabInterventionSet
 ): SimulationFrameState {
-  const { scenario, config } = getSceneSimulationProfile(sceneId, presetId);
+  const profile = getSceneSimulationProfile(sceneId, presetId);
+  const { scenario, config } = applyLabInterventions(
+    profile.scenario,
+    profile.config,
+    interventions
+  );
   return sharedSimulationEngine.evaluateAt(currentTimeMs, scenario, config);
 }

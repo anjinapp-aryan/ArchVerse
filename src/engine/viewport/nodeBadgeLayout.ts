@@ -52,12 +52,60 @@ export const CANVAS_METRICS_STRIP = {
   reserve: { x: 0, y: 0, width: 452, height: 112 },
 } as const;
 
+/**
+ * Distance from the strip's top edge to the bottom of its reserved footprint
+ * (tile height plus clearance). The default reserve (112) assumes the strip's
+ * default lg top of 58px.
+ */
+export const CANVAS_METRICS_STRIP_FOOTPRINT_HEIGHT = 54;
+
+/**
+ * Reserved rect for a strip whose top edge sits at `stripTopPx` (measured below
+ * a possibly wrapped toolbar). `null`/invalid keeps the static default reserve.
+ * Never shrinks below the default so the baseline layout is unchanged.
+ */
+export function resolveMetricsStripReserve(
+  stripTopPx: number | null | undefined
+): BadgeReservedRect {
+  const base = CANVAS_METRICS_STRIP.reserve;
+  if (
+    stripTopPx === null ||
+    stripTopPx === undefined ||
+    !Number.isFinite(stripTopPx) ||
+    stripTopPx < 0
+  ) {
+    return base;
+  }
+  return {
+    ...base,
+    height: Math.max(
+      base.height,
+      Math.ceil(stripTopPx) + CANVAS_METRICS_STRIP_FOOTPRINT_HEIGHT
+    ),
+  };
+}
+
+// Measured strip top, pushed imperatively by the viewport host (a DOM
+// measurement, not store state) and read by the badge layout each frame.
+let measuredStripTopPx: number | null = null;
+
+/** Sets (or clears with `null`) the measured top edge of the metrics strip. */
+export function setMeasuredMetricsStripTop(topPx: number | null): void {
+  measuredStripTopPx =
+    topPx !== null && Number.isFinite(topPx) && topPx >= 0 ? topPx : null;
+}
+
+export function getMeasuredMetricsStripTop(): number | null {
+  return measuredStripTopPx;
+}
+
 /** Reserved rects for a canvas of the given width (empty when the strip is hidden). */
 export function canvasMetricsReservedRects(
-  canvasWidth: number
+  canvasWidth: number,
+  stripTopPx: number | null | undefined = measuredStripTopPx
 ): readonly BadgeReservedRect[] {
   return canvasWidth >= CANVAS_METRICS_STRIP.minCanvasWidth
-    ? [CANVAS_METRICS_STRIP.reserve]
+    ? [resolveMetricsStripReserve(stripTopPx)]
     : [];
 }
 

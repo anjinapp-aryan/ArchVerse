@@ -62,6 +62,9 @@ export function buildSimulationCacheKey(
       metricsWindowMs: config.metricsWindowMs,
       snapshotIntervalMs: config.snapshotIntervalMs,
       maxCachedSnapshots: config.maxCachedSnapshots,
+      ...(config.requestTimeoutMs !== undefined
+        ? { requestTimeoutMs: config.requestTimeoutMs }
+        : {}),
       nodes: config.nodes.map((node) => ({
         id: node.id,
         label: node.label,
@@ -92,6 +95,13 @@ export function buildSimulationCacheKey(
           }
         : null,
       faults: sortedFaults,
+      ...(scenario.trafficWindows?.length
+        ? { trafficWindows: scenario.trafficWindows }
+        : {}),
+      ...(scenario.cacheFlushes?.length
+        ? { cacheFlushes: scenario.cacheFlushes }
+        : {}),
+      ...(scenario.linkFaults?.length ? { linkFaults: scenario.linkFaults } : {}),
     },
   };
 

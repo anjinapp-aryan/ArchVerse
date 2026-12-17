@@ -53,6 +53,7 @@ export function InspectionPanel() {
   const selectedTarget = useWorkspaceStore((s) => s.selectedTarget);
   const inspectionCatalog = useWorkspaceStore((s) => s.inspectionCatalog);
   const lldNavigation = useWorkspaceStore((s) => s.lldNavigation);
+  const labInterventions = useWorkspaceStore((s) => s.labInterventions);
 
   const setActiveSceneId = useWorkspaceStore((s) => s.setActiveSceneId);
   const setExplodeProgress = useWorkspaceStore((s) => s.setExplodeProgress);
@@ -100,8 +101,13 @@ export function InspectionPanel() {
 
   const simFrame = useMemo(
     () =>
-      selectSceneSimulationFrame(activeSceneId, currentTimeMs, activeScenario),
-    [activeSceneId, currentTimeMs, activeScenario]
+      selectSceneSimulationFrame(
+        activeSceneId,
+        currentTimeMs,
+        activeScenario,
+        labInterventions
+      ),
+    [activeSceneId, currentTimeMs, activeScenario, labInterventions]
   );
 
   const selectedNodeTelemetry = useMemo(() => {
@@ -110,6 +116,15 @@ export function InspectionPanel() {
     }
     return simFrame.nodes[selectedPrimitive.simulationNodeId] ?? null;
   }, [selectedPrimitive, simFrame.nodes]);
+
+  // A node picked in the 2D schematic on a scene without an inspection
+  // catalog entry (e.g. demo-server-rack) still gets a live telemetry readout.
+  const fallbackNodeTelemetry = useMemo(() => {
+    if (selectedPrimitive || selectedTarget?.kind !== "primitive") {
+      return null;
+    }
+    return simFrame.nodes[selectedTarget.id] ?? null;
+  }, [selectedPrimitive, selectedTarget, simFrame.nodes]);
 
   const explodePct = Math.round(explodeProgress * 100);
   const selectedInternalPart = useMemo(() => {
@@ -191,6 +206,8 @@ export function InspectionPanel() {
   return (
     <section
       data-testid="inspection-panel"
+      data-inspected-id={selectedTarget?.id ?? ""}
+      data-inspected-kind={selectedTarget?.kind ?? ""}
       aria-label="Blueprint Component Inspection"
       className="border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
     >
@@ -344,6 +361,47 @@ export function InspectionPanel() {
           >
             Load Distributed Web Platform
           </button>
+        </div>
+      )}
+
+      {fallbackNodeTelemetry && (
+        <div
+          data-testid="inspected-simulation-node"
+          className="mt-2.5 space-y-1.5 border border-[var(--ink)] bg-[var(--desk)]/60 p-2.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+                Simulation node · {fallbackNodeTelemetry.role}
+              </div>
+              <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
+                {fallbackNodeTelemetry.label}
+              </h3>
+            </div>
+            <span
+              className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
+                HEALTH_BADGE_STYLES[fallbackNodeTelemetry.metrics.health]
+              }`}
+            >
+              {fallbackNodeTelemetry.metrics.health}
+            </span>
+          </div>
+          <dl className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+            <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
+              <dt className="text-[var(--ink-3)]">Queue Depth</dt>
+              <dd className="font-semibold tabular-nums text-[var(--ink)]">
+                {fallbackNodeTelemetry.metrics.queueDepth} /{" "}
+                {fallbackNodeTelemetry.metrics.maxQueueCapacity}
+              </dd>
+            </div>
+            <div className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-1">
+              <dt className="text-[var(--ink-3)]">Active / Util</dt>
+              <dd className="font-semibold tabular-nums text-[var(--ink)]">
+                {fallbackNodeTelemetry.metrics.activeCount} ·{" "}
+                {(fallbackNodeTelemetry.metrics.utilization * 100).toFixed(0)}%
+              </dd>
+            </div>
+          </dl>
         </div>
       )}
 

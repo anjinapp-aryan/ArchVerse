@@ -78,6 +78,7 @@ import {
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { InteractionPicker } from "./interactionPicker";
+import { decideRenderLoop } from "./viewportModeState";
 import {
   canvasMetricsReservedRects,
   layoutNodeBadges,
@@ -432,6 +433,26 @@ export interface ViewportControllerOptions {
   readonly resolveQualityTier?: (viewportWidth: number) => EngineQualityTier;
 }
 
+/**
+ * Phase 3 renderer-identity / pause diagnostics exposed on
+ * `window.__archverseViewportDiagnostics` for QA and e2e assertions.
+ */
+export interface ArchVerseViewportDiagnostics {
+  /** Stable id of the single PersistentRenderer (also on canvas data-renderer-id). */
+  readonly rendererId: number;
+  /** Total PersistentRenderer instances ever constructed (must stay 1). */
+  readonly rendererInstances: number;
+  /** Frames actually drawn by WebGL. Frozen while paused. */
+  readonly framesRendered: number;
+  /** The WebGL render RAF loop is scheduled. */
+  readonly rafActive: boolean;
+  /** The draw-free playback clock RAF is scheduled (2D while playing). */
+  readonly clockActive: boolean;
+  readonly contextLost: boolean;
+  /** WebGL draws are paused (2D mode or hidden page). */
+  readonly paused: boolean;
+}
+
 export interface ArchVerseEngineDiagnostics {
   readonly getRenderStats: () => EngineRenderStats;
   readonly getTrackedCounts: () => ResourceCounts;
@@ -681,6 +702,14 @@ export class ViewportController {
   private controlsStartListenerAttached = false;
   private controlsEndListenerAttached = false;
   private disposed = false;
+  /** Effective viewport mode is 2D: WebGL hidden, draws paused. */
+  private modePaused = false;
+  /** Page is hidden (visibilitychange). */
+  private pageHidden = false;
+  private visibilityListenerAttached = false;
+  /** Draw-free playback clock RAF (used only while draws are paused in 2D). */
+  private clockRafId: number | null = null;
+  private lastClockMs = 0;
 
   private readonly handleUserOrbitStart = (): void => {
     const state = useWorkspaceStore.getState();
@@ -707,12 +736,49 @@ export class ViewportController {
 
   private readonly handleRafTick = (): void => {
     this.rafId = null;
-    if (this.disposed || this.status !== "ready") {
+    if (this.disposed || this.status !== "ready" || this.isDrawPaused()) {
       return;
     }
 
     this.stepFrame();
     this.scheduleNextFrame();
+  };
+
+  /**
+   * Draw-free clock tick: while WebGL draws are paused in 2D the render loop
+   * (which normally owns the playback clock) is stopped, so this loop keeps
+   * advancing `currentTimeMs` for the schematic view. It never touches WebGL.
+   */
+  private readonly handleClockTick = (): void => {
+    this.clockRafId = null;
+    if (this.disposed) {
+      return;
+    }
+    const decision = decideRenderLoop(
+      { modePaused: this.modePaused, pageHidden: this.pageHidden },
+      useWorkspaceStore.getState().isPlaying
+    );
+    // TimelineTransport owns the clock in "fallback"; never double-advance.
+    if (!decision.runClockLoop || this.status !== "ready") {
+      return;
+    }
+    const now = typeof performance !== "undefined" ? performance.now() : 0;
+    const rawDtSec =
+      this.lastClockMs > 0 ? (now - this.lastClockMs) / 1000 : 1 / 60;
+    this.lastClockMs = now;
+    const dtSec = Math.min(Math.max(rawDtSec, 0), MAX_FRAME_DT_SEC);
+    this.advancePlaybackClock(now, dtSec, false);
+    this.scheduleClockTick();
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    const hidden =
+      typeof document !== "undefined" && document.visibilityState === "hidden";
+    if (hidden === this.pageHidden) {
+      return;
+    }
+    this.pageHidden = hidden;
+    this.applyLoopState();
   };
 
   constructor(options: ViewportControllerOptions = {}) {
@@ -874,6 +940,8 @@ export class ViewportController {
 
     this.resize(dims);
     this.subscribeToWorkspaceStore();
+    this.attachVisibilityListener();
+    this.applyCanvasVisibility();
 
     if (this.renderer.isContextLost()) {
       this.setStatus("context-lost");
@@ -885,7 +953,146 @@ export class ViewportController {
     this.lastFrameMs =
       typeof performance !== "undefined" ? performance.now() : 0;
     this.lastStatsEmitMs = 0;
-    this.startLoop();
+    this.applyLoopState();
+  }
+
+  /**
+   * Pauses (2D mode) or resumes (3D mode) WebGL draws on the single persistent
+   * renderer. Pausing stops the render RAF loop and hides the canvas but never
+   * disposes the renderer, scene, camera, or GPU resources. Resuming restores
+   * the canvas size, re-applies the simulation at the store's current time
+   * (no elapsed-time jump), marks the frame dirty, and restarts exactly one
+   * render loop.
+   */
+  public setRenderPaused(paused: boolean): void {
+    if (this.disposed || this.modePaused === paused) {
+      return;
+    }
+    this.modePaused = paused;
+    this.applyCanvasVisibility();
+    this.applyLoopState();
+  }
+
+  /** Whether WebGL draws are paused because the effective mode is 2D. */
+  public isRenderPaused(): boolean {
+    return this.modePaused;
+  }
+
+  /** Snapshot for `window.__archverseViewportDiagnostics`. */
+  public getViewportDiagnostics(): ArchVerseViewportDiagnostics {
+    return {
+      rendererId: this.renderer.rendererId,
+      rendererInstances: PersistentRenderer.getConstructedCount(),
+      framesRendered: this.renderer.getFramesRendered(),
+      rafActive: this.rafId !== null,
+      clockActive: this.clockRafId !== null,
+      contextLost: this.renderer.isContextLost(),
+      paused: this.isDrawPaused(),
+    };
+  }
+
+  private isDrawPaused(): boolean {
+    return this.modePaused || this.pageHidden;
+  }
+
+  private applyCanvasVisibility(): void {
+    const canvas = this.renderer.getDomElement();
+    if (!canvas) {
+      return;
+    }
+    // visibility (not display) keeps layout and drawing-buffer size intact.
+    canvas.style.visibility = this.modePaused ? "hidden" : "visible";
+    canvas.setAttribute("aria-hidden", this.modePaused ? "true" : "false");
+  }
+
+  /**
+   * Single place that reconciles pause inputs with the render and clock RAF
+   * loops. Idempotent: never schedules more than one of each loop.
+   */
+  private applyLoopState(): void {
+    if (this.disposed) {
+      return;
+    }
+    const wasPaused = this.renderer.isPaused();
+    const decision = decideRenderLoop(
+      { modePaused: this.modePaused, pageHidden: this.pageHidden },
+      useWorkspaceStore.getState().isPlaying
+    );
+    this.renderer.setPaused(decision.renderPaused);
+
+    if (decision.runClockLoop && this.status === "ready") {
+      if (this.clockRafId === null) {
+        this.lastClockMs =
+          typeof performance !== "undefined" ? performance.now() : 0;
+        this.simPlaybackTimeMs = useWorkspaceStore.getState().currentTimeMs;
+      }
+      this.scheduleClockTick();
+    } else {
+      this.stopClockLoop();
+    }
+
+    if (!decision.runRenderLoop) {
+      this.stopLoop();
+      return;
+    }
+
+    if (wasPaused) {
+      this.resumeRendering();
+    }
+    if (this.status === "ready") {
+      this.startLoop();
+    }
+  }
+
+  /**
+   * Resume path: restore size from the live container (ignoring 0-size
+   * measurements), keep the camera exactly as it was, re-apply the simulation
+   * at the store-driven time and reset frame timing so no delta accumulated
+   * during the pause is integrated.
+   */
+  private resumeRendering(): void {
+    const state = useWorkspaceStore.getState();
+    const now = typeof performance !== "undefined" ? performance.now() : 0;
+    this.lastFrameMs = now;
+    this.simLastStoreSyncMs = now;
+    this.simPlaybackTimeMs = state.currentTimeMs;
+
+    const dims = this.handle?.getDimensions();
+    if (dims && dims.width > 0 && dims.height > 0) {
+      const changed =
+        dims.width !== this.currentDims.width ||
+        dims.height !== this.currentDims.height ||
+        dims.devicePixelRatio !== this.currentDims.devicePixelRatio;
+      if (changed) {
+        this.resize(dims);
+      }
+    }
+
+    if (this.sceneManager.getActiveScene()) {
+      this.applySimulationAt(state.currentTimeMs, state.activeScenario);
+    }
+    this.needsRender = true;
+    this.updateProjectedAnnotations(state.showBalloons);
+  }
+
+  private attachVisibilityListener(): void {
+    if (this.visibilityListenerAttached || typeof document === "undefined") {
+      return;
+    }
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    this.visibilityListenerAttached = true;
+    this.pageHidden = document.visibilityState === "hidden";
+  }
+
+  private detachVisibilityListener(): void {
+    if (!this.visibilityListenerAttached || typeof document === "undefined") {
+      return;
+    }
+    document.removeEventListener(
+      "visibilitychange",
+      this.handleVisibilityChange
+    );
+    this.visibilityListenerAttached = false;
   }
 
   /**
@@ -894,6 +1101,8 @@ export class ViewportController {
    */
   public detach(): void {
     this.stopLoop();
+    this.stopClockLoop();
+    this.detachVisibilityListener();
     this.unsubscribeStore?.();
     this.unsubscribeStore = null;
     this.picker.disconnect();
@@ -930,6 +1139,11 @@ export class ViewportController {
    */
   public resize(dims: ViewportDimensions): void {
     if (this.disposed) {
+      return;
+    }
+    if (this.modePaused && (dims.width <= 0 || dims.height <= 0)) {
+      // Hidden-mode measurements can collapse to 0; keep the last good size
+      // so resume restores the exact framing.
       return;
     }
 
@@ -1024,7 +1238,8 @@ export class ViewportController {
         selectSceneSimulationFrame(
           instance.id,
           state.currentTimeMs,
-          state.activeScenario
+          state.activeScenario,
+          state.labInterventions
         )
       );
     } else if (
@@ -1328,6 +1543,9 @@ export class ViewportController {
       if (win.__archverseEngine === this.diagnosticsHandle) {
         delete win.__archverseEngine;
       }
+      if (win.__archverseViewportDiagnostics === this.viewportDiagnosticsFn) {
+        delete win.__archverseViewportDiagnostics;
+      }
     }
   }
 
@@ -1440,6 +1658,10 @@ export class ViewportController {
       const timeChanged = state.currentTimeMs !== prevState.currentTimeMs;
       const scenarioChanged = state.activeScenario !== prevState.activeScenario;
       const playingChanged = state.isPlaying !== prevState.isPlaying;
+      // Reference-stable in the store: changes only when a learner moves a
+      // live control or triggers / clears chaos.
+      const interventionsChanged =
+        state.labInterventions !== prevState.labInterventions;
 
       if (playingChanged) {
         this.simPlaybackTimeMs = state.currentTimeMs;
@@ -1448,6 +1670,8 @@ export class ViewportController {
         if (state.isPlaying) {
           this.needsRender = true;
         }
+        // Start/stop the draw-free clock loop when paused in 2D.
+        this.applyLoopState();
       }
 
       if (timeChanged) {
@@ -1457,12 +1681,16 @@ export class ViewportController {
       if (
         timeChanged ||
         scenarioChanged ||
+        interventionsChanged ||
         (playingChanged && !state.isPlaying)
       ) {
         const evalTimeMs = state.isPlaying
           ? this.simPlaybackTimeMs
           : state.currentTimeMs;
         this.applySimulationAt(evalTimeMs, state.activeScenario);
+        if (interventionsChanged) {
+          this.needsRender = true;
+        }
       }
     });
   }
@@ -1528,7 +1756,8 @@ export class ViewportController {
       const frame = selectSceneSimulationFrame(
         current.sceneId ?? state.activeSceneId,
         sampleMs,
-        scenario
+        scenario,
+        state.labInterventions
       );
       const projection = projectLldSimulation({ blueprint, frame, hldNodeId });
       projection.activeComponentIds.forEach((id) => componentSet.add(id));
@@ -1587,7 +1816,12 @@ export class ViewportController {
     if (!this.simulationOverlay) {
       return;
     }
-    const frame = selectSceneSimulationFrame(activeSceneId, timeMs, scenario);
+    const frame = selectSceneSimulationFrame(
+      activeSceneId,
+      timeMs,
+      scenario,
+      useWorkspaceStore.getState().labInterventions
+    );
     if (this.selectionFocus.isActive()) {
       // Restore original health-indicator materials before simulation updates,
       // then re-apply context dimming so live health transitions stay synced.
@@ -1930,35 +2164,7 @@ export class ViewportController {
     this.lastFrameMs = now;
 
     const dtSec = Math.min(Math.max(rawDtSec, 0), MAX_FRAME_DT_SEC);
-    const storeState = useWorkspaceStore.getState();
-
-    if (storeState.isPlaying) {
-      const elapsedMs = dtSec * 1000;
-      const scaledDeltaMs = elapsedMs * storeState.playbackSpeed;
-      this.simPlaybackTimeMs = Math.min(
-        storeState.durationMs,
-        this.simPlaybackTimeMs + scaledDeltaMs
-      );
-
-      const reachedEnd = this.simPlaybackTimeMs >= storeState.durationMs;
-      const evalTimeMs = Math.round(this.simPlaybackTimeMs);
-
-      if (
-        reachedEnd ||
-        this.simLastStoreSyncMs === 0 ||
-        now - this.simLastStoreSyncMs >= SIM_STORE_SYNC_MS
-      ) {
-        this.simLastStoreSyncMs = now;
-        this.simSyncingStore = true;
-        try {
-          storeState.syncPlaybackTime(evalTimeMs);
-        } finally {
-          this.simSyncingStore = false;
-        }
-      }
-
-      this.applySimulationAt(evalTimeMs, storeState.activeScenario);
-    }
+    this.advancePlaybackClock(now, dtSec, true);
 
     const cameraMoved = this.cameraManager.update(dtSec);
     const shouldRender = this.needsRender || cameraMoved;
@@ -2007,6 +2213,48 @@ export class ViewportController {
         this.lastStatsEmitMs = now;
         this.emitStats();
       }
+    }
+  }
+
+  /**
+   * Advances the playback clock by one (clamped) frame delta and throttles
+   * syncing it into the store. `applyVisuals` is false for the draw-free 2D
+   * clock loop: the 3D overlay is re-synced from the store time on resume.
+   */
+  private advancePlaybackClock(
+    now: number,
+    dtSec: number,
+    applyVisuals: boolean
+  ): void {
+    const storeState = useWorkspaceStore.getState();
+    if (!storeState.isPlaying) {
+      return;
+    }
+    const scaledDeltaMs = dtSec * 1000 * storeState.playbackSpeed;
+    this.simPlaybackTimeMs = Math.min(
+      storeState.durationMs,
+      this.simPlaybackTimeMs + scaledDeltaMs
+    );
+
+    const reachedEnd = this.simPlaybackTimeMs >= storeState.durationMs;
+    const evalTimeMs = Math.round(this.simPlaybackTimeMs);
+
+    if (
+      reachedEnd ||
+      this.simLastStoreSyncMs === 0 ||
+      now - this.simLastStoreSyncMs >= SIM_STORE_SYNC_MS
+    ) {
+      this.simLastStoreSyncMs = now;
+      this.simSyncingStore = true;
+      try {
+        storeState.syncPlaybackTime(evalTimeMs);
+      } finally {
+        this.simSyncingStore = false;
+      }
+    }
+
+    if (applyVisuals) {
+      this.applySimulationAt(evalTimeMs, storeState.activeScenario);
     }
   }
 
@@ -2123,6 +2371,7 @@ export class ViewportController {
     if (
       this.disposed ||
       this.status !== "ready" ||
+      this.isDrawPaused() ||
       this.rafId !== null ||
       typeof requestAnimationFrame !== "function"
     ) {
@@ -2138,6 +2387,24 @@ export class ViewportController {
     this.rafId = null;
   }
 
+  private scheduleClockTick(): void {
+    if (
+      this.disposed ||
+      this.clockRafId !== null ||
+      typeof requestAnimationFrame !== "function"
+    ) {
+      return;
+    }
+    this.clockRafId = requestAnimationFrame(this.handleClockTick);
+  }
+
+  private stopClockLoop(): void {
+    if (this.clockRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.clockRafId);
+    }
+    this.clockRafId = null;
+  }
+
   private handleContextLost(): void {
     this.stopLoop();
     this.setStatus("context-lost");
@@ -2149,7 +2416,7 @@ export class ViewportController {
     this.setStatus("ready");
     this.lastFrameMs =
       typeof performance !== "undefined" ? performance.now() : 0;
-    this.startLoop();
+    this.applyLoopState();
   }
 
   private setStatus(nextStatus: ViewportStatus): void {
@@ -2175,10 +2442,14 @@ export class ViewportController {
     }
   }
 
+  private readonly viewportDiagnosticsFn = (): ArchVerseViewportDiagnostics =>
+    this.getViewportDiagnostics();
+
   private publishDiagnostics(): void {
     if (typeof window !== "undefined") {
-      (window as unknown as Record<string, unknown>).__archverseEngine =
-        this.diagnosticsHandle;
+      const win = window as unknown as Record<string, unknown>;
+      win.__archverseEngine = this.diagnosticsHandle;
+      win.__archverseViewportDiagnostics = this.viewportDiagnosticsFn;
     }
   }
 }

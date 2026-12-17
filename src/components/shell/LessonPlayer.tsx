@@ -49,6 +49,7 @@ export function LessonPlayer() {
   );
   const currentTimeMs = useWorkspaceStore((s) => s.currentTimeMs);
   const activeScenario = useWorkspaceStore((s) => s.activeScenario);
+  const labInterventions = useWorkspaceStore((s) => s.labInterventions);
   const lessonMode = useWorkspaceStore((s) => s.lessonMode);
   const completedChapterIds = useWorkspaceStore((s) => s.completedChapterIds);
   const knowledgeCheckAnswers = useWorkspaceStore(
@@ -81,9 +82,10 @@ export function LessonPlayer() {
       selectSceneSimulationFrame(
         activeSceneId,
         currentTimeMs,
-        activeScenario
+        activeScenario,
+        labInterventions
       ),
-    [activeSceneId, currentTimeMs, activeScenario]
+    [activeSceneId, currentTimeMs, activeScenario, labInterventions]
   );
 
   const curriculumHref = useMemo(() => {

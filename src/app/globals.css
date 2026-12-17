@@ -96,3 +96,384 @@ body {
     display: none;
   }
 }
+
+/* Phase 11 lab deck */
+@keyframes lab-deck-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85), 0 0 0 0 rgba(37, 99, 235, 0.35); }
+  50% { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85), 0 0 0 7px rgba(37, 99, 235, 0); }
+}
+.lab-deck-pulse {
+  animation: lab-deck-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-deck-pulse {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85);
+  }
+}
+.lab-deck {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  min-width: 0;
+}
+.lab-deck-head {
+  position: sticky;
+  /* Offset the scroller's p-2 padding so no content shows above the pinned head. */
+  top: -0.5rem;
+  z-index: 5;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  padding: 6px 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule-soft);
+}
+.lab-deck-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.lab-deck-summary {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-soft);
+  padding: 2px 6px;
+}
+.lab-deck-summary[data-dirty="true"] {
+  color: var(--ink);
+  border-color: var(--ink-2);
+}
+.lab-deck-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.lab-deck-btn {
+  min-height: 28px;
+  min-width: 24px;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--ink-2);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.lab-deck-btn:focus-visible,
+.lab-deck-link:focus-visible,
+.lab-deck-trigger:focus-visible,
+.lab-deck-switch:focus-visible,
+.lab-exp-select:focus-visible,
+.lab-exp-run:focus-visible,
+.lab-deck-range:focus-visible,
+.lab-deck-select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.lab-deck-btn[aria-disabled="true"],
+.lab-deck-btn:disabled {
+  color: var(--ink-3);
+  border-color: var(--rule);
+  cursor: default;
+}
+.lab-deck-btn[aria-disabled="true"]:not(:disabled) {
+  cursor: pointer;
+}
+.lab-deck-btn--quiet {
+  border-color: var(--rule);
+  color: var(--ink-2);
+}
+.lab-deck-compact {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.lab-deck-body {
+  padding: 8px 10px 10px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.lab-deck-body[hidden] {
+  display: none;
+}
+.lab-deck-group {
+  min-width: 0;
+}
+.lab-deck-group-title {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.lab-deck-group--fault {
+  border: 1px solid color-mix(in srgb, var(--flow-critical) 45%, var(--rule));
+  padding: 8px;
+}
+.lab-deck-group--fault .lab-deck-group-title {
+  color: var(--flow-critical);
+}
+.lab-deck-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.lab-deck-row {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--rule-soft);
+  background: var(--paper);
+}
+.lab-deck-row[data-modified="true"] {
+  border-color: var(--ink-2);
+  border-left-width: 3px;
+}
+.lab-deck-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.lab-deck-label {
+  font-size: 12px;
+  color: var(--ink);
+  min-width: 0;
+}
+.lab-deck-value {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.lab-deck-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.lab-deck-mod {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lab-deck-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.lab-deck-range {
+  width: 100%;
+  min-height: 24px;
+  margin: 2px 0 0;
+}
+.lab-deck-link {
+  min-height: 24px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-transform: uppercase;
+}
+.lab-deck-switch {
+  margin-top: 4px;
+  min-height: 24px;
+  min-width: 56px;
+  padding: 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  border: 1px solid var(--ink-2);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.lab-deck-switch[aria-checked="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.lab-deck-select {
+  margin-top: 4px;
+  width: 100%;
+  min-height: 24px;
+  font-size: 12px;
+}
+.lab-deck-trigger-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.lab-deck-trigger {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 6px 8px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.lab-deck-trigger:disabled {
+  cursor: not-allowed;
+  color: var(--ink-3);
+  background: var(--rule-soft);
+}
+.lab-deck-trigger-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+.lab-deck-sev {
+  margin-right: 6px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  border: 1px solid currentColor;
+}
+.lab-deck-sev[data-severity="critical"] { color: var(--flow-critical); }
+.lab-deck-sev[data-severity="warning"] { color: #92400e; }
+.lab-deck-trigger-state {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.lab-deck-trigger-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--ink-2);
+}
+.lab-deck-timing {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 3px 8px;
+  border-top: 1px solid var(--rule-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.lab-deck-timing dt { display: inline; color: var(--ink-3); }
+.lab-deck-timing dd { display: inline; margin: 0 0 0 4px; }
+.lab-exp-list { display: grid; gap: 8px; min-width: 0; }
+.lab-exp-card {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 0;
+}
+.lab-exp-card[data-active="true"] {
+  border-color: var(--ink);
+  border-left-width: 4px;
+}
+.lab-exp-select {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+}
+.lab-exp-title { font-size: 13px; font-weight: 600; }
+.lab-exp-text { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-2); }
+.lab-exp-expect { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+.lab-exp-flag {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  padding: 0 4px;
+}
+.lab-exp-run {
+  margin: 0 10px 8px;
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+  border: 1px solid var(--ink-2);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+@media (max-width: 767px) {
+  .lab-deck-btn,
+  .lab-deck-link,
+  .lab-deck-switch,
+  .lab-deck-select,
+  .lab-exp-run { min-height: 36px; }
+  .lab-deck-range { min-height: 36px; }
+  .lab-deck-trigger { min-height: 48px; }
+}
+/* end Phase 11 lab deck */
+
+/* Phase 11.4 layout */
+.atlas-vt button:focus-visible,
+[data-testid="canvas-metrics-strip"] :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+/* Selected segment keeps a visible ring on its dark fill. */
+.atlas-vt button[aria-pressed="true"]:focus-visible {
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--paper);
+}
+.atlas-vt button {
+  min-width: 24px;
+}
+[data-testid="canvas-metrics-strip"] {
+  max-width: calc(100% - 2rem);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 639px) {
+  .atlas-vt button {
+    min-height: 36px;
+  }
+}
+/* end Phase 11.4 layout */
+
+/* Phase 11.4 a11y: schematic edge keyboard focus ring */
+.schematic-edge:focus-visible .schematic-edge-focus {
+  stroke: #2563eb;
+}
+.lab-deck-trigger[aria-disabled="true"] {
+  cursor: not-allowed;
+}
