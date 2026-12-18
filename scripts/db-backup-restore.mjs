@@ -17,9 +17,17 @@ const ARCHVERSE_PERSISTED_TABLES = [
   "factory_review_decisions",
   "factory_published_content",
   "factory_audit_logs",
+  "workbench_architectures",
+  "workbench_experiments",
 ];
 
 const MINIMUM_EXPECTED_SCHEMA_VERSION = 4;
+
+/** Tables added after the minimum schema: optional in older (pre-migration) backups. */
+const TABLE_INTRODUCED_IN_VERSION = {
+  workbench_architectures: 5,
+  workbench_experiments: 6,
+};
 
 function printUsage() {
   const usage = [
@@ -218,6 +226,11 @@ function verifyBackupFile(backupFilePath, minSchemaVersion = MINIMUM_EXPECTED_SC
     const tableRowCounts = {};
     for (const tableName of ARCHVERSE_PERSISTED_TABLES) {
       if (!tableNames.has(tableName)) {
+        const introducedIn = TABLE_INTRODUCED_IN_VERSION[tableName];
+        if (introducedIn !== undefined && schemaVersion < introducedIn) {
+          tableRowCounts[tableName] = 0;
+          continue;
+        }
         throw new Error(
           `Backup database is missing required table "${tableName}".`
         );

@@ -52,6 +52,40 @@ There is no lint script; `typecheck` + tests + build are the quality gates. Play
 - LLD (`src/engine/lld/`): `LLDBlueprint` schemas, the blueprint catalog, an HLD↔LLD navigation stack, and a projection of the HLD simulation onto LLD stages.
 - Interactive labs (`src/engine/labs/`): `LabDefinition` (Zod, with defaults) names a `LabKernel` by id. A kernel is a pure `init/step/snapshot` model, and `step` must return new state without mutating its input. `LabSession` replays from the seed with checkpoints. `compareLabRuns` and `sweepLabParameter` give baseline-vs-experiment comparisons and parameter sweeps. Kernels and definitions live in `kernels/` and `definitions/`, registered in `labRegistry.ts`. They are served at `/labs/[labId]` via `src/components/lab/LabWorkspace.tsx`.
 
+### Architecture Workbench (`/workbench`, Phases 12–13)
+
+A learner-built architecture graph (React Flow canvas) that is simulated, analyzed and compared. It does not use the 3D viewport.
+
+- **Document model** (`src/engine/workbench/`):
+  - `ArchitectureDocument` stays at `schemaVersion` 1. New fields must be optional and additive, for example node `routing`, edge `weight`, `condition`, `optional` and `timeoutMs`.
+  - `componentCatalog.ts` defines the component kinds and their config fields. `graphOps.ts` holds the pure edits (connect, updateEdge, setNodeRouting). Also here are `validation.ts`, `serialization.ts` and `templates.ts`.
+- **Compiling a document** (`src/engine/workbench/flow/`):
+  - `compileFlowGraph` turns a document into an `ExecutionGraph`.
+  - Edge modes come from the kinds at each end (`routing.ts` `edgeModeFor`), checked in this order:
+    1. a source broker or queue gives `consume` (so broker→queue is consume, and the queue republishes)
+    2. a target broker or queue gives `publish`
+    3. storage→storage gives `replication`
+    4. anything else is `sync`
+  - `deriveWorkload` reads the workload settings from the document.
+- **Flow engine** (`src/engine/simulation/flow/`, pure and subject to the simulation boundary rules):
+  - A discrete-event engine on an integer-microsecond clock, with a seeded RNG and a `(time, seq)` heap.
+  - `runFlowSimulation(graph, workload, faults)` stores telemetry in immutable 500 ms buckets.
+  - `flowWindowAt(run, t, span)` is a pure read over completed buckets only, so seeking is exact and order-independent. Tests rely on the prefix property: a run stopped at T equals the first T of the full run.
+  - Each run has a `fingerprint`, which replay compares.
+  - `FLOW_LIMITS` caps the work. A run that hits a cap has `status: "truncated"`.
+  - Values the model does not cover are `null`. The UI must show them as n/a, never 0.
+  - This engine is separate from the Phase 11 `SimulationEngine`. `src/engine/workbench/simulation/` is the older Phase 12 adapter onto that engine; only tests use it now.
+- **Intelligence** (`src/engine/workbench/intelligence/`): deterministic rules with no AI and no currency.
+  - `analyzeArchitecture` produces findings with evidence and a basis (measured, inferred or projected), a capacity table, the critical path and trade-offs. Thresholds are in `thresholds.ts`.
+  - `compareRuns` checks fairness (seed, workload, faults, engine version, coverage) and gives a verdict per metric.
+- **Experiments**:
+  - Defined in `src/engine/workbench/experiments/` (Zod `ExperimentRecordSchema`) and `src/server/workbench/experiment*.ts`, served by the API at `src/app/api/workbench/experiments/`, and stored in migration 006.
+  - A record stores inputs plus a fingerprint, never telemetry. Replay gives one of three verdicts: reproduced, engine-changed or diverged.
+- **UI** (`src/components/workbench/`):
+  - `SimulationPanel.tsx` hosts the dock tabs. `flowRuns.ts` and `flowView.ts` hold the run and view helpers.
+  - State lives in `src/state/useWorkbenchStore.ts`. `loadDocument` resets `comparisonBaseline`, `flowWorkload` and `flowFaults`; re-set them if a flow must keep them.
+  - Below 1024 px the simulation dock starts collapsed. Below 768 px the panels sit behind the Palette, Inspect and Simulate tabs.
+
 ### State
 
 - `src/state/useWorkspaceStore.ts` is the single large Zustand store for the 3D workspace shell: scene, timeline clock, camera, selection, lesson progress, LLD navigation, and Phase 11 lab state (`viewportMode` persisted to `localStorage`, `activeOverrides`, `activeChaosEvents`, derived `labInterventions`, `highlightedControlId`).
@@ -65,6 +99,13 @@ There is no lint script; `typecheck` + tests + build are the quality gates. Play
 - Production requires `ARCHVERSE_SESSION_SECRET` (at least 32 characters). See `src/server/observability/env.ts` for all `ARCHVERSE_*` variables.
 
 ### Tests
+
+Notes on running tests:
+
+- Playwright reuses a server already listening on :3000 (`reuseExistingServer` outside CI). Rebuild, and stop any stale server, before running e2e against changed code.
+- E2E runs rewrite the committed screenshots in `docs/phases/phase11-4-screenshots/` and `phase12-screenshots/`. Restore those files with a targeted `git restore -- <path>` unless the screenshots are meant to change.
+- On Windows, Vitest sometimes fails every suite with "Cannot read properties of undefined (reading 'config')". This is a loader flake; rerun.
+- `simulationDeterminism.test.ts` scans `src/engine/simulation/` recursively, `flow/` included.
 
 Unit tests are grouped by phase (`tests/unit/phaseN*.test.ts`) and cover determinism, schemas, performance budgets and persistence (SQLite plus `@electric-sql/pglite`). E2E specs in `tests/e2e/` rely on `data-testid` attributes and check for WebGL and console errors.
 

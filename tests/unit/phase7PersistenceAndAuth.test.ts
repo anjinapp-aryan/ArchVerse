@@ -1,3 +1,4 @@
+import { SQLITE_MIGRATIONS } from "@/server/database/migrations/sqliteMigrations";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -187,6 +188,10 @@ function buildWrongAnswers(assessmentId: string): Record<string, string[]> {
   return answers;
 }
 
+/** Migration expectations derive from the registry, not from a hand-maintained count. */
+const EXPECTED_VERSIONS = SQLITE_MIGRATIONS.map((m) => m.version);
+const LATEST_VERSION = EXPECTED_VERSIONS[EXPECTED_VERSIONS.length - 1];
+
 describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Routes", () => {
   const originalDbPath = process.env.ARCHVERSE_DB_PATH;
   const originalSecret = process.env.ARCHVERSE_SESSION_SECRET;
@@ -224,7 +229,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       runLearningMigrations(db);
 
       const migrations = listAppliedMigrations(":memory:");
-      expect(migrations).toHaveLength(4);
+      expect(migrations.map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
       expect(migrations[0]?.version).toBe(1);
       expect(migrations[0]?.name).toBe("001_initial_learning_schema");
       expect(migrations[1]?.version).toBe(2);
@@ -233,6 +238,12 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
       expect(migrations[2]?.name).toBe("003_phase9_production_indexes_and_integrity");
       expect(migrations[3]?.version).toBe(4);
       expect(migrations[3]?.name).toBe("004_phase9_worker_leases_and_postgres_readiness");
+      expect(migrations[4]?.version).toBe(5);
+      expect(migrations[4]?.name).toBe("005_phase12_workbench_architectures");
+      expect(migrations[5]?.version).toBe(6);
+      expect(migrations[5]?.name).toBe("006_phase13_workbench_experiments");
+      expect(migrations[6]?.version).toBe(7);
+      expect(migrations[6]?.name).toBe("007_phase14_challenges");
 
       const fkPragma = db.prepare("PRAGMA foreign_keys;").get() as {
         foreign_keys: number;
@@ -356,7 +367,7 @@ describe("Phase 7 Server Persistence, Schema Migrations, Authentication & API Ro
 
       const reopenedDb = getDatabase(nestedDbPath);
       expect(reopenedDb.isOpen).toBe(true);
-      expect(listAppliedMigrations(nestedDbPath)).toHaveLength(4);
+      expect(listAppliedMigrations(nestedDbPath).map((m) => m.version)).toEqual(EXPECTED_VERSIONS);
 
       const dashRes = await client.call(
         dashboardRoute,

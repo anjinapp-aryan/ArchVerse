@@ -236,4 +236,76 @@ export const POSTGRES_MIGRATIONS: readonly SchemaMigration[] = [
         ON factory_jobs(status, lease_expires_at);
     `,
   },
+  {
+    version: 5,
+    name: "005_phase12_workbench_architectures",
+    sql: `
+      CREATE TABLE IF NOT EXISTS workbench_architectures (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        document_json JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workbench_architectures_learner_updated
+        ON workbench_architectures(learner_id, updated_at DESC);
+    `,
+  },
+  {
+    version: 6,
+    name: "006_phase13_workbench_experiments",
+    sql: `
+      CREATE TABLE IF NOT EXISTS workbench_experiments (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        engine_version TEXT NOT NULL,
+        record JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_workbench_experiments_learner_updated
+        ON workbench_experiments(learner_id, updated_at DESC);
+    `,
+  },
+  {
+    version: 7,
+    name: "007_phase14_challenges",
+    sql: `
+      CREATE TABLE IF NOT EXISTS challenge_progress (
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        challenge_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        best_score INTEGER,
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        started_at TIMESTAMPTZ NOT NULL,
+        completed_at TIMESTAMPTZ,
+        last_attempt_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (learner_id, challenge_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS challenge_attempts (
+        id TEXT PRIMARY KEY,
+        learner_id TEXT NOT NULL REFERENCES learners(id) ON DELETE CASCADE,
+        challenge_id TEXT NOT NULL,
+        challenge_version INTEGER NOT NULL,
+        assessment_version TEXT NOT NULL,
+        status TEXT NOT NULL,
+        score INTEGER,
+        passed INTEGER NOT NULL,
+        document_fingerprint TEXT NOT NULL,
+        document_json JSONB NOT NULL,
+        result_json JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_challenge_attempts_learner_challenge_created
+        ON challenge_attempts(learner_id, challenge_id, created_at DESC);
+    `,
+  },
 ];

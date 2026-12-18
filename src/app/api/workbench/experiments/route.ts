@@ -1,0 +1,60 @@
+import { cookies } from "next/headers";
+import { EXPERIMENT_LIMITS } from "@/engine/workbench/experiments";
+import {
+  assertSameOrigin,
+  attachAuthCookie,
+  getOrCreateLearnerForWrite,
+  resolveCurrentLearner,
+} from "@/server/learning/auth";
+import {
+  handleRouteError,
+  jsonNoStore,
+  readJsonBody,
+} from "@/server/learning/http";
+import { enforceRequestRateLimit, getLearningRateLimitMax } from "@/server/security";
+import { listExperiments, saveExperiment } from "@/server/workbench";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const ROUTE = "/api/workbench/experiments";
+// Envelope overhead on top of the record itself.
+const MAX_BODY_BYTES = EXPERIMENT_LIMITS.maxRecordBytes + 1024;
+
+export async function GET(request: Request) {
+  try {
+    enforceRequestRateLimit(request, {
+      scope: "workbench_read",
+      maxRequests: getLearningRateLimitMax(),
+    });
+    const cookieStore = await cookies();
+    const learner = await resolveCurrentLearner(cookieStore);
+    const experiments = learner ? await listExperiments(learner.id) : [];
+    return jsonNoStore({ experiments });
+  } catch (error) {
+    return handleRouteError(error, { route: ROUTE, request });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    assertSameOrigin(request);
+    enforceRequestRateLimit(request, {
+      scope: "workbench",
+      maxRequests: getLearningRateLimitMax(),
+    });
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
+    const record =
+      typeof body === "object" && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>).record
+        : undefined;
+    const cookieStore = await cookies();
+    const { learner, isNewAnonymous } = await getOrCreateLearnerForWrite(cookieStore);
+    const saved = await saveExperiment(learner.id, record);
+    const response = jsonNoStore({ record: saved });
+    if (isNewAnonymous) attachAuthCookie(response, "anon", learner.id, request);
+    return response;
+  } catch (error) {
+    return handleRouteError(error, { route: ROUTE, request });
+  }
+}

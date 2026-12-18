@@ -84,6 +84,10 @@ export const ARCHVERSE_PERSISTED_TABLES = [
   "factory_review_decisions",
   "factory_published_content",
   "factory_audit_logs",
+  "workbench_architectures",
+  "workbench_experiments",
+  "challenge_progress",
+  "challenge_attempts",
 ] as const;
 
 export const DIAGNOSTIC_TABLE_ALLOWLIST: readonly string[] = [

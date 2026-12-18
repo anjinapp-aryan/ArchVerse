@@ -1,0 +1,161 @@
+import type { ChallengeDefinitionInput } from "../challengeTypes";
+
+/**
+ * Foundation challenge: the starter is a three-tier app whose database is the
+ * bottleneck (2 connections at the scenario load). The learner has to take read
+ * load off it.
+ */
+export const API_CACHING_CHALLENGE: ChallengeDefinitionInput = {
+  id: "api-caching",
+  version: 1,
+  order: 1,
+  title: "Design an API with caching",
+  summary: "A read-heavy API is drowning its database. Cut database load and latency without losing writes.",
+  objective: "Take read load off the database with a cache and keep the API fast and error free.",
+  difficulty: "foundation",
+  estimatedMinutes: 15,
+  scenario:
+    "Your product API serves 100 requests per second, 90% of them reads of a small set of popular items. Everything goes to one database that can only run two queries at a time, so queues build, latency climbs and requests are dropped. Redesign the request path so the database is no longer the bottleneck.",
+  requirements: [
+    "Handle 100 req/s with at most 1% errors and a p95 latency of 150 ms or less.",
+    "Serve at least 70% of cache lookups from memory.",
+    "At most 30 reads per second may reach the database.",
+    "Writes must still be applied to the database.",
+  ],
+  constraints: [
+    "Keep the capacity budget reasonable: no more than 300 provisioned slots in total.",
+    "The workload is fixed by the challenge; changing the client rate does not change the assessment.",
+  ],
+  expectedProperties: [
+    "A cache sits between the service and the database so repeated reads are answered from memory.",
+    "Writes still pass through to the database, so nothing is lost.",
+    "The database is no longer saturated and no component is a hotspot.",
+  ],
+  hints: [
+    "Look at which component is saturated before adding anything.",
+    "A cache is read-through: put it between the service and the database so a miss continues to the database.",
+    "Hit rate depends on capacity and TTL. A cache that holds the popular keys for the whole run is enough here.",
+    "Do not just add instances: extra capacity in front of a saturated database does not help it.",
+  ],
+  starter: {
+    templateId: "three-tier",
+    name: "API without a cache",
+    overrides: [
+      { nodeId: "client", key: "rps", value: 100 },
+      { nodeId: "client", key: "readRatioPct", value: 90 },
+      { nodeId: "db", key: "concurrency", value: 2 },
+    ],
+  },
+  scenarios: [
+    { id: "steady", label: "Steady traffic", rps: 100, durationMs: 10_000, readRatio: 0.9, seed: 14_101, keySpace: 400, zipfSkew: 1.3 },
+  ],
+  criteria: [
+    {
+      id: "valid-design",
+      title: "The design is valid",
+      dimension: "correctness",
+      weight: 0,
+      required: true,
+      check: { type: "validation" },
+      suggestion: "Fix the validation errors listed in the report, then submit again.",
+    },
+    {
+      id: "mandatory-storage-calls",
+      title: "Storage and messaging calls are not optional",
+      dimension: "correctness",
+      weight: 0,
+      required: true,
+      check: { type: "integrity" },
+      suggestion: "Remove the optional flag from connections into databases, replica sets, brokers and queues so lost writes or reads count as failures.",
+    },
+    {
+      id: "requests-complete",
+      title: "At least 90% of offered requests complete",
+      dimension: "correctness",
+      weight: 0,
+      required: true,
+      check: { type: "metric", scenario: "steady", metric: "arch.successRatio", op: ">=", value: 0.9, onNull: "fail" },
+      suggestion: "Too many requests are failing or still waiting at the end of the run. Find the component where requests queue up and give it the capacity or offload it needs.",
+    },
+    {
+      id: "low-errors",
+      title: "Requests are not dropped",
+      dimension: "correctness",
+      weight: 15,
+      required: true,
+      check: { type: "metric", scenario: "steady", metric: "arch.errorPct", op: "<=", value: 1, onNull: "fail" },
+      suggestion: "Errors come from a full queue at the saturated component. Reduce the load reaching it.",
+      lessonRefIndex: 1,
+    },
+    {
+      id: "writes-applied",
+      title: "Writes still reach the database",
+      dimension: "correctness",
+      weight: 10,
+      required: true,
+      check: { type: "metric", scenario: "steady", metric: "storage.writeCoverage", op: ">=", value: 0.9, onNull: "fail" },
+      suggestion: "Make sure writes flow to the database through the cache tier instead of being absorbed by it.",
+    },
+    {
+      id: "fast-p95",
+      title: "p95 latency stays low",
+      dimension: "performance",
+      weight: 20,
+      check: { type: "metric", scenario: "steady", metric: "arch.p95Ms", op: "<=", value: 150, onNull: "fail" },
+      suggestion: "Most of the latency is queueing at the database. Answer hot reads before they reach it.",
+      lessonRefIndex: 1,
+    },
+    {
+      id: "cache-hit-rate",
+      title: "The cache serves most lookups",
+      dimension: "performance",
+      weight: 20,
+      check: { type: "metric", scenario: "steady", metric: "cache.hitRatePct", op: ">=", value: 70, onNull: "fail" },
+      suggestion: "Add a cache on the read path and size capacity and TTL to keep the popular keys for the whole run.",
+      lessonRefIndex: 1,
+    },
+    {
+      id: "db-read-offload",
+      title: "Reads are offloaded from the database",
+      dimension: "scalability",
+      weight: 15,
+      check: { type: "metric", scenario: "steady", metric: "storage.primaryReadRps", op: "<=", value: 30, onNull: "fail" },
+      suggestion: "Too many reads still reach the primary database. Place the cache so reads pass through it first.",
+      lessonRefIndex: 0,
+    },
+    {
+      id: "no-hotspot",
+      title: "No saturated component",
+      dimension: "scalability",
+      weight: 10,
+      check: { type: "no-finding", scenario: "steady", rules: ["saturation", "queue-overload"] },
+      suggestion: "Find the component analysis flags as saturated and reduce its load rather than adding capacity elsewhere.",
+      lessonRefIndex: 0,
+    },
+    {
+      id: "capacity-budget",
+      title: "Capacity stays within budget",
+      dimension: "efficiency",
+      weight: 10,
+      check: { type: "metric", scenario: "steady", metric: "topology.capacitySlots", op: "<=", value: 300, onNull: "fail" },
+      suggestion: "Provisioned capacity is above the budget. Remove instances or connections that the measured load does not need.",
+      lessonRefIndex: 0,
+    },
+  ],
+  passScore: 70,
+  lessonRefs: [
+    {
+      pathId: "path-system-design-fundamentals",
+      courseId: "course-sdf-core",
+      lessonId: "lesson-sdf-storage-partitioning",
+      why: "Explains how caches and replicas take read load off a primary database.",
+    },
+    {
+      pathId: "path-scalability-reliability",
+      courseId: "course-sr-resilience",
+      lessonId: "lesson-sr-caching-backpressure",
+      why: "Covers cache placement, hit rates and what happens when a queue in front of a saturated component fills.",
+    },
+  ],
+  prerequisites: [],
+};

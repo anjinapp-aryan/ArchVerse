@@ -26,6 +26,7 @@ import {
   FreeExplorationBanner,
   StatusStamp,
 } from "./DraftingPrimitives";
+import { ChallengesDashboardSection } from "@/components/challenges/ChallengesDashboardSection";
 import {
   formatIsoDateTime,
   formatSecondsFromMs,
@@ -622,6 +623,8 @@ export function DashboardView() {
           </div>
         </>
       )}
+
+      <ChallengesDashboardSection />
 
       <FreeExplorationBanner />
     </main>
