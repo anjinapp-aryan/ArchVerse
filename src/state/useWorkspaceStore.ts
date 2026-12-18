@@ -19,11 +19,13 @@ import type {
   PrimitiveType,
 } from "@/engine/primitives/primitiveTypes";
 import {
+  type LearningDepth,
   type LessonCameraCue,
   type LessonDefinition,
   type LessonMode,
   REQUEST_JOURNEY_LESSON,
   getAdjacentSteps,
+  getFailureScenarioById,
   resolveActiveChapterAndStep,
 } from "@/engine/lessons";
 import {
@@ -374,6 +376,16 @@ export interface WorkspaceShellState {
   triggerChaos: (trigger: LessonChaosTrigger) => void;
   resetLab: () => void;
   setHighlightedControlId: (controlId: string | null) => void;
+
+  // Phase 17 Learning Experience state (preserves selection & progress on level switch)
+  learningDepth: LearningDepth;
+  activeFailureScenarioId: string | null;
+  showRequestTrace: boolean;
+
+  setLearningDepth: (depth: LearningDepth) => void;
+  setShowRequestTrace: (open: boolean) => void;
+  runFailureScenario: (scenarioId: string) => void;
+  clearFailureScenario: () => void;
 
   // Phase 7 Curriculum Sync actions
   setActiveCurriculumLessonId: (lessonId: string) => void;
@@ -736,6 +748,10 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
   lldKnowledgeCheckAnswers: {},
 
   activeCurriculumLessonId: "lesson-ds-request-journey",
+
+  learningDepth: "developer",
+  activeFailureScenarioId: null,
+  showRequestTrace: false,
 
   viewportMode: "3d",
   ...EMPTY_LAB_STATE,
@@ -1458,6 +1474,112 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
   setActiveCurriculumLessonId: (activeCurriculumLessonId) =>
     set({ activeCurriculumLessonId }),
 
+  setLearningDepth: (learningDepth) => set({ learningDepth }),
+
+  setShowRequestTrace: (showRequestTrace) => set({ showRequestTrace }),
+
+  clearFailureScenario: () =>
+    set({
+      activeFailureScenarioId: null,
+      activeScenario: "nominal",
+      ...EMPTY_LAB_STATE,
+    }),
+
+  runFailureScenario: (scenarioId) => {
+    const scenario = getFailureScenarioById(scenarioId);
+    if (!scenario) return;
+    const state = get();
+    const exec = scenario.executable;
+    const nextTarget: SelectionTarget = scenario.focusConnectionId
+      ? { kind: "connection", id: scenario.focusConnectionId }
+      : { kind: "primitive", id: scenario.focusComponentId };
+
+    // Failure scenarios target the Request Journey HLD topology; switch cleanly to HLD if needed.
+    const needsLessonSwitch = state.activeSceneId !== "lesson-request-journey";
+    const targetDurationMs = needsLessonSwitch
+      ? REQUEST_JOURNEY_LESSON.durationMs
+      : state.durationMs;
+    const exitedLldNav = state.lldNavigation
+      ? navigateToHld(state.lldNavigation)
+      : null;
+
+    const baseStatePatch: Partial<WorkspaceShellState> = {
+      ...(needsLessonSwitch
+        ? {
+            activeSceneId: "lesson-request-journey",
+            activeDomain: REQUEST_JOURNEY_LESSON.domain,
+            durationMs: REQUEST_JOURNEY_LESSON.durationMs,
+            inspectionCatalog: null,
+          }
+        : {}),
+      ...(exitedLldNav
+        ? {
+            lldNavigation: exitedLldNav,
+            lldUnavailable: null,
+            lldHighlightDependencies: false,
+            scopedXrayPrimitiveId: null,
+            primitiveExplodeOverrides: {},
+            viewMode: "hld",
+          }
+        : { viewMode: "hld" }),
+    };
+
+    if (exec.kind === "preset") {
+      const duringMs = Math.min(exec.duringTimeMs, targetDurationMs);
+      set({
+        ...baseStatePatch,
+        activeFailureScenarioId: scenarioId,
+        activeScenario: exec.presetId,
+        ...EMPTY_LAB_STATE,
+        isPlaying: false,
+        currentTimeMs: duringMs,
+        selectedTarget: nextTarget,
+        lessonCameraFocusRequest: createCameraFocusRequest(
+          scenario.focusConnectionId ? "focus-connection" : "focus-component",
+          scenario.focusConnectionId ?? scenario.focusComponentId
+        ),
+        ...withLessonStepProgress(state, duringMs, undefined, false),
+        ...withSyncedLldTime(state, duringMs),
+      });
+      return;
+    }
+
+    const startMs = Math.max(4_000, exec.beforeTimeMs + 1_500);
+    const chaosEvent: ChaosEvent = {
+      id: `guide-${scenario.id}`,
+      actionType: exec.trigger.actionType,
+      ...(exec.trigger.targetId ? { targetId: exec.trigger.targetId } : {}),
+      startMs,
+      durationMs: exec.trigger.durationMs,
+      ...(exec.trigger.payload ? { payload: exec.trigger.payload } : {}),
+    };
+    const nextOverrides: Record<string, ParameterOverride> = {};
+    for (const ov of exec.overrides ?? []) {
+      nextOverrides[`guide-${ov.parameterKey}`] = ov;
+    }
+    const nextChaosEvents = [chaosEvent];
+    const duringMs = Math.min(exec.duringTimeMs, targetDurationMs);
+
+    set({
+      ...baseStatePatch,
+      activeFailureScenarioId: scenarioId,
+      activeScenario: "nominal",
+      activeOverrides: nextOverrides,
+      activeChaosEvents: nextChaosEvents,
+      labInterventions: buildLabInterventions(nextOverrides, nextChaosEvents),
+      highlightedControlId: null,
+      isPlaying: false,
+      currentTimeMs: duringMs,
+      selectedTarget: nextTarget,
+      lessonCameraFocusRequest: createCameraFocusRequest(
+        scenario.focusConnectionId ? "focus-connection" : "focus-component",
+        scenario.focusConnectionId ?? scenario.focusComponentId
+      ),
+      ...withLessonStepProgress(state, duringMs, undefined, false),
+      ...withSyncedLldTime(state, duringMs),
+    });
+  },
+
   enterLldByBlueprintId: (blueprintId) => {
     const blueprint = getLldBlueprint(blueprintId);
     if (!blueprint) {
@@ -1606,9 +1728,13 @@ useWorkspaceStore.subscribe((state, prev) => {
     const hasLabState =
       state.activeChaosEvents.length > 0 ||
       Object.keys(state.activeOverrides).length > 0 ||
-      state.highlightedControlId !== null;
+      state.highlightedControlId !== null ||
+      state.activeFailureScenarioId !== null;
     if (hasLabState) {
-      useWorkspaceStore.setState({ ...EMPTY_LAB_STATE });
+      useWorkspaceStore.setState({
+        ...EMPTY_LAB_STATE,
+        activeFailureScenarioId: null,
+      });
     }
   }
 });

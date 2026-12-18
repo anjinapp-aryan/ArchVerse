@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
+  explainConnection,
+  getDecisionsForComponent,
+  LEARNING_DEPTH_LABELS,
+  resolveDeepComponentExplanation,
+  type LearningDepth,
+} from "@/engine/lessons/architectureExplanations";
+import {
   CATEGORY_LABELS,
   getComponentEntry,
   resolveConfigValue,
@@ -242,10 +249,18 @@ function NodeInspector({ node, doc }: { readonly node: WorkbenchNode; readonly d
   useEffect(() => setLabelDraft(node.label), [node.label, node.id]);
   const [target, setTarget] = useState("");
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [depth, setDepth] = useState<LearningDepth>("developer");
+  const [showLearnMore, setShowLearnMore] = useState(false);
   useEffect(() => {
     setTarget("");
     setConnectError(null);
   }, [node.id]);
+
+  const deepInfo = useMemo(
+    () => resolveDeepComponentExplanation({ primitiveType: node.kind, componentId: node.id }),
+    [node.kind, node.id]
+  );
+  const nodeDecisions = useMemo(() => getDecisionsForComponent(deepInfo.id), [deepInfo.id]);
 
   const others = doc.nodes.filter((n) => n.id !== node.id);
   const nodeLabel = (id: string) => doc.nodes.find((n) => n.id === id)?.label ?? id;
@@ -359,6 +374,70 @@ function NodeInspector({ node, doc }: { readonly node: WorkbenchNode; readonly d
         </section>
       ) : null}
 
+      <section style={sectionStyle} data-testid="wb-inspector-explanation">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+          <h2 style={{ ...headingStyle, margin: 0 }}>Architecture guide</h2>
+          <button
+            type="button"
+            data-testid="wb-inspector-guide-toggle"
+            aria-expanded={showLearnMore}
+            style={{ ...buttonStyle, padding: "2px 7px", fontSize: 11 }}
+            onClick={() => setShowLearnMore((v) => !v)}
+          >
+            {showLearnMore ? "Hide" : "Explain"}
+          </button>
+        </div>
+        {showLearnMore && (
+          <div style={{ marginTop: 8 }}>
+            <div role="group" aria-label="Explanation depth" style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+              {(["beginner", "developer", "architect"] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  data-testid={`wb-depth-${lvl}`}
+                  aria-pressed={depth === lvl}
+                  onClick={() => setDepth(lvl)}
+                  style={{
+                    ...buttonStyle,
+                    padding: "2px 6px",
+                    fontSize: 11,
+                    background: depth === lvl ? "var(--ink)" : "var(--paper)",
+                    color: depth === lvl ? "var(--paper)" : "var(--ink-2)",
+                  }}
+                >
+                  {LEARNING_DEPTH_LABELS[lvl].label}
+                </button>
+              ))}
+            </div>
+            <p style={{ margin: "0 0 6px", fontSize: 12, lineHeight: 1.45, color: "var(--ink)" }}>
+              {depth === "beginner"
+                ? deepInfo.depths.beginner.summary
+                : depth === "developer"
+                  ? deepInfo.depths.developer.internalProcessing
+                  : deepInfo.depths.architect.designRationale}
+            </p>
+            {depth === "beginner" && (
+              <p style={helpStyle}>
+                <strong>Analogy:</strong> {deepInfo.depths.beginner.analogy}
+              </p>
+            )}
+            {depth === "developer" && (
+              <p style={helpStyle}>
+                <strong>When to use:</strong> {deepInfo.whenToUse[0]} · <strong>Avoid when:</strong> {deepInfo.whenToAvoid[0]}
+              </p>
+            )}
+            {depth === "architect" && nodeDecisions[0] && (
+              <p style={helpStyle}>
+                <strong>Key decision:</strong> {nodeDecisions[0].decision} — {nodeDecisions[0].whenInappropriate}
+              </p>
+            )}
+            <p style={{ ...helpStyle, marginTop: 4 }}>
+              <strong>On failure:</strong> {deepInfo.whenItFails}
+            </p>
+          </div>
+        )}
+      </section>
+
       <section style={sectionStyle}>
         <h2 style={headingStyle}>Connect to…</h2>
         <label style={labelStyle} htmlFor="inspector-connect-target">
@@ -441,6 +520,22 @@ function EdgeInspector({ edge, doc }: { readonly edge: WorkbenchEdge; readonly d
   const sourceKind = doc.nodes.find((n) => n.id === edge.source)?.kind;
   const targetKind = doc.nodes.find((n) => n.id === edge.target)?.kind;
   const mode = sourceKind && targetKind ? edgeModeFor(sourceKind, targetKind) : "sync";
+  const edgeExplanation = useMemo(
+    () =>
+      explainConnection({
+        id: edge.id,
+        sourceLabel: label(edge.source),
+        targetLabel: label(edge.target),
+        sourceType: sourceKind,
+        targetType: targetKind,
+        mode,
+        condition: edge.condition,
+        optional: edge.optional,
+        timeoutMs: edge.timeoutMs,
+        latencyMs: edge.latencyMs,
+      }),
+    [edge, sourceKind, targetKind, mode, doc.nodes]
+  );
   const callable = mode === "sync" || mode === "publish";
   const [timeoutDraft, setTimeoutDraft] = useState(edge.timeoutMs === undefined ? "" : String(edge.timeoutMs));
   useEffect(() => setTimeoutDraft(edge.timeoutMs === undefined ? "" : String(edge.timeoutMs)), [edge.timeoutMs, edge.id]);
@@ -565,6 +660,17 @@ function EdgeInspector({ edge, doc }: { readonly edge: WorkbenchEdge; readonly d
       <section style={sectionStyle}>
         <h2 style={headingStyle}>Live telemetry</h2>
         <LiveReadout kind="edge" id={edge.id} />
+      </section>
+      <section style={sectionStyle} data-testid="wb-edge-explanation">
+        <h2 style={headingStyle}>Connection guide</h2>
+        <p style={{ margin: "0 0 6px", fontSize: 12, lineHeight: 1.45, color: "var(--ink)" }}>
+          {edgeExplanation.whyExists}
+        </p>
+        <p style={helpStyle}><strong>Data:</strong> {edgeExplanation.dataExchanged}</p>
+        <p style={helpStyle}><strong>Sync/Async:</strong> {edgeExplanation.syncOrAsync}</p>
+        <p style={helpStyle}><strong>Timeouts &amp; Retries:</strong> {edgeExplanation.timeoutAndRetry}</p>
+        <p style={helpStyle}><strong>Failure propagation:</strong> {edgeExplanation.failurePropagation}</p>
+        <p style={helpStyle}><strong>Security:</strong> {edgeExplanation.securityImplications}</p>
       </section>
       <section style={sectionStyle}>
         <button

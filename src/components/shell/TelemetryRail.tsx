@@ -33,6 +33,7 @@ import {
   isInteractiveLessonSceneId,
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
+import { FailureLearningPanel } from "./FailureLearningPanel";
 
 const SCENARIO_PRESETS: ReadonlyArray<{
   id: ScenarioPresetId;
@@ -675,6 +676,9 @@ export function TelemetryRail() {
           </div>
         )}
       </div>
+
+      {/* Realistic Failure Demonstrations (12 guided failure scenarios + Before/During/After) */}
+      <FailureLearningPanel />
 
       {/* Active Viewport Inspection Summary */}
       <div className="mt-3 border-t border-[var(--rule)] pt-2.5">

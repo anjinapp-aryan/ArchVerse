@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Sparkline } from "@/components/lab/Sparkline";
+import { buildWorkbenchTraceSteps } from "@/engine/workbench/tracePlayback";
 import type {
   ComponentTelemetry,
   ConsumerGroupTelemetry,
@@ -411,6 +412,43 @@ export function MessagingTab({ data }: { readonly data: DockData }) {
 
 function TraceDetail({ trace, data }: { readonly trace: RequestTrace; readonly data: DockData }) {
   const rows = useMemo(() => spanTree(trace), [trace]);
+  const traceSteps = useMemo(
+    () => buildWorkbenchTraceSteps(trace, data.nodeLabels),
+    [trace, data.nodeLabels]
+  );
+  const [stepIdx, setStepIdx] = useState(0);
+  const [playingTrace, setPlayingTrace] = useState(false);
+
+  useEffect(() => {
+    setStepIdx(0);
+    setPlayingTrace(false);
+  }, [trace.requestId]);
+
+  useEffect(() => {
+    if (!playingTrace || traceSteps.length === 0) return;
+    const id = window.setInterval(() => {
+      setStepIdx((prev) => {
+        if (prev >= traceSteps.length - 1) {
+          setPlayingTrace(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [playingTrace, traceSteps.length]);
+
+  const activeStep = traceSteps[Math.min(stepIdx, Math.max(0, traceSteps.length - 1))];
+
+  const jumpToSpan = (idx: number) => {
+    const clamped = Math.max(0, Math.min(idx, traceSteps.length - 1));
+    setStepIdx(clamped);
+    const target = traceSteps[clamped];
+    if (target) {
+      focusNode(target.span.nodeId);
+    }
+  };
+
   return (
     <div data-testid="wb-trace-detail">
       <p className="wb-note" style={{ marginTop: 0 }}>
@@ -418,6 +456,68 @@ function TraceDetail({ trace, data }: { readonly trace: RequestTrace; readonly d
         {trace.failure ? ` (${trace.failure.replace(/_/g, " ")})` : ""} · {fmtMs(traceLatencyMs(trace))}
         {trace.truncatedSpans ? " · spans truncated" : ""}
       </p>
+
+      {activeStep && (
+        <div
+          data-testid="wb-trace-stepper"
+          className="wb-card"
+          style={{ marginBottom: 10, padding: 8 }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <strong style={{ fontSize: 12 }}>
+              Interactive Hop {activeStep.index + 1} / {activeStep.total}: {activeStep.componentLabel}
+            </strong>
+            <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-play"
+                onClick={() => setPlayingTrace((p) => !p)}
+              >
+                {playingTrace ? "Pause" : "Play"}
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-prev"
+                disabled={stepIdx === 0}
+                onClick={() => jumpToSpan(stepIdx - 1)}
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-next"
+                disabled={stepIdx >= traceSteps.length - 1}
+                onClick={() => jumpToSpan(stepIdx + 1)}
+              >
+                Next →
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-reset"
+                onClick={() => {
+                  setPlayingTrace(false);
+                  jumpToSpan(0);
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+          <div className="wb-detail-grid" style={{ fontSize: 11.5 }}>
+            <Stat label="Incoming" value={activeStep.incomingFrom} />
+            <Stat label="Processing" value={activeStep.processingSummary} />
+            <Stat label="Outgoing" value={activeStep.outgoingAction} />
+            <Stat label="Data / Result" value={`${activeStep.dataExchanged} · ${activeStep.resultLabel}`} />
+          </div>
+          <p className="wb-note" style={{ marginBottom: 0 }}>
+            <strong>Learning point:</strong> {activeStep.learningPoint}
+          </p>
+        </div>
+      )}
       <ScrollTable label="Span tree">
         <thead>
           <tr>

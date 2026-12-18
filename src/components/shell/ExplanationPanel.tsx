@@ -10,6 +10,7 @@ import {
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { LldContextPanel } from "../lld/LldContextPanel";
+import { LearningJourneyBar } from "./LearningJourneyBar";
 import { LessonPlayer } from "./LessonPlayer";
 import { StructuredLearningGuide } from "./StructuredLearningGuide";
 
@@ -86,8 +87,9 @@ export function ExplanationPanel() {
       <section
         data-testid="explanation-panel"
         aria-label="Synchronized Technical Explanation"
-        className="border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
+        className="space-y-2.5 border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
       >
+        <LearningJourneyBar />
         {isInsideLld ? <LldContextPanel /> : <LessonPlayer />}
       </section>
     );
@@ -99,6 +101,7 @@ export function ExplanationPanel() {
       aria-label="Synchronized Technical Explanation"
       className="space-y-3 border-b border-[var(--rule)] bg-[var(--paper)] p-3.5"
     >
+      <LearningJourneyBar />
       {/* Datasheet Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-baseline gap-2.5">

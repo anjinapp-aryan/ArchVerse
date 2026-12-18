@@ -16,6 +16,7 @@ import {
   useWorkspaceStore,
 } from "@/state/useWorkspaceStore";
 import { StructuredLearningGuide } from "./StructuredLearningGuide";
+import { RequestTracePanel } from "./RequestTracePanel";
 
 const FLOW_KIND_META: Readonly<
   Record<FlowKind, { readonly label: string; readonly className: string }>
@@ -455,6 +456,13 @@ export function LessonPlayer() {
             </button>
           </div>
         )}
+
+      {/* Interactive Request Tracing synchronized with simulation & 2D/3D viewport */}
+      <RequestTracePanel
+        lesson={activeLesson}
+        simFrame={simFrame}
+        activeStep={activeStep}
+      />
 
       {/* Structured A–J Component Learning Guide + Chapter Knowledge Check (Section J) */}
       <StructuredLearningGuide
