@@ -44,7 +44,6 @@ export function RequestTracePanel({
   const setPlaybackSpeed = useWorkspaceStore((s) => s.setPlaybackSpeed);
   const prevLessonStep = useWorkspaceStore((s) => s.prevLessonStep);
   const nextLessonStep = useWorkspaceStore((s) => s.nextLessonStep);
-  const restartLesson = useWorkspaceStore((s) => s.restartLesson);
   const resetTimeline = useWorkspaceStore((s) => s.resetTimeline);
   const jumpToLessonTime = useWorkspaceStore((s) => s.jumpToLessonTime);
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
@@ -101,14 +100,14 @@ export function RequestTracePanel({
         aria-expanded={showRequestTrace}
         aria-controls="request-trace-body"
         onClick={() => setShowRequestTrace(!showRequestTrace)}
-        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-[var(--desk)]"
+        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-[var(--desk)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
       >
         <span className="flex items-center gap-2">
           <span className="border border-[var(--flow-sync)] bg-[#0f2547] px-1 py-px text-[10px]">
-            TRACE
+            JOURNEY TRACE
           </span>
           <span>
-            Interactive Request Trace ({trace.activeSpanIndex + 1}/{trace.totalSpans})
+            Architecture Journey Trace ({trace.activeSpanIndex + 1}/{trace.totalSpans})
           </span>
         </span>
         <span className="text-[var(--ink-3)]">
@@ -123,21 +122,32 @@ export function RequestTracePanel({
           className="space-y-2.5 border-t border-[var(--rule)] p-2.5"
         >
           {/* Technical Trace Header */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border border-[var(--rule)] bg-[var(--desk)] px-2 py-1.5 font-mono text-[11px]">
-            <div className="min-w-0 space-y-0.5">
-              <div className="truncate text-[var(--ink)]">
-                <strong>Trace:</strong> {trace.traceId}
+          <div className="space-y-1 border border-[var(--rule)] bg-[var(--desk)] px-2 py-1.5 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="min-w-0 space-y-0.5">
+                <div className="truncate text-[var(--ink)]">
+                  <strong>Journey:</strong> {trace.traceId} ·{" "}
+                  <span className="text-[var(--ink-2)]">{trace.requestId}</span>
+                </div>
+                <div className="truncate text-[var(--ink-3)]">
+                  Hop {span.spanId}
+                  {span.parentSpanId ? ` (prev ${span.parentSpanId})` : " (entry)"} ·{" "}
+                  Window {(span.startMs / 1000).toFixed(1)}s–{(span.endMs / 1000).toFixed(1)}s
+                  {trace.observedSimPacketId ? ` · Sim pkt ${trace.observedSimPacketId}` : ""}
+                </div>
               </div>
-              <div className="truncate text-[var(--ink-3)]">
-                Request {trace.requestId} · {span.spanId}
-                {span.parentSpanId ? ` (parent ${span.parentSpanId})` : " (root)"}
-              </div>
+              <span
+                data-testid="trace-mode-badge"
+                className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--ink-2)]"
+              >
+                {trace.telemetrySource === "architecture-journey-sim"
+                  ? "ARCH JOURNEY · LESSON SIM"
+                  : "ARCH JOURNEY · STEP MODEL"}
+              </span>
             </div>
-            <span className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--ink-2)]">
-              {trace.telemetrySource === "live-simulation-request"
-                ? "NODE SIM + STEP TRACE"
-                : "LESSON STEP TRACE"}
-            </span>
+            <p className="text-[10px] leading-snug text-[var(--ink-3)]">
+              Lesson-guided hop sequence synced with node simulation state (for per-request FlowEngine spans, see Architect Workbench → Traces).
+            </p>
           </div>
 
           {/* Playback & Step Controls */}
@@ -238,7 +248,10 @@ export function RequestTracePanel({
                 onClick={() => setSelectedTarget({ kind: "primitive", id: span.componentId })}
                 className="text-left font-semibold text-[#7dc0ff] hover:underline"
               >
-                {span.componentLabel}
+                {span.componentLabel}{" "}
+                <span className="font-mono text-[10px] font-normal text-[var(--ink-3)]">
+                  ({span.componentId})
+                </span>
               </button>
               <span
                 data-testid="trace-step-result"
@@ -281,12 +294,12 @@ export function RequestTracePanel({
               </div>
             </dl>
 
-            {/* Technical Span Telemetry */}
+            {/* Node-Level Simulation Telemetry (not per-span distributed duration) */}
             <div className="mt-2 grid grid-cols-3 gap-1 border-t border-[var(--rule-soft)] pt-1.5 font-mono text-[10.5px]">
               <div className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-1">
-                <div className="text-[var(--ink-3)]">Node Latency</div>
+                <div className="text-[var(--ink-3)]">Node Sim Avg</div>
                 <div className="font-semibold text-[var(--ink)]">
-                  {span.durationMs !== null ? `${span.durationMs} ms` : "n/a"}
+                  {span.nodeSimLatencyMs !== null ? `${span.nodeSimLatencyMs} ms` : "n/a"}
                 </div>
               </div>
               <div className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-1">
@@ -294,7 +307,7 @@ export function RequestTracePanel({
                 <div className="font-semibold text-[var(--ink)]">{span.retryCount}</div>
               </div>
               <div className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-1">
-                <div className="text-[var(--ink-3)]">Deps</div>
+                <div className="text-[var(--ink-3)]">Out Conns</div>
                 <div className="font-semibold text-[var(--ink)]">{span.dependencyCalls.length}</div>
               </div>
             </div>
@@ -305,10 +318,10 @@ export function RequestTracePanel({
             )}
           </div>
 
-          {/* Clickable Span Hierarchy Timeline */}
+          {/* Clickable Journey Sequence Timeline */}
           <div>
             <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
-              Span Hierarchy (Click any hop to inspect &amp; sync viewport)
+              Journey Hop Sequence (Click any hop to inspect &amp; sync viewport)
             </div>
             <ol className="mt-1 max-h-40 space-y-1 overflow-y-auto pr-0.5 font-mono text-[11px]">
               {trace.spans.map((s) => {
@@ -330,7 +343,8 @@ export function RequestTracePanel({
                         {String(s.order).padStart(2, "0")} · {s.componentLabel}
                       </span>
                       <span className="shrink-0 tabular-nums text-[10px] text-[var(--ink-3)]">
-                        {s.durationMs !== null ? `${s.durationMs}ms` : `${(s.startMs / 1000).toFixed(1)}s`}
+                        @{(s.startMs / 1000).toFixed(1)}s
+                        {s.nodeSimLatencyMs !== null ? ` · ~${s.nodeSimLatencyMs}ms` : ""}
                       </span>
                     </button>
                   </li>

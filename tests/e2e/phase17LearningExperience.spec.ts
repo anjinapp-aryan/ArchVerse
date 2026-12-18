@@ -51,6 +51,7 @@ test.describe("Phase 17 — Integrated Interactive Architecture Learning Journey
     // 3. Capability 2: Interactive Request Tracing (Play / Step / Sync)
     await page.getByTestId("journey-step-trace").click();
     await expect(page.getByTestId("request-trace-body")).toBeVisible();
+    await expect(page.getByTestId("trace-mode-badge")).toContainText("ARCH JOURNEY");
     await expect(page.getByTestId("trace-step-breakdown")).toBeVisible();
     await page.getByTestId("trace-next-step").click();
     await page.getByTestId("trace-span-btn-span-05").click();
@@ -64,17 +65,21 @@ test.describe("Phase 17 — Integrated Interactive Architecture Learning Journey
     await expect(page.getByTestId("lld-cross-links")).toBeVisible();
     await page.screenshot({ path: join(SHOT_DIR, "1440x900-lld-conceptual-code.png") });
 
-    // Return to HLD before injecting failure
-    await page.getByTestId("lld-return-hld-button").click();
-    await expect(page.getByTestId("lesson-player")).toBeVisible();
-
-    // 5. Capability 4: Realistic Failure Demonstration + Before/During/After
+    // 5. Capability 4: Enter Failure Mode directly from LLD -> preserve & restore LLD context!
     await page.getByTestId("failure-learning-toggle").click();
     await expect(page.getByTestId("failure-learning-body")).toBeVisible();
     await page.getByTestId("failure-scenario-select").selectOption("redis-unavailable");
     await page.getByTestId("failure-inject-run").click();
+    await expect(page.getByTestId("lesson-player")).toBeVisible();
     await expect(page.getByTestId("failure-bda-comparison")).toBeVisible();
+    await expect(page.getByTestId("failure-preserved-context-banner")).toBeVisible();
     await page.screenshot({ path: join(SHOT_DIR, "1440x900-failure-demonstration.png") });
+
+    // Return explicitly to preserved LLD context, then return to HLD
+    await page.getByTestId("failure-return-context-btn").click();
+    await expect(page.getByTestId("lld-context-panel")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("lld-return-hld-button").click();
+    await expect(page.getByTestId("lesson-player")).toBeVisible();
 
     // 6. Capabilities 5 & 6: Navigate to Guided Challenge -> Progressive Hints -> Assessment -> Feedback -> Reference Comparison
     await page.getByTestId("journey-step-challenge").click();
@@ -92,8 +97,9 @@ test.describe("Phase 17 — Integrated Interactive Architecture Learning Journey
     await page.getByTestId("wb-reference-compare-toggle").click();
     await expect(page.getByTestId("wb-reference-comparison")).toBeVisible();
 
-    // Check Workbench Inspector Architecture Guide & Interactive Trace Stepper
+    // Check Workbench Inspector Architecture Guide & Interactive Request Execution Trace
     await page.getByTestId("wb-flow-tab-traces").click();
+    await expect(page.getByTestId("wb-trace-detail")).toContainText("Request Execution Trace");
     await expect(page.getByTestId("wb-trace-stepper")).toBeVisible({ timeout: 10_000 });
     await page.getByTestId("wb-trace-next").click();
     await page.screenshot({ path: join(SHOT_DIR, "1440x900-workbench-challenge-feedback.png") });
@@ -112,6 +118,46 @@ test.describe("Phase 17 — Integrated Interactive Architecture Learning Journey
     );
     expect(overflow).toBeLessThanOrEqual(0);
     await page.screenshot({ path: join(SHOT_DIR, "390x844-mobile-journey.png") });
+
+    expect(errors).toEqual([]);
+  });
+
+  test("preserves failure context across HLD demo scene, Labs, and Workbench", async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // A. From HLD demo scene (demo-server-rack) -> failure -> return to previous scene
+    await page.goto("/");
+    const mount = page.getByTestId("webgl-viewport-mount");
+    await expect(mount).toHaveAttribute("data-engine-status", "ready", { timeout: 30_000 });
+    await expect(mount).toHaveAttribute("data-active-scene", "demo-server-rack");
+
+    await page.getByTestId("failure-learning-toggle").click();
+    await page.getByTestId("failure-scenario-select").selectOption("database-unavailable");
+    await page.getByTestId("failure-inject-run").click();
+    await expect(mount).toHaveAttribute("data-active-scene", "lesson-request-journey");
+    await expect(page.getByTestId("failure-preserved-context-banner")).toContainText("demo-server-rack");
+
+    await page.getByTestId("failure-return-context-btn").click();
+    await expect(mount).toHaveAttribute("data-active-scene", "demo-server-rack");
+
+    // B. From Labs -> HLD Failure Guide -> Back to Lab
+    await page.goto("/labs/caching-lab");
+    await expect(page.getByTestId("lab-workspace")).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("lab-hld-failure-link").click();
+    await expect(page).toHaveURL(/\/lesson\?failureScenario=redis-unavailable/);
+    await expect(page.getByTestId("failure-return-external-link")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("failure-return-external-link").click();
+    await expect(page).toHaveURL(/\/labs\/caching-lab/);
+
+    // C. From Workbench -> HLD Failure Guide -> Back to Workbench
+    await page.goto("/workbench");
+    await expect(page.getByTestId("workbench-root")).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId("wb-hld-failure-link").click();
+    await expect(page).toHaveURL(/\/lesson\?failureScenario=database-unavailable/);
+    await expect(page.getByTestId("failure-return-external-link")).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId("failure-return-external-link").click();
+    await expect(page).toHaveURL(/\/workbench/);
 
     expect(errors).toEqual([]);
   });

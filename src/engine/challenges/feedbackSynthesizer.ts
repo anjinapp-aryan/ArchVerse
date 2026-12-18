@@ -1,4 +1,5 @@
 import { getCurriculumLesson } from "@/engine/learning/publicCurriculum";
+import { resolveConfigValue } from "@/engine/workbench/componentCatalog";
 import { parseArchitectureDocument } from "@/engine/workbench/serialization";
 import type { ArchitectureDocument, WorkbenchComponentKind } from "@/engine/workbench/workbenchTypes";
 import { assessChallenge } from "./assessChallenge";
@@ -75,7 +76,7 @@ function classifyRating(
   hasFailedRequired: boolean
 ): DimensionFeedbackRow["rating"] {
   if (score === null) return "Not evaluated";
-  if (hasFailedRequired && score < 100) return "Needs review";
+  if (hasFailedRequired) return "Needs review";
   if (score >= 90) return "Strong";
   if (score >= 70) return "Good";
   if (score >= 45) return "Needs improvement";
@@ -183,6 +184,49 @@ export function compareWithReferenceSolution(
     differences.push("Reference separates read and write edges conditionally (`read` vs `write`).");
   }
 
+  const learnerRoutingSet = new Set(
+    learnerDoc.nodes.map((n) => n.routing).filter((r): r is NonNullable<typeof r> => Boolean(r))
+  );
+  const refRoutingSet = new Set(
+    refDoc.nodes.map((n) => n.routing).filter((r): r is NonNullable<typeof r> => Boolean(r))
+  );
+  if (
+    [...learnerRoutingSet].some((r) => !refRoutingSet.has(r)) ||
+    [...refRoutingSet].some((r) => !learnerRoutingSet.has(r))
+  ) {
+    differences.push(
+      `Routing policies differ (yours: ${[...learnerRoutingSet].join(", ") || "default"}; reference: ${[...refRoutingSet].join(", ") || "default"}).`
+    );
+  }
+
+  const learnerSlots = learnerDoc.nodes.reduce(
+    (sum, n) =>
+      n.kind === "ClientCluster"
+        ? sum
+        : sum +
+          (resolveConfigValue(n.kind, n.config, "instances") ?? 1) *
+            (resolveConfigValue(n.kind, n.config, "concurrency") ?? 1),
+    0
+  );
+  const refSlots = refDoc.nodes.reduce(
+    (sum, n) =>
+      n.kind === "ClientCluster"
+        ? sum
+        : sum +
+          (resolveConfigValue(n.kind, n.config, "instances") ?? 1) *
+            (resolveConfigValue(n.kind, n.config, "concurrency") ?? 1),
+    0
+  );
+  if (learnerDoc.edges.length !== refDoc.edges.length) {
+    differences.push(
+      `Topology uses ${learnerDoc.edges.length} connections vs ${refDoc.edges.length} in the reference.`
+    );
+  } else if (learnerSlots !== refSlots && differences.length === 0) {
+    differences.push(
+      `Provisioned configuration differs (${learnerDoc.nodes.length} nodes / ${learnerSlots} configured slot product vs ${refSlots} in reference).`
+    );
+  }
+
   let alternativeAssessmentNote: string;
   if (learnerResult.passed && differences.length > 0) {
     alternativeAssessmentNote =
@@ -235,6 +279,8 @@ export function synthesizeLearnerFeedback(
   for (const issue of result.validationIssues) {
     if (issue.severity === "error") {
       missingOrIncorrect.push(`Validation error: ${issue.message}`);
+    } else if (issue.severity === "warning") {
+      missingOrIncorrect.push(`Topology warning: ${issue.message}`);
     }
   }
   for (const c of failedCriteria) {

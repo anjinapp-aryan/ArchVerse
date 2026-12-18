@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   FAILURE_LEARNING_SCENARIOS,
   computeFailureBeforeDuringAfter,
@@ -10,14 +11,24 @@ import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 
 export function FailureLearningPanel() {
   const activeFailureScenarioId = useWorkspaceStore((s) => s.activeFailureScenarioId);
+  const failurePreviousContext = useWorkspaceStore((s) => s.failurePreviousContext);
+  const externalReturnHref = useWorkspaceStore((s) => s.externalReturnHref);
   const runFailureScenario = useWorkspaceStore((s) => s.runFailureScenario);
   const clearFailureScenario = useWorkspaceStore((s) => s.clearFailureScenario);
+  const returnFromFailureScenario = useWorkspaceStore((s) => s.returnFromFailureScenario);
   const scrubTo = useWorkspaceStore((s) => s.scrubTo);
 
   const [selectedId, setSelectedId] = useState<string>(
     activeFailureScenarioId ?? FAILURE_LEARNING_SCENARIOS[0]!.id
   );
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(activeFailureScenarioId));
+
+  useEffect(() => {
+    if (activeFailureScenarioId) {
+      setSelectedId(activeFailureScenarioId);
+      setExpanded(true);
+    }
+  }, [activeFailureScenarioId]);
 
   const effectiveId = activeFailureScenarioId ?? selectedId;
   const scenario = useMemo(
@@ -44,7 +55,7 @@ export function FailureLearningPanel() {
         aria-expanded={expanded}
         aria-controls="failure-learning-body"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[11px] font-semibold text-[#fcd34d] hover:bg-[var(--desk)]"
+        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left font-mono text-[11px] font-semibold text-[#fcd34d] hover:bg-[var(--desk)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
       >
         <span className="flex items-center gap-1.5">
           <span className="border border-[var(--flow-alert)] bg-[#2e2410] px-1 py-px text-[10px] uppercase">
@@ -85,6 +96,11 @@ export function FailureLearningPanel() {
 
           <p className="text-[var(--ink-2)]">{scenario.summary}</p>
 
+          <div role="status" aria-live="polite" className="sr-only">
+            {activeFailureScenarioId
+              ? `Active failure demonstration: ${scenario.title}`
+              : "No active failure demonstration"}
+          </div>
           <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
             <button
               type="button"
@@ -93,7 +109,7 @@ export function FailureLearningPanel() {
                 setSelectedId(scenario.id);
                 runFailureScenario(scenario.id);
               }}
-              className="border border-[var(--flow-critical)] bg-[#34141c] px-2.5 py-1 font-semibold text-[#ff8f9b] hover:bg-[var(--flow-critical)] hover:text-white"
+              className="border border-[var(--flow-critical)] bg-[#34141c] px-2.5 py-1 font-semibold text-[#ff8f9b] hover:bg-[var(--flow-critical)] hover:text-[#ffffff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
             >
               Inject &amp; Inspect Failure
             </button>
@@ -102,12 +118,63 @@ export function FailureLearningPanel() {
                 type="button"
                 data-testid="failure-clear-btn"
                 onClick={clearFailureScenario}
-                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-1 text-[var(--ink-2)] hover:border-[var(--ink)]"
+                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-1 text-[var(--ink-2)] hover:border-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
               >
                 Restore Healthy
               </button>
             )}
+            {failurePreviousContext && (
+              <button
+                type="button"
+                data-testid="failure-return-context-btn"
+                onClick={returnFromFailureScenario}
+                className="border border-[var(--flow-sync)] bg-[#0f2547] px-2 py-1 font-semibold text-[#7dc0ff] hover:bg-[var(--flow-sync)] hover:text-[#ffffff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
+              >
+                ← Return to Previous Context
+              </button>
+            )}
           </div>
+
+          {(failurePreviousContext || externalReturnHref) && (
+            <div
+              data-testid="failure-preserved-context-banner"
+              className="flex flex-wrap items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#0f2547]/60 px-2 py-1.5 font-mono text-[10.5px] text-[#9ccfff]"
+            >
+              <span>
+                {failurePreviousContext ? (
+                  <>
+                    Preserved:{" "}
+                    <strong>
+                      {failurePreviousContext.wasInLld && failurePreviousContext.lldBlueprintId
+                        ? `LLD (${failurePreviousContext.lldBlueprintId})`
+                        : failurePreviousContext.activeSceneId}
+                    </strong>
+                    {failurePreviousContext.selectedTarget
+                      ? ` · ${failurePreviousContext.selectedTarget.id}`
+                      : ""}
+                    {` · t=${(failurePreviousContext.currentTimeMs / 1000).toFixed(1)}s`}
+                    {failurePreviousContext.viewportMode === "2d" ? " · 2D" : ""}
+                  </>
+                ) : (
+                  "Entered from external workspace"
+                )}
+              </span>
+              {externalReturnHref && (
+                <Link
+                  href={externalReturnHref}
+                  data-testid="failure-return-external-link"
+                  className="font-semibold text-[#7dc0ff] underline hover:text-[#ffffff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
+                >
+                  ← Back to{" "}
+                  {externalReturnHref.startsWith("/labs")
+                    ? "Lab"
+                    : externalReturnHref.startsWith("/workbench")
+                      ? "Workbench"
+                      : "Previous Page"}
+                </Link>
+              )}
+            </div>
+          )}
 
           {/* Before / During / After Quantitative Comparison */}
           {comparison && (

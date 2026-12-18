@@ -123,8 +123,21 @@ export function LabWorkspace({ labId }: { readonly labId: string }) {
           <h1 style={{ margin: "4px 0 2px", fontSize: 24 }}>{lab.title}</h1>
           <p style={{ margin: 0, color: "var(--ink-2)" }}>{lab.subtitle}</p>
         </div>
-        <div style={{ ...mono, fontSize: 12, color: "var(--ink-3)" }} data-testid="lab-seed">
-          seed {lab.seed} · tick {lab.tickMs} ms
+        <div style={{ ...mono, fontSize: 12, color: "var(--ink-3)", display: "flex", gap: 12, alignItems: "center" }} data-testid="lab-seed">
+          <span>seed {lab.seed} · tick {lab.tickMs} ms</span>
+          <Link
+            href={`/lesson?failureScenario=${encodeURIComponent(
+              lab.id.includes("cach")
+                ? "redis-unavailable"
+                : lab.id.includes("queue") || lab.id.includes("kafka")
+                  ? "consumer-lag-backlog"
+                  : "traffic-spike"
+            )}&returnTo=${encodeURIComponent(`/labs/${lab.id}`)}`}
+            data-testid="lab-hld-failure-link"
+            style={{ color: "var(--flow-sync)", textDecoration: "underline" }}
+          >
+            HLD Failure Guide ↗
+          </Link>
         </div>
       </header>
 

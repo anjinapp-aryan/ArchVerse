@@ -26,6 +26,9 @@ export interface TraceSpanStep {
   readonly resultReason: string;
   readonly nextStepTitle: string | null;
   readonly learningPoint: string;
+  /** Node processing latency from SimulationFrameState (node-level average, not per-span telemetry). */
+  readonly nodeSimLatencyMs: number | null;
+  /** Kept null for Architecture Journey steps because Lesson SimulationEngine does not emit FlowEngine per-span durations. */
   readonly durationMs: number | null;
   readonly retryCount: number;
   readonly dependencyCalls: readonly string[];
@@ -33,9 +36,11 @@ export interface TraceSpanStep {
 }
 
 export interface InteractiveRequestTrace {
+  readonly traceKind: "architecture-journey";
   readonly traceId: string;
   readonly requestId: string;
-  readonly telemetrySource: "live-simulation-request" | "deterministic-step-trace";
+  readonly observedSimPacketId: string | null;
+  readonly telemetrySource: "architecture-journey-sim" | "architecture-journey-lesson";
   readonly activeSpanIndex: number;
   readonly totalSpans: number;
   readonly progressPct: number;
@@ -133,9 +138,15 @@ function countRetriesOrDrops(
 }
 
 function resolveTraceIds(
+  lesson: LessonDefinition,
   simFrame: SimulationFrameState,
   activeStep: LessonStep
-): { readonly traceId: string; readonly requestId: string; readonly source: InteractiveRequestTrace["telemetrySource"] } {
+): {
+  readonly traceId: string;
+  readonly requestId: string;
+  readonly observedSimPacketId: string | null;
+  readonly source: InteractiveRequestTrace["telemetrySource"];
+} {
   const activePacket =
     simFrame.packets.find(
       (p) =>
@@ -143,41 +154,32 @@ function resolveTraceIds(
         p.targetNodeId === activeStep.primaryComponentId
     ) ?? simFrame.packets[0];
 
-  if (activePacket) {
-    return {
-      requestId: activePacket.requestId,
-      traceId: `trace-${simFrame.seed}-${activePacket.requestId}`,
-      source: "live-simulation-request",
-    };
-  }
+  const recentReqEvent = activePacket
+    ? undefined
+    : [...simFrame.events]
+        .reverse()
+        .find(
+          (ev) =>
+            ev.timestampMs <= simFrame.time.currentMs &&
+            typeof ev.requestId === "string" &&
+            ev.requestId.length > 0
+        );
 
-  const recentReqEvent = [...simFrame.events]
-    .reverse()
-    .find(
-      (ev) =>
-        ev.timestampMs <= simFrame.time.currentMs &&
-        typeof ev.requestId === "string" &&
-        ev.requestId.length > 0
-    );
-
-  if (recentReqEvent?.requestId) {
-    return {
-      requestId: recentReqEvent.requestId,
-      traceId: `trace-${simFrame.seed}-${recentReqEvent.requestId}`,
-      source: "live-simulation-request",
-    };
-  }
+  const observedSimPacketId = activePacket?.requestId ?? recentReqEvent?.requestId ?? null;
+  const hasSimNodes = Object.keys(simFrame.nodes).length > 0;
 
   return {
-    requestId: `req-${activeStep.chapterId}-${activeStep.order}`,
-    traceId: `trace-${simFrame.seed}-${activeStep.id}`,
-    source: "deterministic-step-trace",
+    traceId: `journey-${lesson.id}`,
+    requestId: `step-${activeStep.id}`,
+    observedSimPacketId,
+    source: hasSimNodes ? "architecture-journey-sim" : "architecture-journey-lesson",
   };
 }
 
 /**
- * Pure derivation of an interactive request trace synchronized to the active
- * lesson timeline and deterministic SimulationFrameState.
+ * Pure derivation of an Architecture Journey Trace synchronized to the active
+ * lesson timeline and deterministic SimulationFrameState. This represents the
+ * lesson's hop sequence + node-level simulation metrics (not FlowEngine per-span telemetry).
  */
 export function deriveInteractiveRequestTrace(
   lesson: LessonDefinition,
@@ -197,7 +199,11 @@ export function deriveInteractiveRequestTrace(
     0,
     flatSteps.findIndex((s) => s.id === activeStep.id)
   );
-  const { traceId, requestId, source } = resolveTraceIds(simFrame, activeStep);
+  const { traceId, requestId, observedSimPacketId, source } = resolveTraceIds(
+    lesson,
+    simFrame,
+    activeStep
+  );
 
   const spans: TraceSpanStep[] = flatSteps.map((step, idx) => {
     const prevStep = idx > 0 ? flatSteps[idx - 1] : undefined;
@@ -253,7 +259,7 @@ export function deriveInteractiveRequestTrace(
           ? step.highlightConnectionIds
           : [];
 
-    const durationMs =
+    const nodeSimLatencyMs =
       nodeSim !== undefined
         ? Math.round(nodeSim.metrics.processingLatencyMs * 10) / 10
         : null;
@@ -281,7 +287,8 @@ export function deriveInteractiveRequestTrace(
       resultReason,
       nextStepTitle: nextStep ? nextStep.title : null,
       learningPoint: step.keyTakeaways[0] ?? step.deepDive,
-      durationMs,
+      nodeSimLatencyMs,
+      durationMs: null,
       retryCount: retries,
       dependencyCalls,
       errorInfo:
@@ -298,8 +305,10 @@ export function deriveInteractiveRequestTrace(
       : 100;
 
   return {
+    traceKind: "architecture-journey",
     traceId,
     requestId,
+    observedSimPacketId,
     telemetrySource: source,
     activeSpanIndex: activeIdx,
     totalSpans: spans.length,

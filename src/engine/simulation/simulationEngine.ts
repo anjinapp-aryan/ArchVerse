@@ -1053,6 +1053,26 @@ export class SimulationEngine {
       }
 
       if (completed.length === 0) {
+        // If queue-node buffered tasks while worker-pool was offline, resume draining once recovered.
+        if (
+          node.id === "queue-node" &&
+          nodeState.queue.length > 0 &&
+          state.nodeStates["worker-pool"]?.health !== "offline"
+        ) {
+          let dequeued = false;
+          while (
+            nodeState.workers.length < node.maxConcurrency &&
+            nodeState.queue.length > 0
+          ) {
+            const nextQueued = nodeState.queue.shift();
+            if (nextQueued === undefined) break;
+            dequeued = true;
+            this.startWorkerTask(state, nodeState, nextQueued, tickTimeMs);
+          }
+          if (dequeued) {
+            this.emitQueueUpdated(state, nodeState, tickTimeMs);
+          }
+        }
         continue;
       }
 
@@ -1080,8 +1100,11 @@ export class SimulationEngine {
         );
       }
 
-      // Refill freed worker slots from FIFO queue.
-      if (nodeState.queue.length > 0) {
+      // Refill freed worker slots from FIFO queue (hold queue-node backlog while worker-pool is offline).
+      const holdForOfflineConsumer =
+        node.id === "queue-node" &&
+        state.nodeStates["worker-pool"]?.health === "offline";
+      if (nodeState.queue.length > 0 && !holdForOfflineConsumer) {
         let dequeued = false;
         while (
           nodeState.workers.length < node.maxConcurrency &&
@@ -1912,6 +1935,27 @@ export class SimulationEngine {
       }
 
       case "rj-queue": {
+        if (state.nodeStates["worker-pool"]?.health === "offline") {
+          if (nodeState.queue.length < nodeState.node.maxQueueCapacity) {
+            nodeState.queue.push({
+              requestId: task.requestId,
+              requestSequence: task.requestSequence,
+              stage,
+              arrivedAtNodeMs: task.arrivedAtNodeMs,
+            });
+            this.emitQueueUpdated(state, nodeState, tickTimeMs);
+          } else {
+            this.dropAsyncTaskAtNode(
+              state,
+              nodeState,
+              task.requestId,
+              stage.kind,
+              tickTimeMs,
+              "queue-overflow"
+            );
+          }
+          return;
+        }
         state.eventLog.append({
           id: `evt-proc-done:${task.requestId}:${nodeState.node.id}:rj-queue`,
           timestampMs: tickTimeMs,
@@ -2204,7 +2248,14 @@ export class SimulationEngine {
       arrivedAtNodeMs: tickTimeMs,
     };
 
-    if (nodeState.workers.length < nodeState.node.maxConcurrency) {
+    const holdInQueueForOfflineConsumer =
+      stage.kind === "rj-queue" &&
+      state.nodeStates["worker-pool"]?.health === "offline";
+
+    if (
+      !holdInQueueForOfflineConsumer &&
+      nodeState.workers.length < nodeState.node.maxConcurrency
+    ) {
       this.startWorkerTask(state, nodeState, task, tickTimeMs);
       return;
     }

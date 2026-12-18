@@ -1,16 +1,30 @@
-import type { FlowSpan, RequestTrace } from "@/engine/simulation/flow/flowTypes";
+import type { FlowSpan, RequestTrace, SpanOutcome } from "@/engine/simulation/flow/flowTypes";
+
+export type TraceModelKind = "architecture-journey" | "request-execution";
 
 export interface WorkbenchTraceStepInfo {
+  readonly traceKind: "request-execution";
+  readonly traceId: string;
+  readonly spanId: string;
+  readonly parentSpanId: string | null;
   readonly span: FlowSpan;
   readonly index: number;
   readonly total: number;
+  readonly componentId: string;
   readonly componentLabel: string;
   readonly incomingFrom: string;
   readonly processingSummary: string;
   readonly outgoingAction: string;
   readonly dataExchanged: string;
+  readonly executionStatus: SpanOutcome | "pending";
   readonly resultLabel: string;
+  /** Time spent actively executing at this node (serviceEndMs - serviceStartMs). */
+  readonly serviceDurationMs: number | null;
+  /** Total span round-trip duration observed by caller (settledMs - sentMs). */
+  readonly totalDurationMs: number | null;
+  /** Backwards-compatible alias for serviceDurationMs ?? totalDurationMs. */
   readonly durationMs: number | null;
+  readonly childSpanIds: readonly number[];
   readonly learningPoint: string;
 }
 
@@ -23,19 +37,34 @@ export function buildWorkbenchTraceSteps(
   nodeLabels: Readonly<Record<string, string>>
 ): readonly WorkbenchTraceStepInfo[] {
   const byId = new Map<number, FlowSpan>(trace.spans.map((s) => [s.spanId, s]));
+  const childrenByParent = new Map<number, FlowSpan[]>();
+  for (const s of trace.spans) {
+    if (s.parentSpanId !== null) {
+      const list = childrenByParent.get(s.parentSpanId) ?? [];
+      list.push(s);
+      childrenByParent.set(s.parentSpanId, list);
+    }
+  }
   const total = trace.spans.length;
+  const traceId = `flow-req-${trace.requestId}`;
 
   return trace.spans.map((span, index) => {
     const label = nodeLabels[span.nodeId] ?? span.nodeId;
     const parent = span.parentSpanId !== null ? byId.get(span.parentSpanId) : undefined;
-    const incomingFrom = parent ? nodeLabels[parent.nodeId] ?? parent.nodeId : "Client Entry";
-    const nextSpan = index < total - 1 ? trace.spans[index + 1] : undefined;
-    const durationMs =
+    const children = childrenByParent.get(span.spanId) ?? [];
+    const incomingFrom = parent
+      ? `${nodeLabels[parent.nodeId] ?? parent.nodeId} (${span.mode}, span #${parent.spanId})`
+      : "Client Entry (root)";
+
+    const serviceDurationMs =
       span.serviceStartMs !== null && span.serviceEndMs !== null
         ? Math.round((span.serviceEndMs - span.serviceStartMs) * 10) / 10
-        : span.settledMs !== null
-          ? Math.round((span.settledMs - span.sentMs) * 10) / 10
-          : null;
+        : null;
+    const totalDurationMs =
+      span.settledMs !== null
+        ? Math.round((span.settledMs - span.sentMs) * 10) / 10
+        : null;
+    const durationMs = serviceDurationMs ?? totalDurationMs;
 
     const processingNotes: string[] = [];
     if (span.cache) processingNotes.push(`Cache ${span.cache}`);
@@ -49,11 +78,14 @@ export function buildWorkbenchTraceSteps(
         ? processingNotes.join(" · ")
         : `${trace.operation.toUpperCase()} operation executed at ${label}${span.routing ? ` (${span.routing} routing)` : ""}`;
 
-    const outgoingAction = nextSpan
-      ? `Next hop -> ${nodeLabels[nextSpan.nodeId] ?? nextSpan.nodeId} (${nextSpan.mode})`
-      : trace.messages.length > 0
-        ? `Async messages spawned (${trace.messages.length}) + return HTTP response`
-        : "Complete span and return response upstream";
+    const outgoingAction =
+      children.length > 0
+        ? `Calls ${children.map((c) => `${nodeLabels[c.nodeId] ?? c.nodeId} (${c.mode}, span #${c.spanId})`).join(", ")}`
+        : span.mode === "publish" && trace.messages.length > 0
+          ? `Broker appended; async messages (${trace.messages.length}) queued for consumers`
+          : parent
+            ? `Returns ${span.outcome} upstream to ${nodeLabels[parent.nodeId] ?? parent.nodeId} (span #${parent.spanId})`
+            : `Request settled (${trace.outcome})`;
 
     const learningPoint =
       span.cache === "hit"
@@ -69,16 +101,25 @@ export function buildWorkbenchTraceSteps(
                 : `Synchronous ${trace.operation} hop contributed ${durationMs !== null ? `${durationMs} ms` : "latency"} to the request critical path.`;
 
     return {
+      traceKind: "request-execution",
+      traceId,
+      spanId: `span-${span.spanId}`,
+      parentSpanId: span.parentSpanId !== null ? `span-${span.parentSpanId}` : null,
       span,
       index,
       total,
+      componentId: span.nodeId,
       componentLabel: label,
       incomingFrom,
       processingSummary,
       outgoingAction,
       dataExchanged: `${trace.operation.toUpperCase()} key=${trace.key}`,
+      executionStatus: span.outcome,
       resultLabel: span.failure ? `${span.outcome} (${span.failure.replace(/_/g, " ")})` : span.outcome,
+      serviceDurationMs,
+      totalDurationMs,
       durationMs,
+      childSpanIds: children.map((c) => c.spanId),
       learningPoint,
     };
   });

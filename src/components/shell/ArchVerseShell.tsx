@@ -52,6 +52,21 @@ export function ArchVerseShell({
     const isDynamicCurriculumLesson =
       Boolean(curriculumLessonParam) &&
       !getCurriculumLesson(curriculumLessonParam!);
+    const store = useWorkspaceStore.getState();
+    const failureScenarioParam = params.get("failureScenario");
+    const returnToParam = params.get("returnTo");
+    const safeReturnTo =
+      returnToParam && /^\/(?!\/)/.test(returnToParam) ? returnToParam : null;
+    if (safeReturnTo !== store.externalReturnHref) {
+      store.setExternalReturnHref(safeReturnTo);
+    }
+
+    if (failureScenarioParam) {
+      store.runFailureScenario(failureScenarioParam);
+      store.setMobilePanelTab("telemetry");
+      return;
+    }
+
     if (
       sceneParam === "demo-server-rack" ||
       sceneParam === "demo-distributed-web-platform" ||
@@ -61,7 +76,7 @@ export function ArchVerseShell({
     ) {
       return;
     }
-    const store = useWorkspaceStore.getState();
+
     if (initialSceneId === "lesson-request-journey") {
       if (store.activeSceneId !== "lesson-request-journey") {
         store.startRequestJourneyLesson();

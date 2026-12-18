@@ -258,12 +258,13 @@ function ResultView({
               className="wb-btn"
               data-testid="wb-reference-compare-toggle"
               aria-expanded={showReference}
+              aria-controls="wb-reference-comparison"
               onClick={() => setShowReference((v) => !v)}
             >
               {showReference ? "Hide Reference Solution Comparison" : "Compare with Reference Solution"}
             </button>
             {showReference && (
-              <div data-testid="wb-reference-comparison" style={{ marginTop: 8 }}>
+              <div id="wb-reference-comparison" data-testid="wb-reference-comparison" style={{ marginTop: 8 }}>
                 <p className="wb-note" style={{ fontWeight: 600 }}>
                   {feedback.referenceComparison.alternativeAssessmentNote}
                   {feedback.referenceComparison.referenceScore !== null
