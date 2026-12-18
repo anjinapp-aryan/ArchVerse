@@ -29,6 +29,7 @@ import {
   updateNode,
 } from "@/engine/workbench/graphOps";
 import { buildWorkbenchTraceSteps } from "@/engine/workbench/tracePlayback";
+import { useWorkbenchStore } from "@/state/useWorkbenchStore";
 import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -395,6 +396,94 @@ describe("Phase 17.1 — Verification & Refinement", () => {
         expect(hints[0]?.tier).toBe(1);
         expect(hints[hints.length - 1]?.tier).toBe(3);
       }
+    });
+  });
+
+  describe("5. Workbench Session Context & Unsaved-State Preservation", () => {
+    afterEach(() => {
+      useWorkbenchStore.getState().newDocument();
+      useWorkbenchStore.getState().setSessionContext(null);
+    });
+
+    it("tracks challenge sessionContext, preserves unsaved edits/config/routing/undo-redo, and isolates unrelated sessions", () => {
+      const challenge = getChallenge("api-caching")!;
+      const starter = instantiateChallengeStarter(challenge, { id: "wb-ctx-1", nowIso: NOW });
+      const store = useWorkbenchStore.getState();
+
+      store.loadDocument(starter, {
+        persisted: false,
+        context: { kind: "challenge", challengeId: "api-caching", attemptId: null },
+      });
+      expect(useWorkbenchStore.getState().sessionContext).toEqual({
+        kind: "challenge",
+        challengeId: "api-caching",
+        attemptId: null,
+      });
+
+      const cacheId = useWorkbenchStore.getState().addNode("CacheCluster", { x: 400, y: 120 });
+      expect(cacheId).not.toBeNull();
+      const connRes = useWorkbenchStore.getState().connect("service", cacheId!);
+      expect(connRes.ok).toBe(true);
+      useWorkbenchStore.getState().updateNode("service", { config: { instances: 4, concurrency: 16 } });
+      useWorkbenchStore.getState().setNodeRouting("service", "weighted");
+
+      const edited = useWorkbenchStore.getState();
+      expect(edited.dirty).toBe(true);
+      expect(edited.past.length).toBe(4);
+      expect(edited.document.nodes.some((n) => n.id === cacheId)).toBe(true);
+      expect(edited.document.edges.some((e) => e.source === "service" && e.target === cacheId)).toBe(true);
+      expect(edited.document.nodes.find((n) => n.id === "service")?.routing).toBe("weighted");
+      expect(edited.document.nodes.find((n) => n.id === "service")?.config.instances).toBe(4);
+
+      // Undo + Redo still work
+      useWorkbenchStore.getState().undo();
+      expect(useWorkbenchStore.getState().document.nodes.find((n) => n.id === "service")?.routing).toBeUndefined();
+      expect(useWorkbenchStore.getState().future.length).toBe(1);
+      useWorkbenchStore.getState().redo();
+      expect(useWorkbenchStore.getState().document.nodes.find((n) => n.id === "service")?.routing).toBe("weighted");
+
+      // Duplicate node preserves challenge sessionContext
+      const dupId = useWorkbenchStore.getState().duplicateNode(cacheId!);
+      expect(dupId).not.toBeNull();
+      expect(useWorkbenchStore.getState().sessionContext).toEqual({
+        kind: "challenge",
+        challengeId: "api-caching",
+        attemptId: null,
+      });
+
+      // Loading a different challenge isolates sessionContext and resets history
+      const other = getChallenge("read-replicas")!;
+      const otherStarter = instantiateChallengeStarter(other, { id: "wb-ctx-2", nowIso: NOW });
+      useWorkbenchStore.getState().loadDocument(otherStarter, {
+        persisted: false,
+        context: { kind: "challenge", challengeId: "read-replicas", attemptId: null },
+      });
+      const afterSwitch = useWorkbenchStore.getState();
+      expect(afterSwitch.sessionContext).toEqual({
+        kind: "challenge",
+        challengeId: "read-replicas",
+        attemptId: null,
+      });
+      expect(afterSwitch.dirty).toBe(false);
+      expect(afterSwitch.past).toHaveLength(0);
+      expect(afterSwitch.document.nodes.some((n) => n.id === cacheId)).toBe(false);
+
+      // In-page template/new design while in challenge mode keeps challenge sessionContext
+      // so remounting the challenge route does not overwrite the new design with starter.
+      expect(useWorkbenchStore.getState().loadTemplate("three-tier")).toBe(true);
+      expect(useWorkbenchStore.getState().sessionContext).toEqual({
+        kind: "challenge",
+        challengeId: "read-replicas",
+        attemptId: null,
+      });
+
+      // Explicit context switch to freeform (when leaving challenge mode for /workbench) resets cleanly
+      useWorkbenchStore.getState().newDocument("Custom Design", {
+        context: { kind: "freeform", architectureId: null },
+      });
+      const freeform = useWorkbenchStore.getState();
+      expect(freeform.sessionContext).toEqual({ kind: "freeform", architectureId: null });
+      expect(freeform.document.nodes).toHaveLength(0);
     });
   });
 });

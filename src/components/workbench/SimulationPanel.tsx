@@ -534,7 +534,7 @@ function Overview(props: {
   );
 }
 
-export function SimulationPanel() {
+export function SimulationPanel({ routeKey = "" }: { readonly routeKey?: string } = {}) {
   const rawDoc = useWorkbenchStore((s) => s.document);
   const flowWorkload = useWorkbenchStore((s) => s.flowWorkload);
   const flowFaults = useWorkbenchStore((s) => s.flowFaults);
@@ -763,12 +763,18 @@ export function SimulationPanel() {
     globalThis.document.getElementById(`wb-flow-tab-${id}`)?.focus();
   };
 
+  const isPersisted = useWorkbenchStore((s) => s.isPersisted);
   const [returnPath, setReturnPath] = useState("/workbench");
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setReturnPath(`${window.location.pathname}${window.location.search}`);
-    }
-  }, []);
+    const sync = () => {
+      if (typeof window !== "undefined") {
+        setReturnPath(`${window.location.pathname}${window.location.search}`);
+      }
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [routeKey, rawDoc.id, isPersisted]);
   const failureGuideHref = `/lesson?failureScenario=database-unavailable&returnTo=${encodeURIComponent(returnPath)}`;
 
   // ---- blocked ---------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ChallengeAttemptSummary, ChallengeDefinition, ChallengeProgress } from "@/engine/challenges/challengeTypes";
 import { getTieredHintsForChallenge } from "@/engine/challenges/feedbackSynthesizer";
+import { useWorkbenchStore } from "@/state/useWorkbenchStore";
 import { listChallengeAttempts, startChallenge } from "./challengeApi";
 import {
   DIFFICULTY_LABEL,
@@ -65,6 +66,12 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
     setStartError(null);
     try {
       await startChallenge(challenge.id);
+      if (progress && progress.attemptCount > 0) {
+        const wb = useWorkbenchStore.getState();
+        if (wb.sessionContext?.kind === "challenge" && wb.sessionContext.challengeId === challenge.id) {
+          wb.setSessionContext(null);
+        }
+      }
       router.push(`/workbench?challenge=${encodeURIComponent(challenge.id)}`);
     } catch (error) {
       setStartError(error instanceof Error ? error.message : "Could not start the challenge.");

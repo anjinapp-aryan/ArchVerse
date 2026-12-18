@@ -17,7 +17,7 @@ import type {
   CriterionStatus,
 } from "@/engine/challenges/challengeTypes";
 import { parseArchitectureDocument } from "@/engine/workbench/serialization";
-import { createWorkbenchId, useWorkbenchStore } from "@/state/useWorkbenchStore";
+import { createWorkbenchId, useWorkbenchStore, type WorkbenchSessionContext } from "@/state/useWorkbenchStore";
 import { getChallengeAttempt, submitChallengeAttempt } from "@/components/challenges/challengeApi";
 import { BASIS_LABEL, CRITERION_STATUS_LABEL, DIMENSION_LABEL, formatDate, lessonHref } from "@/components/challenges/challengeDisplay";
 
@@ -343,8 +343,21 @@ function ResultView({
   );
 }
 
+function matchesChallengeContext(
+  context: WorkbenchSessionContext | null,
+  challengeId: string,
+  attemptId: string | null
+): boolean {
+  return (
+    context?.kind === "challenge" &&
+    context.challengeId === challengeId &&
+    context.attemptId === attemptId
+  );
+}
+
 export function ChallengePanel({ challengeId, attemptId = null, open, onToggle }: ChallengePanelProps) {
   const challenge = getChallenge(challengeId);
+  const normalizedAttemptId = attemptId ?? null;
   const [shown, setShown] = useState<ShownResult | null>(null);
   const [busy, setBusy] = useState<"check" | "submit" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -353,21 +366,39 @@ export function ChallengePanel({ challengeId, attemptId = null, open, onToggle }
   const [ready, setReady] = useState(false);
   const submitting = useRef(false);
 
-  // Load the starter (or a past attempt's document) once, then mirror the assessment workload in the dock.
+  // Load the starter (or a past attempt's document) once per challenge session,
+  // preserving in-memory unsaved edits if the learner navigates away and returns.
   useEffect(() => {
     if (!challenge) return;
+    if (matchesChallengeContext(useWorkbenchStore.getState().sessionContext, challenge.id, normalizedAttemptId)) {
+      setReady(true);
+      return;
+    }
     let cancelled = false;
+    setShown(null);
+    setError(null);
+    setMessage(null);
+    setHintsShown(0);
+    setReady(false);
+    const challengeContext: WorkbenchSessionContext = {
+      kind: "challenge",
+      challengeId: challenge.id,
+      attemptId: normalizedAttemptId,
+    };
     const loadStarter = (note?: string) => {
-      useWorkbenchStore.getState().loadDocument(newStarter(challenge), { persisted: false });
+      useWorkbenchStore.getState().loadDocument(newStarter(challenge), {
+        persisted: false,
+        context: challengeContext,
+      });
       applyChallengeWorkload(challenge);
       if (note) setMessage(note);
       setReady(true);
     };
-    if (!attemptId) {
+    if (!normalizedAttemptId) {
       loadStarter();
       return;
     }
-    getChallengeAttempt(challenge.id, attemptId)
+    getChallengeAttempt(challenge.id, normalizedAttemptId)
       .then((attempt) => {
         if (cancelled) return;
         const parsed = parseArchitectureDocument(attempt.document);
@@ -375,7 +406,10 @@ export function ChallengePanel({ challengeId, attemptId = null, open, onToggle }
           loadStarter("That attempt's design could not be read. Loaded the starter instead.");
           return;
         }
-        useWorkbenchStore.getState().loadDocument({ ...parsed.doc, id: createWorkbenchId() }, { persisted: false });
+        useWorkbenchStore.getState().loadDocument(
+          { ...parsed.doc, id: createWorkbenchId() },
+          { persisted: false, context: challengeContext }
+        );
         applyChallengeWorkload(challenge);
         setShown({ result: attempt.result, documentSnapshot: parsed.doc, source: "saved", attemptId: attempt.attemptId, createdAtIso: attempt.createdAtIso });
         setMessage("Loaded the design from a previous attempt. Edit it and submit again to retry.");
@@ -387,7 +421,7 @@ export function ChallengePanel({ challengeId, attemptId = null, open, onToggle }
     return () => {
       cancelled = true;
     };
-  }, [challenge, attemptId]);
+  }, [challenge, normalizedAttemptId]);
 
   const selectNode = useCallback((id: string) => {
     useWorkbenchStore.getState().select({ type: "node", id });
@@ -450,7 +484,10 @@ export function ChallengePanel({ challengeId, attemptId = null, open, onToggle }
   const reset = () => {
     const state = useWorkbenchStore.getState();
     if (state.dirty && !window.confirm("Replace your current design with the starter? Unsaved edits will be lost.")) return;
-    state.loadDocument(newStarter(challenge), { persisted: false });
+    state.loadDocument(newStarter(challenge), {
+      persisted: false,
+      context: { kind: "challenge", challengeId: challenge.id, attemptId: normalizedAttemptId },
+    });
     applyChallengeWorkload(challenge);
     setShown(null);
     setHintsShown(0);

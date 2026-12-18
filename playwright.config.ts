@@ -21,8 +21,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `node node_modules/next/dist/bin/next start --port ${E2E_PORT} --hostname 127.0.0.1`,
-    url: E2E_BASE_URL,
+    command: `"${process.execPath}" node_modules/next/dist/bin/next start --port ${E2E_PORT} --hostname 127.0.0.1`,
+    url: `${E2E_BASE_URL}/api/health`,
     reuseExistingServer: process.env.ARCHVERSE_E2E_MANAGED_SERVER === "1" || !process.env.CI,
     timeout: 60_000,
     env: {
