@@ -2,6 +2,12 @@ import * as THREE from "three";
 import type { IResourceManager } from "@/engine/core/engineTypes";
 import type { InkPaletteColor } from "@/engine/materials/inkMaterials";
 import {
+  InfraKit,
+  applyInfraStatus,
+  createInfraDetailMaterial,
+  type InfraStatusUniforms,
+} from "@/engine/geometry/infrastructureKit";
+import {
   COPLANAR_SEPARATION_EPSILON,
   PRIMITIVE_PAD_HEIGHT,
   type PrimitiveAssetCache,
@@ -50,6 +56,14 @@ export interface InstancedPartOptions {
   readonly includeEdges?: boolean;
 }
 
+export interface DetailPartOptions {
+  readonly name?: string;
+  /** Draw the kit's merged ink edges (one extra draw call). Default true. */
+  readonly edges?: boolean;
+  /** Render into the key-light shadow map (an extra shadow-pass draw). Default false. */
+  readonly castShadow?: boolean;
+}
+
 export interface RegisterPartOptions {
   readonly partId: string;
   readonly label: string;
@@ -78,6 +92,18 @@ export interface PrimitiveAssemblyContext {
     material: THREE.Material,
     transforms: readonly InstancedTransform[],
     options?: InstancedPartOptions
+  ): THREE.Group;
+  /**
+   * Bakes a recognizable hardware assembly (many small pieces) into ONE
+   * vertex-coloured mesh (+ one optional merged ink-edge line set) using the
+   * shared infrastructure kit. `cacheKey` must identify the shape: primitives
+   * with the same key share one GPU buffer. Status LEDs in the kit follow this
+   * primitive's live health/utilization.
+   */
+  createDetailPart(
+    cacheKey: string,
+    build: (kit: InfraKit) => void,
+    options?: DetailPartOptions
   ): THREE.Group;
   registerPart(options: RegisterPartOptions): THREE.Object3D;
   registerShellMesh(mesh: THREE.Mesh): void;
@@ -361,6 +387,21 @@ export function buildPrimitiveInstance(
   const internalParts: PrimitiveInternalPart[] = [];
   const xrayShellMeshes: THREE.Mesh[] = [];
 
+  // Per-primitive detail material (lazily created): one shared shader program,
+  // per-primitive status uniforms so LEDs follow this primitive's health.
+  let detailMaterial: THREE.MeshToonMaterial | null = null;
+  let detailStatus: InfraStatusUniforms | null = null;
+  const getDetailMaterial = (): THREE.MeshToonMaterial => {
+    if (!detailMaterial) {
+      const created = createInfraDetailMaterial(
+        assets.materials.createInkMaterial({ color: "#ffffff" })
+      );
+      detailMaterial = created.material;
+      detailStatus = created.uniforms;
+    }
+    return detailMaterial;
+  };
+
   const ctx: PrimitiveAssemblyContext = {
     config,
     dimensions,
@@ -468,6 +509,31 @@ export function buildPrimitiveInstance(
 
       return group;
     },
+    createDetailPart(cacheKey, build, options = {}) {
+      const group = new THREE.Group();
+      if (options.name) {
+        group.name = options.name;
+      }
+      const built = assets.getInfraDetail(`${spec.type}:${cacheKey}`, () => {
+        const kit = new InfraKit(assets);
+        build(kit);
+        return kit.build(resources, (g) => assets.getEdgesGeometry(g, 30));
+      });
+      const mesh = new THREE.Mesh(built.geometry, getDetailMaterial());
+      mesh.name = options.name ? `${options.name}-detail` : "infra-detail";
+      // Detail sits inside/against a shell that already casts the silhouette
+      // shadow; skipping the shadow pass saves a draw call per detail part.
+      mesh.castShadow = options.castShadow ?? false;
+      mesh.receiveShadow = true;
+      mesh.userData.inkRole = "solid";
+      group.add(mesh);
+      if (built.edges && (options.edges ?? true)) {
+        const lines = new THREE.LineSegments(built.edges, assets.edgeMaterial);
+        lines.userData.inkRole = "edges";
+        group.add(lines);
+      }
+      return group;
+    },
     registerPart(options) {
       tagObjectTree(
         options.object,
@@ -570,6 +636,14 @@ export function buildPrimitiveInstance(
         utilizationMeterMesh.material = assets.getToonMaterial("ledStandby");
         utilizationMeterMesh.scale.x = 0.18;
       }
+      if (detailStatus) {
+        applyInfraStatus(
+          detailStatus,
+          binding.health,
+          binding.utilization,
+          binding.activeCount > 0 || binding.utilization > 0.08
+        );
+      }
       root.userData.lastSimulationBinding = binding;
     },
     setSelected(selected: boolean) {
@@ -584,6 +658,7 @@ export function buildPrimitiveInstance(
       // geometries and palette materials remain owned by PrimitiveAssetCache
       // and are torn down cleanly by ResourceManager.disposeScope("scene").
       shellMaterial.dispose();
+      (detailMaterial as THREE.Material | null)?.dispose();
       root.removeFromParent();
       root.clear();
     },

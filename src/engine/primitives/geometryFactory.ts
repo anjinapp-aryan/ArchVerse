@@ -6,6 +6,7 @@ import {
   toCreasedNormals,
 } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { IResourceManager } from "@/engine/core/engineTypes";
+import type { BuiltInfraDetail } from "@/engine/geometry/infrastructureKit";
 import {
   INK_HEX,
   type InkPaletteColor,
@@ -363,6 +364,7 @@ export class PrimitiveAssetCache {
 
   private readonly ownsMaterialLibrary: boolean;
   private readonly geometryCache = new Map<string, THREE.BufferGeometry>();
+  private readonly infraDetailCache = new Map<string, BuiltInfraDetail>();
   private readonly edgeCache = new WeakMap<
     THREE.BufferGeometry,
     Map<number, THREE.EdgesGeometry>
@@ -980,12 +982,31 @@ export class PrimitiveAssetCache {
     return this.portMaterials[direction];
   }
 
+  /**
+   * Returns the cached merged infrastructure-detail geometry for `key`,
+   * building it once with `factory`. Identical primitives (same type and
+   * dimensions) share one GPU buffer.
+   */
+  public getInfraDetail(
+    key: string,
+    factory: () => BuiltInfraDetail
+  ): BuiltInfraDetail {
+    const existing = this.infraDetailCache.get(key);
+    if (existing) {
+      return existing;
+    }
+    const built = factory();
+    this.infraDetailCache.set(key, built);
+    return built;
+  }
+
   public getGeometryCacheKeyCount(): number {
     return this.geometryCache.size;
   }
 
   public dispose(): void {
     this.geometryCache.clear();
+    this.infraDetailCache.clear();
     this.unitBox = null;
     this.unitCylinder = null;
     this.unitRing = null;

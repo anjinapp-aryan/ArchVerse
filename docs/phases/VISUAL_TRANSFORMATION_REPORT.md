@@ -1,3 +1,22 @@
+# Visual Transformation Report (Phase 16 update)
+
+## Phase 16: recognizable infrastructure
+
+Every one of the 15 primitives now has a recognizable hardware body, built with one reusable infrastructure kit. Scenes also got cheaper to draw.
+
+| Scene | Draw calls before | After |
+|---|---|---|
+| Request Journey lesson, rest | 396 | 246 |
+| Request Journey lesson, playback peak | 414 | 264 |
+| Request Journey lesson, recap | 408 | 258 |
+| Microservice Internals LLD (Phase 6 drill-down) | 285 | 197 |
+| Distributed Web Platform, rest | 493 (over budget) | 267 |
+| Demo server-rack scene | 60 | 60 |
+
+The budget stays at 415 and was not raised. Details, screenshots and the review are in [PHASE_16_COMPLETION_REPORT.md](PHASE_16_COMPLETION_REPORT.md).
+
+---
+
 # Visual Transformation Report (Phase 15)
 
 **Verdict: PASS WITH LIMITATIONS**

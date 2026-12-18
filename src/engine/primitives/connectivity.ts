@@ -60,9 +60,12 @@ export const PORT_TYPE_COLORS: Readonly<Record<PortType, string>> = {
   http: INK_PALETTE.accentBlue,
   network: "#22d3ee",
   database: INK_PALETTE.accentEmerald,
-  messaging: INK_PALETTE.accentAmber,
+  // Async messaging matches the semantic messaging hue and the async packet
+  // legend (violet); amber stays reserved for "slow / degraded".
+  messaging: "#a78bfa",
   cache: INK_PALETTE.copper,
-  replication: "#a78bfa",
+  // Replication: teal twin pipes (database family, distinct from sync DB calls).
+  replication: "#5eead4",
   generic: "#7d90b5",
 };
 
@@ -442,22 +445,71 @@ function samplePolylineAtFraction(
 }
 
 /**
- * Builds a merged tube (cylinders + elbow knuckles) along `points`. Exported
- * so non-`ConnectionManager` scenes (the demo rack) share the same thick
- * conduit look. The returned geometry is tracked in the `"scene"` scope.
+ * Conduit construction style, chosen from the connection's semantics:
+ * - `solid`: synchronous request/response (http, network, database, cache).
+ * - `segmented`: asynchronous messaging, drawn as a dashed tube so fire-and-
+ *   forget hops read differently from blocking calls.
+ * - `twin`: replication streams, drawn as two stacked thinner pipes.
+ * Every style is still ONE merged geometry, i.e. one draw call per conduit.
+ */
+export type FlowRailStyle = "solid" | "segmented" | "twin";
+
+export function flowRailStyleForPort(portType: PortType): FlowRailStyle {
+  if (portType === "messaging") return "segmented";
+  if (portType === "replication") return "twin";
+  return "solid";
+}
+
+const RAIL_DASH_LENGTH = 0.42;
+const RAIL_DASH_GAP = 0.2;
+const RAIL_COLLAR_SCALE = 1.55;
+const RAIL_COLLAR_LENGTH = 0.11;
+
+function pushTube(
+  parts: THREE.BufferGeometry[],
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  radius: number
+): void {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  if (len <= 1e-4) return;
+  dir.divideScalar(len);
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const quat = new THREE.Quaternion().setFromUnitVectors(UP_VECTOR, dir);
+  const cyl = new THREE.CylinderGeometry(
+    radius,
+    radius,
+    len,
+    RAIL_RADIAL_SEGMENTS,
+    1
+  );
+  cyl.applyMatrix4(new THREE.Matrix4().compose(mid, quat, UNIT_SCALE));
+  parts.push(cyl);
+}
+
+/**
+ * Builds a merged tube (cylinders + elbow knuckles + end collars) along
+ * `points`. Exported so non-`ConnectionManager` scenes (the demo rack) share
+ * the same thick conduit look. The returned geometry is tracked in the
+ * `"scene"` scope.
  */
 export function buildFlowRailGeometry(
   points: readonly Vec3Tuple[],
   resources: IResourceManager,
-  radius: number = RAIL_RADIUS
+  radius: number = RAIL_RADIUS,
+  style: FlowRailStyle = "solid"
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const startVec = new THREE.Vector3();
   const endVec = new THREE.Vector3();
   const dirVec = new THREE.Vector3();
-  const midVec = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
-  const matrix = new THREE.Matrix4();
+  const tmpA = new THREE.Vector3();
+  const tmpB = new THREE.Vector3();
+
+  const twinOffset = radius * 0.78;
+  const tubeRadius = style === "twin" ? radius * 0.6 : radius;
+  const lanes: readonly number[] = style === "twin" ? [-twinOffset, twinOffset] : [0];
 
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[i]!;
@@ -470,21 +522,41 @@ export function buildFlowRailGeometry(
     if (segLen <= 1e-4) {
       continue;
     }
-
     dirVec.divideScalar(segLen);
-    midVec.addVectors(startVec, endVec).multiplyScalar(0.5);
-    quat.setFromUnitVectors(UP_VECTOR, dirVec);
-    matrix.compose(midVec, quat, UNIT_SCALE);
 
-    const cyl = new THREE.CylinderGeometry(
-      radius,
-      radius,
-      segLen,
-      RAIL_RADIAL_SEGMENTS,
-      1
-    );
-    cyl.applyMatrix4(matrix);
-    parts.push(cyl);
+    if (style === "segmented") {
+      if (segLen <= RAIL_DASH_LENGTH) {
+        // Shorter than one dash: draw it whole instead of overshooting.
+        pushTube(parts, startVec, endVec, tubeRadius);
+        continue;
+      }
+      const period = RAIL_DASH_LENGTH + RAIL_DASH_GAP;
+      const dashes = Math.max(1, Math.floor((segLen + RAIL_DASH_GAP) / period));
+      const used = dashes * period - RAIL_DASH_GAP;
+      const lead = (segLen - used) * 0.5;
+      for (let d = 0; d < dashes; d++) {
+        const from = Math.max(0, lead + d * period);
+        tmpA.copy(startVec).addScaledVector(dirVec, from);
+        tmpB.copy(startVec).addScaledVector(dirVec, Math.min(segLen, from + RAIL_DASH_LENGTH));
+        pushTube(parts, tmpA, tmpB, tubeRadius);
+      }
+      continue;
+    }
+
+    if (style === "twin" && Math.abs(dirVec.y) > 0.9) {
+      // Vertical riser: stacked lanes would coincide, so draw one full pipe.
+      pushTube(parts, startVec, endVec, radius);
+      continue;
+    }
+    // Horizontal runs stack the twin lanes vertically so they stay parallel
+    // through every orthogonal turn.
+    for (const lane of lanes) {
+      tmpA.copy(startVec);
+      tmpB.copy(endVec);
+      tmpA.y += lane;
+      tmpB.y += lane;
+      pushTube(parts, tmpA, tmpB, tubeRadius);
+    }
   }
 
   // Add chamfered bend knuckles at interior polyline vertices so orthogonal elbows join cleanly.
@@ -495,9 +567,28 @@ export function buildFlowRailGeometry(
     if (distance3(prev, v) <= 1e-4 || distance3(v, next) <= 1e-4) {
       continue;
     }
-    const knuckle = new THREE.SphereGeometry(radius * 1.04, RAIL_RADIAL_SEGMENTS, 6);
+    // Twin pipes meet in one junction sphere that covers both lanes.
+    const knuckleRadius =
+      style === "twin" ? twinOffset + tubeRadius * 1.04 : tubeRadius * 1.04;
+    const knuckle = new THREE.SphereGeometry(knuckleRadius, RAIL_RADIAL_SEGMENTS, 6);
     knuckle.translate(v[0], v[1], v[2]);
     parts.push(knuckle);
+  }
+
+  // Connector collars where the conduit plugs into its source and target ports.
+  if (points.length >= 2) {
+    const ends: readonly [Vec3Tuple, Vec3Tuple][] = [
+      [points[0]!, points[1]!],
+      [points[points.length - 1]!, points[points.length - 2]!],
+    ];
+    for (const [end, inner] of ends) {
+      if (distance3(end, inner) <= RAIL_COLLAR_LENGTH * 2) continue;
+      startVec.set(end[0], end[1], end[2]);
+      dirVec.set(inner[0] - end[0], inner[1] - end[1], inner[2] - end[2]).normalize();
+      tmpA.copy(startVec).addScaledVector(dirVec, 0.02);
+      tmpB.copy(startVec).addScaledVector(dirVec, 0.02 + RAIL_COLLAR_LENGTH);
+      pushTube(parts, tmpA, tmpB, radius * RAIL_COLLAR_SCALE);
+    }
   }
 
   if (parts.length === 0) {
@@ -1211,7 +1302,12 @@ export class ConnectionManager {
       "scene"
     );
 
-    const railGeometry = buildFlowRailGeometry(points, this.resources);
+    const railGeometry = buildFlowRailGeometry(
+      points,
+      this.resources,
+      RAIL_RADIUS,
+      flowRailStyleForPort(sourcePort.portType)
+    );
     const baseRailMaterial = this.getSharedBaseRailMaterial(
       sourcePort.portType
     );

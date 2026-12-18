@@ -116,7 +116,13 @@ describe("Phase C LLD role accents", () => {
     const manager = new SceneManager(resources);
     const instance = manager.loadScene(createLldSceneDefinition(blueprint), "desktop");
     let renderables = 0;
-    const finColors = new Set<string>();
+    // Phase 16: ServiceNodes render as server racks whose accent pieces (rack
+    // ears, header strip) are baked into the kit's vertex colours.
+    const accentHexes = new Set(
+      blueprint.internalComponents.map((c) => resolveLldAccentHex(c).replace("#", "").toLowerCase())
+    );
+    const shownAccents = new Set<string>();
+    const tmp = new THREE.Color();
     instance.root.traverse((obj) => {
       if (
         obj instanceof THREE.Mesh ||
@@ -125,12 +131,16 @@ describe("Phase C LLD role accents", () => {
       ) {
         renderables++;
       }
-      if (obj instanceof THREE.InstancedMesh && obj.name === "compute-blade-fins-instanced") {
-        finColors.add((obj.material as THREE.MeshToonMaterial).color.getHexString());
+      if (obj instanceof THREE.Mesh && obj.name === "worker-thread-bars-detail") {
+        const color = obj.geometry.getAttribute("color");
+        for (let i = 0; i < color.count; i += 3) {
+          const hex = tmp.setRGB(color.getX(i), color.getY(i), color.getZ(i)).getHexString();
+          if (accentHexes.has(hex)) shownAccents.add(hex);
+        }
       }
     });
-    // Every ServiceNode-backed component shows its own fin colour.
-    expect(finColors.size).toBeGreaterThanOrEqual(8);
+    // Every ServiceNode-backed component shows its own role accent.
+    expect(shownAccents.size).toBeGreaterThanOrEqual(8);
     const annotations = instance.annotations;
     expect(annotations.every((a) => typeof a.accentColor === "string")).toBe(true);
     expect(renderables).toBeGreaterThan(0);
