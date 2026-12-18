@@ -1,24 +1,58 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
-  --paper: #f8f9fb;
-  --desk: #eef2f6;
-  --ink: #161b26;
-  --ink-2: #4a5263;
-  /* #5f6878 on --paper is ~5.4:1 (WCAG AA for small text). */
-  --ink-3: #5f6878;
-  --rule: #cfd6e0;
-  --rule-soft: #e4e9f0;
-  /* Sheet grid at ~40% of its original weight so content leads. */
-  --grid-minor: rgba(70, 110, 160, 0.025);
-  --grid-major: rgba(70, 110, 160, 0.045);
+  color-scheme: dark;
+  --paper: #070d1a;
+  --desk: #0a1222;
+  --ink: #e8eef9;
+  --ink-2: #b4c0d8;
+  --ink-3: #8fa0bf;
+  --rule: #26365a;
+  --rule-soft: #1a2640;
+  --grid-minor: rgba(80, 160, 255, 0.045);
+  --grid-major: rgba(80, 180, 255, 0.09);
 
-  --flow-sync: #2563eb;
-  --flow-response: #059669;
-  --flow-async: #7c3aed;
-  --flow-alert: #d97706;
-  --flow-critical: #dc2626;
+  /* Semantic component palette (shared by 3D, 2D, telemetry, inspection). */
+  --c-compute: #3b82f6;
+  --c-cache: #fb923c;
+  --c-database: #10d9a0;
+  --c-messaging: #a78bfa;
+  --c-network: #22d3ee;
+  --c-storage: #fbbf24;
+  --c-worker: #e879f9;
+  --c-failure: #ff5d6c;
+  --c-healthy: #4ade80;
+
+  --flow-sync: #38bdf8;
+  --flow-response: #34d399;
+  --flow-async: #a78bfa;
+  --flow-alert: #fbbf24;
+  --flow-critical: #ff5d6c;
+}
+
+/* Dark navy remap of the Tailwind neutrals: every existing bg-white /
+   slate-* utility flips to the dark scale without per-component edits. */
+@theme {
+  --color-white: #0e1627;
+  --color-slate-50: #0a111f;
+  --color-slate-100: #111b2e;
+  --color-slate-200: #1e2b45;
+  --color-slate-300: #2c3d5e;
+  --color-slate-400: #5d7096;
+  --color-slate-500: #8497ba;
+  --color-slate-600: #a9b8d4;
+  --color-slate-700: #c3cfe4;
+  --color-slate-800: #dbe3f1;
+  --color-slate-900: #eef2fa;
+  --color-slate-950: #f8faff;
+  /* Pale status washes become dark tints; their paired text is light. */
+  --color-blue-50: #0f2547;
+  --color-emerald-50: #0b2a26;
+  --color-amber-50: #2e2410;
+  --color-amber-100: #3d3214;
+  --color-red-50: #34141c;
+  --color-red-100: #4a1a24;
+  --color-violet-50: #231a45;
 }
 
 @theme inline {
@@ -29,6 +63,10 @@
 
 body {
   background-color: var(--paper);
+  background-image:
+    radial-gradient(1200px 600px at 20% -10%, rgba(59, 130, 246, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(167, 139, 250, 0.10), transparent 60%);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -99,8 +137,8 @@ body {
 
 /* Phase 11 lab deck */
 @keyframes lab-deck-pulse {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85), 0 0 0 0 rgba(37, 99, 235, 0.35); }
-  50% { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85), 0 0 0 7px rgba(37, 99, 235, 0); }
+  0%, 100% { box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.9), 0 0 0 0 rgba(56, 189, 248, 0.4); }
+  50% { box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.9), 0 0 0 7px rgba(37, 99, 235, 0); }
 }
 .lab-deck-pulse {
   animation: lab-deck-pulse 1.4s ease-in-out infinite;
@@ -108,7 +146,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .lab-deck-pulse {
     animation: none;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.85);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.9);
   }
 }
 .lab-deck {
@@ -359,7 +397,7 @@ body {
   border: 1px solid currentColor;
 }
 .lab-deck-sev[data-severity="critical"] { color: var(--flow-critical); }
-.lab-deck-sev[data-severity="warning"] { color: #92400e; }
+.lab-deck-sev[data-severity="warning"] { color: #fbbf24; }
 .lab-deck-trigger-state {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -472,8 +510,20 @@ body {
 
 /* Phase 11.4 a11y: schematic edge keyboard focus ring */
 .schematic-edge:focus-visible .schematic-edge-focus {
-  stroke: #2563eb;
+  stroke: #38bdf8;
 }
 .lab-deck-trigger[aria-disabled="true"] {
   cursor: not-allowed;
 }
+
+/* React Flow chrome on the dark sheet */
+.react-flow__controls button {
+  background: var(--color-white, #0e1627);
+  border-color: var(--rule);
+  fill: var(--ink);
+  color: var(--ink);
+}
+.react-flow__controls button:hover { background: #16223c; }
+.react-flow__minimap { background: #0a1222; }
+.react-flow__minimap-mask { fill: rgba(5, 9, 18, 0.65); }
+.react-flow__attribution { background: transparent; }

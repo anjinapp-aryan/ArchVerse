@@ -226,7 +226,7 @@ export function DashboardView() {
                 className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
                   isGuest
                     ? "border-slate-300 bg-slate-50 text-slate-700"
-                    : "border-blue-700 bg-blue-50 text-blue-800"
+                    : "border-blue-700 bg-blue-50 text-[#7dc0ff]"
                 }`}
               >
                 {isGuest ? "Guest Session" : "Registered Learner"}
@@ -247,7 +247,7 @@ export function DashboardView() {
             {isGuest ? (
               <Link
                 href="/register"
-                className="border border-blue-700 bg-blue-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-blue-800 hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="border border-blue-700 bg-blue-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Save Progress to Account →
               </Link>
@@ -318,7 +318,7 @@ export function DashboardView() {
           data-testid="dashboard-empty-state"
           className="border border-slate-300 bg-white p-6 text-center sm:p-8"
         >
-          <span className="border border-blue-700 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+          <span className="border border-blue-700 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
             Ready to Begin
           </span>
           <h2 className="mt-3 text-lg font-semibold text-slate-950">
@@ -338,7 +338,7 @@ export function DashboardView() {
             </Link>
             <Link
               href="/lesson"
-              className="border border-blue-700 bg-blue-50 px-4 py-2 font-mono text-xs font-semibold text-blue-800 hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+              className="border border-blue-700 bg-blue-50 px-4 py-2 font-mono text-xs font-semibold text-[#7dc0ff] hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
               Launch Interactive 3D Lesson
             </Link>
@@ -360,7 +360,7 @@ export function DashboardView() {
                 className="flex flex-col justify-between border border-blue-700 bg-white p-4 sm:p-5"
               >
                 <div>
-                  <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+                  <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                     Continue Learning
                   </span>
                   <h2 className="mt-2.5 text-base font-semibold text-slate-950">
@@ -441,7 +441,7 @@ export function DashboardView() {
               </h2>
               <Link
                 href="/learn"
-                className="font-mono text-[11px] font-medium text-blue-800 hover:underline"
+                className="font-mono text-[11px] font-medium text-[#7dc0ff] hover:underline"
               >
                 Explore All Paths →
               </Link>
@@ -453,7 +453,7 @@ export function DashboardView() {
                 learning path yet.{" "}
                 <Link
                   href="/learn"
-                  className="font-semibold text-blue-800 hover:underline"
+                  className="font-semibold text-[#7dc0ff] hover:underline"
                 >
                   Browse paths to enroll →
                 </Link>
@@ -482,7 +482,7 @@ export function DashboardView() {
                         <h3 className="mt-2.5 text-base font-semibold text-slate-950">
                           <Link
                             href={`/learn/${pathDef.id}`}
-                            className="hover:text-blue-800 hover:underline"
+                            className="hover:text-[#7dc0ff] hover:underline"
                           >
                             {pathDef.title}
                           </Link>
@@ -537,7 +537,7 @@ export function DashboardView() {
                       <div className="min-w-0">
                         <Link
                           href={`/learn/${item.pathId}/${item.courseId}/${item.lessonId}`}
-                          className="block truncate text-xs font-semibold text-slate-950 hover:text-blue-800 hover:underline"
+                          className="block truncate text-xs font-semibold text-slate-950 hover:text-[#7dc0ff] hover:underline"
                         >
                           {item.lessonTitle}
                         </Link>
@@ -545,7 +545,7 @@ export function DashboardView() {
                           {item.pathTitle} · {item.courseTitle}
                         </span>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-emerald-800">
+                      <span className="shrink-0 font-mono text-[11px] text-[#6ee7b7]">
                         ✓ {formatIsoDateTime(item.completedAtIso)}
                       </span>
                     </li>
@@ -586,7 +586,7 @@ export function DashboardView() {
                           {lessonHref ? (
                             <Link
                               href={lessonHref}
-                              className="block truncate text-xs font-semibold text-slate-950 hover:text-blue-800 hover:underline"
+                              className="block truncate text-xs font-semibold text-slate-950 hover:text-[#7dc0ff] hover:underline"
                             >
                               {def?.title ?? attempt.assessmentId}
                             </Link>
@@ -607,8 +607,8 @@ export function DashboardView() {
                           <span
                             className={`border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${
                               attempt.passed
-                                ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                                : "border-amber-700 bg-amber-50 text-amber-900"
+                                ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                                : "border-amber-700 bg-amber-50 text-[#fcd34d]"
                             }`}
                           >
                             {attempt.passed ? "Passed" : "Review"}

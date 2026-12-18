@@ -58,12 +58,12 @@ export const CONDUIT_SELECTED_COLOR = FLOW_SEMANTIC_COLORS.request;
  */
 export const PORT_TYPE_COLORS: Readonly<Record<PortType, string>> = {
   http: INK_PALETTE.accentBlue,
-  network: "#3b78c8",
+  network: "#22d3ee",
   database: INK_PALETTE.accentEmerald,
   messaging: INK_PALETTE.accentAmber,
   cache: INK_PALETTE.copper,
-  replication: "#7b61c9",
-  generic: "#5e6b7d",
+  replication: "#a78bfa",
+  generic: "#7d90b5",
 };
 
 export type ConnectionValidationErrorCode =

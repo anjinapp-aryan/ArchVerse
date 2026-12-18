@@ -164,7 +164,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
       <nav aria-label="Breadcrumb" className="font-mono text-[11px] text-slate-600">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/learn" className="hover:text-blue-800 hover:underline">
+            <Link href="/learn" className="hover:text-[#7dc0ff] hover:underline">
               Paths
             </Link>
           </li>
@@ -201,7 +201,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
           </div>
           <div className="flex items-center gap-1.5">
             {enrolled && (
-              <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-blue-800">
+              <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#7dc0ff]">
                 Enrolled
               </span>
             )}
@@ -237,8 +237,8 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                     href={`/learn/${prereqId}`}
                     className={`border px-2 py-0.5 font-mono text-[11px] hover:underline ${
                       unmet
-                        ? "border-amber-300 bg-amber-50 text-amber-900"
-                        : "border-emerald-300 bg-emerald-50 text-emerald-900"
+                        ? "border-amber-300 bg-amber-50 text-[#fcd34d]"
+                        : "border-emerald-300 bg-emerald-50 text-[#6ee7b7]"
                     }`}
                   >
                     {unmet ? "Requires: " : "✓ "}
@@ -248,7 +248,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
               })}
             </div>
             {!unlocked && effectivePathProgress.unlockStatus.reason && (
-              <p className="mt-1.5 text-xs text-amber-900">
+              <p className="mt-1.5 text-xs text-[#fcd34d]">
                 {effectivePathProgress.unlockStatus.reason}
               </p>
             )}
@@ -285,7 +285,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                 type="button"
                 disabled={enrolling}
                 onClick={() => void handleEnroll()}
-                className="border border-blue-700 bg-blue-50 px-3.5 py-2 font-mono text-xs font-semibold text-blue-800 hover:bg-blue-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="border border-blue-700 bg-blue-50 px-3.5 py-2 font-mono text-xs font-semibold text-[#7dc0ff] hover:bg-blue-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 {enrolling ? "Enrolling..." : "Enroll in Path"}
               </button>
@@ -344,7 +344,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                     <h3 className="mt-2 text-base font-semibold text-slate-950">
                       <Link
                         href={`/learn/${path.id}/${course.id}`}
-                        className="hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                        className="hover:text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                       >
                         {course.title}
                       </Link>
@@ -375,7 +375,7 @@ export function PathDetailView({ pathId }: { readonly pathId: string }) {
                 )}
 
                 {!courseUnlocked && dc?.unlockStatus.reason && (
-                  <p className="mt-2 border-l-2 border-amber-600 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                  <p className="mt-2 border-l-2 border-amber-600 bg-amber-50 px-2.5 py-1.5 text-xs text-[#fcd34d]">
                     {dc.unlockStatus.reason}
                   </p>
                 )}

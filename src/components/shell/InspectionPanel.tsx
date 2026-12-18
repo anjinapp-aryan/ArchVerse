@@ -14,9 +14,9 @@ import {
 } from "@/state/useWorkspaceStore";
 
 const HEALTH_BADGE_STYLES: Readonly<Record<SimulationHealth, string>> = {
-  healthy: "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]",
-  degraded: "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]",
-  offline: "border-[var(--flow-critical)] bg-[#fef2f2] text-[#991b1b]",
+  healthy: "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]",
+  degraded: "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]",
+  offline: "border-[var(--flow-critical)] bg-[#34141c] text-[#ff8f9b]",
 };
 
 function encodeSelectionValue(target: SelectionTarget): string {
@@ -289,7 +289,7 @@ export function InspectionPanel() {
               <button
                 type="button"
                 onClick={() => setSelectedTarget(null)}
-                className="font-mono text-[11px] text-[#1e40af] hover:underline"
+                className="font-mono text-[11px] text-[#7dc0ff] hover:underline"
               >
                 Clear
               </button>
@@ -371,7 +371,7 @@ export function InspectionPanel() {
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#7dc0ff]">
                 Simulation node · {fallbackNodeTelemetry.role}
               </div>
               <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -413,7 +413,7 @@ export function InspectionPanel() {
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#7dc0ff]">
                 {selectedPrimitive.category} · {selectedPrimitive.type}
               </div>
               <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -427,7 +427,7 @@ export function InspectionPanel() {
                 onClick={() =>
                   requestCameraFocus("focus-component", selectedPrimitive.id)
                 }
-                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
               >
                 Focus Camera
               </button>
@@ -444,7 +444,7 @@ export function InspectionPanel() {
           </div>
 
           {selectedInternalPart && (
-            <div className="border border-[var(--flow-sync)] bg-[#eff6ff] px-2 py-1 font-mono text-[11px] text-[#1e40af]">
+            <div className="border border-[var(--flow-sync)] bg-[#0f2547] px-2 py-1 font-mono text-[11px] text-[#7dc0ff]">
               Picked Part: <strong>{selectedInternalPart.label}</strong> (
               {selectedInternalPart.role})
             </div>
@@ -461,7 +461,7 @@ export function InspectionPanel() {
                     selectedPrimitive.type
                   )
                 }
-                className="w-full border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+                className="w-full border border-[var(--flow-sync)] bg-[#0f2547] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
               >
                 Explore LLD: {lldDrilldownResolution.blueprint.title}
               </button>
@@ -685,7 +685,7 @@ export function InspectionPanel() {
                     onClick={() =>
                       setSelectedTarget({ kind: "connection", id: conn.id })
                     }
-                    className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                    className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
                   >
                     {conn.label ?? conn.id}
                   </button>
@@ -704,7 +704,7 @@ export function InspectionPanel() {
         >
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#7dc0ff]">
                 Conduit · {selectedConnection.portType}
               </div>
               <h3 className="text-sm font-semibold text-[var(--ink)]">
@@ -720,7 +720,7 @@ export function InspectionPanel() {
               onClick={() =>
                 requestCameraFocus("focus-connection", selectedConnection.id)
               }
-              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
             >
               Focus Path
             </button>

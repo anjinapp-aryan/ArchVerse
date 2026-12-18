@@ -380,7 +380,7 @@ export function StudioBriefForm({
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
             AV-STUDIO · Content Brief Builder
           </p>
           <h2 className="mt-0.5 text-sm font-semibold text-slate-950">
@@ -409,7 +409,7 @@ export function StudioBriefForm({
               key={template.id}
               type="button"
               onClick={() => applyTemplate(template)}
-              className="border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-[11px] font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+              className="border border-slate-300 bg-slate-50 px-2 py-1 font-mono text-[11px] font-medium text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-[#9ccfff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
               {template.label}
             </button>
@@ -420,7 +420,7 @@ export function StudioBriefForm({
       {validationError && (
         <div
           role="alert"
-          className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900"
+          className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-[#ff8f9b]"
         >
           {validationError}
         </div>
@@ -678,7 +678,7 @@ export function StudioBriefForm({
           type="button"
           onClick={() => setShowFocusNotes((prev) => !prev)}
           aria-expanded={showFocusNotes}
-          className="font-mono text-[11px] font-medium text-blue-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          className="font-mono text-[11px] font-medium text-[#7dc0ff] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           {showFocusNotes
             ? "Hide Optional Focus Notes"
@@ -761,8 +761,8 @@ export function StudioBriefForm({
             <span
               className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
                 activeProviderInfo.configured
-                  ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                  : "border-amber-700 bg-amber-50 text-amber-900"
+                  ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                  : "border-amber-700 bg-amber-50 text-[#fcd34d]"
               }`}
             >
               {activeProviderInfo.configured ? "Configured" : "Not Configured"}

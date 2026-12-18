@@ -153,7 +153,7 @@ export function LldContextPanel() {
       {/* Blueprint identity & learning framing */}
       <div className="border border-[var(--rule)] bg-[var(--desk)] p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+          <span className="border border-[var(--flow-sync)] bg-[#0f2547] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
             LLD · Level {blueprint.hierarchyLevel}
           </span>
           <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-3)]">
@@ -172,8 +172,8 @@ export function LldContextPanel() {
           {blueprint.responsibility}
         </p>
 
-        <div className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#eff6ff]/70 px-2 py-1.5">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+        <div className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#0f2547]/70 px-2 py-1.5">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
             Conceptual Distinction
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
@@ -199,7 +199,7 @@ export function LldContextPanel() {
           <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
             Active Processing Stage
           </span>
-          <span className="border border-[var(--flow-async)] bg-[#f5f3ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5b21b6]">
+          <span className="border border-[var(--flow-async)] bg-[#231a45] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#c4b5fd]">
             Derived from simulation events
           </span>
         </div>
@@ -284,7 +284,7 @@ export function LldContextPanel() {
                 data-active={isActive ? "true" : "false"}
                 className={`border px-2 py-1 ${
                   isActive
-                    ? "border-[var(--flow-sync)] bg-[#eff6ff]"
+                    ? "border-[var(--flow-sync)] bg-[#0f2547]"
                     : "border-[var(--rule-soft)] bg-[var(--desk)]/60"
                 }`}
               >
@@ -297,7 +297,7 @@ export function LldContextPanel() {
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {isActive && (
-                      <span className="border border-[#1e40af] bg-[var(--flow-sync)] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-white">
+                      <span className="border border-[#7dc0ff] bg-[var(--flow-sync)] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-white">
                         Active
                       </span>
                     )}
@@ -323,12 +323,12 @@ export function LldContextPanel() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+              <div className="flex flex-wrap items-center gap-1 font-mono text-[11px] uppercase tracking-wider text-[#7dc0ff]">
                 <span>
                   {selectedComponent.role} · {selectedComponent.classification}
                 </span>
                 {selectedComponent.optional && (
-                  <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 text-[11px] font-semibold text-[#92400e]">
+                  <span className="border border-[var(--flow-alert)] bg-[#2e2410] px-1 py-0.5 text-[11px] font-semibold text-[#fcd34d]">
                     Optional
                   </span>
                 )}
@@ -347,7 +347,7 @@ export function LldContextPanel() {
                 onClick={() =>
                   requestCameraFocus("focus-component", selectedComponent.id)
                 }
-                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
               >
                 Focus Component
               </button>
@@ -359,7 +359,7 @@ export function LldContextPanel() {
                 className={`border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors ${
                   lldHighlightDependencies
                     ? "border-[var(--flow-sync)] bg-[var(--flow-sync)] text-white"
-                    : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                    : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
                 }`}
               >
                 Highlight Dependencies
@@ -369,7 +369,7 @@ export function LldContextPanel() {
                   type="button"
                   data-testid="lld-enter-nested"
                   onClick={() => enterNestedLld(selectedComponent.id)}
-                  className="border border-[var(--flow-sync)] bg-[#eff6ff] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+                  className="border border-[var(--flow-sync)] bg-[#0f2547] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
                 >
                   Open Nested LLD
                 </button>
@@ -454,7 +454,7 @@ export function LldContextPanel() {
                               id: conn.id,
                             })
                           }
-                          className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                          className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
                         >
                           {conn.label} ({conn.kind})
                         </button>
@@ -476,7 +476,7 @@ export function LldContextPanel() {
                           <span className="font-semibold text-[var(--ink)]">
                             {dep.fromComponentId} → {dep.toComponentId}
                           </span>{" "}
-                          <span className="uppercase text-[#1e40af]">
+                          <span className="uppercase text-[#7dc0ff]">
                             [{dep.kind}]
                           </span>
                           <div className="mt-0.5 font-sans text-[11px] text-[var(--ink-2)]">
@@ -498,7 +498,7 @@ export function LldContextPanel() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="font-mono text-[11px] uppercase tracking-wider text-[#1e40af]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#7dc0ff]">
                 {selectedConnection.kind} · {selectedConnection.direction}
               </div>
               <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -511,7 +511,7 @@ export function LldContextPanel() {
               onClick={() =>
                 requestCameraFocus("focus-connection", selectedConnection.id)
               }
-              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+              className="shrink-0 border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
             >
               Focus Connection
             </button>
@@ -569,7 +569,7 @@ export function LldContextPanel() {
                 onClick={() =>
                   setSelectedTarget({ kind: "primitive", id: comp.id })
                 }
-                className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)] transition-colors hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
               >
                 {comp.shortLabel ?? comp.name}
               </button>
@@ -630,7 +630,7 @@ export function LldContextPanel() {
                 data-testid={`lld-quiz-${quiz.id}`}
                 className="border border-[var(--rule)] bg-[var(--desk)] p-2.5"
               >
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                   LLD Knowledge Check
                 </div>
                 <p className="mt-1 text-xs font-medium text-[var(--ink)]">
@@ -651,8 +651,8 @@ export function LldContextPanel() {
                         className={`flex cursor-pointer items-start gap-2 border px-2 py-1.5 text-[11px] transition-colors ${
                           isSelected
                             ? answer.isCorrect
-                              ? "border-[var(--flow-response)] bg-[#ecfdf5] font-medium text-[#065f46]"
-                              : "border-[var(--flow-critical)] bg-[#fef2f2] font-medium text-[#991b1b]"
+                              ? "border-[var(--flow-response)] bg-[#0b2a26] font-medium text-[#6ee7b7]"
+                              : "border-[var(--flow-critical)] bg-[#34141c] font-medium text-[#ff8f9b]"
                             : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                         }`}
                       >
@@ -683,8 +683,8 @@ export function LldContextPanel() {
                     aria-live="polite"
                     className={`mt-2 border px-2 py-1.5 text-[11px] leading-relaxed ${
                       answer.isCorrect
-                        ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
-                        : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
+                        ? "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]"
+                        : "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]"
                     }`}
                   >
                     <div className="font-semibold">

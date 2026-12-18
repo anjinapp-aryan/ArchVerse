@@ -10,8 +10,8 @@ export interface LabTelemetryPanelProps {
 
 // Text colours chosen for AA contrast on paper; verdict also carries a glyph.
 const VERDICT_COLOR = {
-  improved: "#065f46",
-  regressed: "#991b1b",
+  improved: "#6ee7b7",
+  regressed: "#ff8f9b",
   unchanged: "var(--ink-3)",
 } as const;
 

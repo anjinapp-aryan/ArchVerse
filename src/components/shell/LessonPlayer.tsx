@@ -22,15 +22,15 @@ const FLOW_KIND_META: Readonly<
 > = {
   "synchronous-request": {
     label: "SYNC REQUEST",
-    className: "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]",
+    className: "border-[var(--flow-sync)] bg-[#0f2547] text-[#7dc0ff]",
   },
   "synchronous-response": {
     label: "SYNC RESPONSE",
-    className: "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]",
+    className: "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]",
   },
   "asynchronous-background": {
     label: "ASYNC BACKGROUND",
-    className: "border-[var(--flow-async)] bg-[#f5f3ff] text-[#5b21b6]",
+    className: "border-[var(--flow-async)] bg-[#231a45] text-[#c4b5fd]",
   },
   mixed: {
     label: "MIXED",
@@ -173,7 +173,7 @@ export function LessonPlayer() {
         <div className="flex flex-wrap items-center gap-1">
           <span
             data-testid="lesson-chapter-badge"
-            className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#1e40af]"
+            className="border border-[var(--flow-sync)] bg-[#0f2547] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#7dc0ff]"
           >
             CH {String(activeChapter.order).padStart(2, "0")} /{" "}
             {String(totalChapters).padStart(2, "0")}
@@ -194,7 +194,7 @@ export function LessonPlayer() {
           {lessonState.isLessonCompleted && (
             <span
               data-testid="lesson-complete-badge"
-              className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#065f46]"
+              className="border border-[var(--flow-response)] bg-[#0b2a26] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#6ee7b7]"
             >
               COMPLETE
             </span>
@@ -205,8 +205,8 @@ export function LessonPlayer() {
           data-testid="lesson-mode-badge"
           className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase ${
             lessonMode === "guided"
-              ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
-              : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
+              ? "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]"
+              : "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]"
           }`}
         >
           {lessonMode === "guided" ? "GUIDED" : "EXPLORATION"}
@@ -215,15 +215,15 @@ export function LessonPlayer() {
 
       {/* Explicit Return to Guided Mode Banner */}
       {lessonMode === "exploration" && (
-        <div className="flex items-center justify-between gap-2 border border-[var(--flow-alert)] bg-[#fffbeb] px-2.5 py-1.5">
-          <span className="font-mono text-[11px] text-[#92400e]">
+        <div className="flex items-center justify-between gap-2 border border-[var(--flow-alert)] bg-[#2e2410] px-2.5 py-1.5">
+          <span className="font-mono text-[11px] text-[#fcd34d]">
             Free camera exploration active
           </span>
           <button
             type="button"
             data-testid="return-to-guided-btn"
             onClick={returnToGuidedMode}
-            className="shrink-0 border border-[#92400e] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#92400e] hover:bg-[#92400e] hover:text-white"
+            className="shrink-0 border border-[#fcd34d] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#fcd34d] hover:bg-[#b45309] hover:text-white"
           >
             Return to Guided Mode
           </button>
@@ -256,7 +256,7 @@ export function LessonPlayer() {
         </p>
 
         {activeStep.inspectHint && (
-          <p className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#eff6ff] py-1 pl-2 pr-1.5 text-[12px] leading-[1.45] text-[#1e3a8a]">
+          <p className="mt-2 border-l-2 border-[var(--flow-sync)] bg-[#0f2547] py-1 pl-2 pr-1.5 text-[12px] leading-[1.45] text-[#9ccfff]">
             {activeStep.inspectHint}
           </p>
         )}
@@ -301,7 +301,7 @@ export function LessonPlayer() {
               onClick={() =>
                 requestCameraFocus("focus-component", activeStep.primaryComponentId)
               }
-              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af]"
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#0f2547] hover:text-[#7dc0ff]"
             >
               Component
             </button>
@@ -315,7 +315,7 @@ export function LessonPlayer() {
                   requestCameraFocus("focus-connection", primaryConnectionId);
                 }
               }}
-              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af] disabled:cursor-not-allowed disabled:opacity-40"
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#0f2547] hover:text-[#7dc0ff] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Path
             </button>
@@ -324,7 +324,7 @@ export function LessonPlayer() {
               aria-label="Fit Architecture"
               title="Fit the whole architecture"
               onClick={() => requestCameraFocus("overview")}
-              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#eff6ff] hover:text-[#1e40af]"
+              className="px-2.5 py-1 font-mono text-[11px] text-[var(--ink-2)] transition-colors hover:bg-[#0f2547] hover:text-[#7dc0ff]"
             >
               Fit all
             </button>
@@ -401,7 +401,7 @@ export function LessonPlayer() {
                     id: activeStep.primaryComponentId,
                   })
                 }
-                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="border border-[var(--rule)] bg-[var(--desk)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
               >
                 Inspect Node
               </button>
@@ -439,7 +439,7 @@ export function LessonPlayer() {
       {/* Sync Indicator when User Inspects a Different Node */}
       {selectedTarget?.kind === "primitive" &&
         selectedTarget.id !== activeStep.primaryComponentId && (
-          <div className="flex items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1 font-mono text-[11px] text-[#1e40af]">
+          <div className="flex items-center justify-between gap-2 border border-[var(--flow-sync)] bg-[#0f2547] px-2.5 py-1 font-mono text-[11px] text-[#7dc0ff]">
             <span className="truncate">
               Atlas synced to selected node:{" "}
               <strong>
@@ -542,7 +542,7 @@ export function LessonPlayer() {
         <Link
           href={curriculumHref}
           data-testid="lesson-curriculum-link"
-          className="font-medium text-[#1e40af] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
+          className="font-medium text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--flow-sync)]"
         >
           Save / Resume in Curriculum
         </Link>

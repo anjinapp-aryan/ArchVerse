@@ -27,7 +27,7 @@ export function LldUnavailableBanner() {
       role="status"
       className="flex items-start justify-between gap-2 border border-amber-300 bg-amber-50 px-2.5 py-1.5"
     >
-      <p className="min-w-0 font-mono text-[11px] leading-relaxed text-amber-900">
+      <p className="min-w-0 font-mono text-[11px] leading-relaxed text-[#fcd34d]">
         <span className="mr-1 font-semibold uppercase tracking-wider">
           LLD unavailable
         </span>
@@ -38,7 +38,7 @@ export function LldUnavailableBanner() {
         data-testid="lld-dismiss-unavailable"
         aria-label="Dismiss LLD unavailable notice"
         onClick={dismissLldUnavailable}
-        className="shrink-0 border border-amber-800 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-900 hover:text-white"
+        className="shrink-0 border border-amber-800 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-[#fcd34d] transition-colors hover:bg-amber-900 hover:text-white"
       >
         Dismiss
       </button>
@@ -98,7 +98,7 @@ export function LldNavigationBar() {
           data-testid="lld-mode-badge"
           className={`shrink-0 border px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${
             isLld
-              ? "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]"
+              ? "border-[var(--flow-sync)] bg-[#0f2547] text-[#7dc0ff]"
               : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)]"
           }`}
         >
@@ -135,7 +135,7 @@ export function LldNavigationBar() {
                   className={`max-w-[12rem] truncate border px-1.5 py-0.5 uppercase tracking-wider transition-colors ${
                     crumb.isCurrent
                       ? "border-slate-900 bg-slate-900 font-semibold text-white"
-                      : "border-slate-300 bg-white text-slate-600 hover:border-blue-700 hover:text-blue-800"
+                      : "border-slate-300 bg-white text-slate-600 hover:border-blue-700 hover:text-[#7dc0ff]"
                   }`}
                 >
                   {crumb.title}

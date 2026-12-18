@@ -114,7 +114,7 @@ export function ExplanationPanel() {
             </h2>
           </div>
         </div>
-        <span className="shrink-0 border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#1e40af]">
+        <span className="shrink-0 border border-[var(--flow-sync)] bg-[#0f2547] px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-[#7dc0ff]">
           PHASE {String(activePhase.order).padStart(2, "0")} /{" "}
           {String(phases.length).padStart(2, "0")}
         </span>
@@ -163,7 +163,7 @@ export function ExplanationPanel() {
         type="button"
         data-testid="launch-request-journey-lesson"
         onClick={startRequestJourneyLesson}
-        className="w-full border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+        className="w-full border border-[var(--flow-sync)] bg-[#0f2547] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
       >
         Open Lesson 01: Request Journey
       </button>

@@ -143,7 +143,7 @@ export function DraftingHeader() {
               type="button"
               data-testid="header-lesson-01-btn"
               onClick={startRequestJourneyLesson}
-              className="inline-flex h-7 items-center border border-[var(--flow-sync)] bg-[#eff6ff] px-2 font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+              className="inline-flex h-7 items-center border border-[var(--flow-sync)] bg-[#0f2547] px-2 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
             >
               Lesson 01
             </button>
@@ -203,7 +203,7 @@ export function DraftingHeader() {
           {isInsideLld && lldCurrent && (
             <span
               data-testid="header-lld-indicator"
-              className="hidden max-w-[12rem] truncate border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af] xl:inline-block"
+              className="hidden max-w-[12rem] truncate border border-[var(--flow-sync)] bg-[#0f2547] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff] xl:inline-block"
               title={lldCurrent.title}
             >
               LLD · {lldCurrent.title}

@@ -4,9 +4,12 @@
 import * as THREE from "three";
 import type { IResourceManager, ResourceScope } from "@/engine/core/engineTypes";
 
-export const INK_HEX = "#161b26";
-export const PAPER_HEX = "#f8f9fb";
-export const INK_BRIGHTNESS_FLOOR_HEX = "#8f98a7";
+/** Dark navy outline ink: reads as a deep edge against vivid fills. */
+export const INK_HEX = "#050912";
+/** Light blueprint line color for grids, ticks and datum marks on the dark sheet. */
+export const GRID_LINE_HEX = "#4f86c6";
+export const PAPER_HEX = "#070d1a";
+export const INK_BRIGHTNESS_FLOOR_HEX = "#33415f";
 
 export type InkPaletteColor =
   | "chassis"
@@ -39,30 +42,30 @@ export type InkPaletteColor =
  * collapse into black voids beneath `#161b26` ink outlines.
  */
 export const INK_PALETTE: Readonly<Record<InkPaletteColor, string>> = {
-  chassis: "#c3ccd8",
-  alloy: "#eef1f5",
-  slate: "#a4afbe",
-  darkTrim: "#8f98a7",
-  ceramic: "#ffffff",
-  copper: "#d39a63",
-  accentBlue: "#4d8fe0",
-  accentEmerald: "#3ea882",
-  accentAmber: "#d99626",
-  accentRed: "#de5a47",
-  glass: "#8dbcf2",
-  brushedAlloy: "#dce3ec",
-  anodizedSlate: "#97a4b7",
-  copperBus: "#dca46f",
-  ceramicTrim: "#f3f6fa",
-  panelGlass: "#7eb3ef",
-  ledActive: "#42b88a",
-  ledStandby: "#98a4b6",
-  // LLD role accents (distinct hues, all above the brightness floor).
-  accentCyan: "#2fa9bd",
-  accentIndigo: "#6b72e0",
-  accentViolet: "#9a6fd9",
-  accentMagenta: "#cf5fa6",
-  accentLime: "#8cb43c",
+  chassis: "#5b7099",
+  alloy: "#8ea3c7",
+  slate: "#4a5d82",
+  darkTrim: "#33415f",
+  ceramic: "#cfdcf2",
+  copper: "#fb923c",
+  accentBlue: "#3b82f6",
+  accentEmerald: "#10d9a0",
+  accentAmber: "#fbbf24",
+  accentRed: "#ff5d6c",
+  glass: "#38bdf8",
+  brushedAlloy: "#7388b0",
+  anodizedSlate: "#3f5178",
+  copperBus: "#f59a52",
+  ceramicTrim: "#b6c7e6",
+  panelGlass: "#22d3ee",
+  ledActive: "#4ade80",
+  ledStandby: "#5d6f94",
+  // LLD role accents (vivid neon hues for the dark scene).
+  accentCyan: "#22d3ee",
+  accentIndigo: "#818cf8",
+  accentViolet: "#a78bfa",
+  accentMagenta: "#e879f9",
+  accentLime: "#a3e635",
 };
 
 export type ToonRampPreset = "3-step" | "4-step";

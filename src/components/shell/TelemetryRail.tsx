@@ -54,9 +54,9 @@ const NODE_DISPLAY_ORDER = [
 ] as const;
 
 const HEALTH_BADGE_STYLES: Readonly<Record<SimulationHealth, string>> = {
-  healthy: "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]",
-  degraded: "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]",
-  offline: "border-[var(--flow-critical)] bg-[#fef2f2] text-[#991b1b]",
+  healthy: "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]",
+  degraded: "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]",
+  offline: "border-[var(--flow-critical)] bg-[#34141c] text-[#ff8f9b]",
 };
 
 type TelemetrySparkMetric = TelemetryMetricKey;
@@ -227,7 +227,7 @@ export function TelemetryRail() {
           data-testid="telemetry-fidelity-badge"
           className={`border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
             isPlaying
-              ? "border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e40af]"
+              ? "border-[var(--flow-sync)] bg-[#0f2547] text-[#7dc0ff]"
               : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)]"
           }`}
         >
@@ -238,16 +238,16 @@ export function TelemetryRail() {
       {activeLldBlueprint && lldCurrent && (
         <div
           data-testid="telemetry-lld-context-banner"
-          className="mt-2.5 border border-[var(--flow-sync)] bg-[#eff6ff] p-2 text-[11px] text-[var(--ink-2)]"
+          className="mt-2.5 border border-[var(--flow-sync)] bg-[#0f2547] p-2 text-[11px] text-[var(--ink-2)]"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
               Inside LLD · {activeLldBlueprint.title}
             </span>
             <button
               type="button"
               onClick={returnToLldHld}
-              className="border border-[var(--flow-sync)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1e40af] hover:bg-[var(--flow-sync)] hover:text-white"
+              className="border border-[var(--flow-sync)] bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-[var(--flow-sync)] hover:text-white"
             >
               Return to HLD
             </button>
@@ -335,7 +335,7 @@ export function TelemetryRail() {
           {labInterventionsActive ? (
             <span
               data-testid="telemetry-lab-interventions-active"
-              className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]"
+              className="border border-[var(--flow-alert)] bg-[#2e2410] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#fcd34d]"
             >
               Lab interventions active
             </span>
@@ -474,7 +474,7 @@ export function TelemetryRail() {
                   activeLldBlueprint
                     ? "cursor-default opacity-80"
                     : isSelected
-                      ? "bg-[#eff6ff]"
+                      ? "bg-[#0f2547]"
                       : "hover:bg-[var(--desk)]"
                 }`}
               >
@@ -558,7 +558,7 @@ export function TelemetryRail() {
             className="mt-2 space-y-1.5 border border-[var(--rule)] bg-[var(--paper)] p-2.5 text-[11px]"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                 {activeExperiment.title}
               </span>
               <button
@@ -575,7 +575,7 @@ export function TelemetryRail() {
                         : undefined,
                   })
                 }
-                className="shrink-0 border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#1e40af]"
+                className="shrink-0 border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
               >
                 Inspect t={(
                   activeExperiment.recommendedInspectTimeMs / 1000
@@ -602,13 +602,13 @@ export function TelemetryRail() {
         {experimentComparison && (
           <div
             data-testid="experiment-comparison-panel"
-            className="mt-2 space-y-2 border border-[var(--flow-sync)] bg-[#eff6ff]/60 p-2.5"
+            className="mt-2 space-y-2 border border-[var(--flow-sync)] bg-[#0f2547]/60 p-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1e40af]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                 vs Normal Operation Comparison
               </span>
-              <span className="font-mono text-[11px] tabular-nums text-[#1e40af]">
+              <span className="font-mono text-[11px] tabular-nums text-[#7dc0ff]">
                 t={(currentTimeMs / 1000).toFixed(2)}s
               </span>
             </div>

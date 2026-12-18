@@ -69,7 +69,7 @@ export function PlatformTopNav({
             <div className="flex items-center gap-2">
               <Link
                 href="/learn"
-                className="truncate text-sm font-semibold tracking-tight text-slate-950 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="truncate text-sm font-semibold tracking-tight text-slate-950 hover:text-[#7dc0ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 ArchVerse
               </Link>
@@ -120,7 +120,7 @@ export function PlatformTopNav({
               className={`inline-flex h-7 max-w-[180px] items-center gap-1.5 border px-2 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                 pathname === "/account"
                   ? "border-blue-700 bg-blue-700 font-semibold text-white"
-                  : "border-blue-700 bg-blue-50 font-medium text-blue-900 hover:bg-blue-700 hover:text-white"
+                  : "border-blue-700 bg-blue-50 font-medium text-[#9ccfff] hover:bg-blue-700 hover:text-white"
               }`}
             >
               <span className="truncate">{displayName || "Account"}</span>
@@ -156,7 +156,7 @@ export function PlatformTopNav({
                 className={`inline-flex h-7 items-center border px-2 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                   pathname === "/register"
                     ? "border-blue-800 bg-blue-800 text-white"
-                    : "border-blue-700 bg-blue-50 text-blue-800 hover:bg-blue-700 hover:text-white"
+                    : "border-blue-700 bg-blue-50 text-[#7dc0ff] hover:bg-blue-700 hover:text-white"
                 }`}
               >
                 Register

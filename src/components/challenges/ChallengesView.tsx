@@ -77,7 +77,7 @@ export function ChallengesView({ challenges }: { readonly challenges: readonly C
                 <span className="font-mono text-[11px] text-slate-600">{c.estimatedMinutes} min</span>
                 <StatusStamp status={status} testId={`challenge-status-${c.id}`} />
                 {recommended === c.id && (
-                  <span data-testid={`challenge-recommended-${c.id}`} className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-blue-900">
+                  <span data-testid={`challenge-recommended-${c.id}`} className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#9ccfff]">
                     Recommended next
                   </span>
                 )}
@@ -92,7 +92,7 @@ export function ChallengesView({ challenges }: { readonly challenges: readonly C
                 {c.lessonRefs.map((ref, i) => (
                   <span key={ref.lessonId}>
                     {i > 0 && ", "}
-                    <Link href={lessonHref(ref)} className="text-blue-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
+                    <Link href={lessonHref(ref)} className="text-[#7dc0ff] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
                       {ref.lessonId}
                     </Link>
                   </span>

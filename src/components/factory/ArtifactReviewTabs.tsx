@@ -73,15 +73,15 @@ const SEVERITY_META: Readonly<
 > = {
   critical: {
     label: "Critical",
-    className: "border-red-800 bg-red-100 text-red-950",
+    className: "border-red-800 bg-red-100 text-[#ff8f9b]",
   },
   high: {
     label: "High",
-    className: "border-red-700 bg-red-50 text-red-900",
+    className: "border-red-700 bg-red-50 text-[#ff8f9b]",
   },
   medium: {
     label: "Medium",
-    className: "border-amber-700 bg-amber-50 text-amber-900",
+    className: "border-amber-700 bg-amber-50 text-[#fcd34d]",
   },
   low: {
     label: "Low",
@@ -100,8 +100,8 @@ function GateStamp({
     <div
       className={`flex items-center justify-between gap-2 border px-2.5 py-2 ${
         passed
-          ? "border-emerald-700 bg-emerald-50 text-emerald-900"
-          : "border-red-700 bg-red-50 text-red-900"
+          ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+          : "border-red-700 bg-red-50 text-[#ff8f9b]"
       }`}
     >
       <span className="font-mono text-[11px] font-medium">{label}</span>
@@ -267,7 +267,7 @@ export function ArtifactReviewTabs({
       {/* Top Bar: Version Indicator + 3D Workspace Preview Link */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div className="min-w-0 space-y-0.5">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
             Artifact Review & Inspection
           </p>
           <p className="text-xs text-slate-600">
@@ -441,7 +441,7 @@ export function ArtifactReviewTabs({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                         Chapter {chapter.order} · {chapter.focusArea}
                       </span>
                       <h4 className="text-sm font-semibold text-slate-950">
@@ -484,7 +484,7 @@ export function ArtifactReviewTabs({
 
                   {chapter.knowledgeCheck && (
                     <div className="border border-blue-200 bg-blue-50/60 p-2.5 text-xs">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-900">
+                      <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#9ccfff]">
                         Chapter Knowledge Check
                       </span>
                       <p className="mt-0.5 font-medium text-slate-900">
@@ -530,13 +530,13 @@ export function ArtifactReviewTabs({
               <ul className="list-disc space-y-1 pl-4 text-slate-700">
                 {bundle.failureModes.map((item, idx) => (
                   <li key={`fm-${idx}`}>
-                    <span className="font-medium text-red-900">Failure:</span>{" "}
+                    <span className="font-medium text-[#ff8f9b]">Failure:</span>{" "}
                     {item}
                   </li>
                 ))}
                 {bundle.bestPractices.map((item, idx) => (
                   <li key={`bp-${idx}`}>
-                    <span className="font-medium text-emerald-900">
+                    <span className="font-medium text-[#6ee7b7]">
                       Practice:
                     </span>{" "}
                     {item}
@@ -614,7 +614,7 @@ export function ArtifactReviewTabs({
                     {prim.position.join(", ")}]
                   </p>
                   <p className="text-slate-700">{prim.responsibility}</p>
-                  <p className="text-[11px] text-amber-900">
+                  <p className="text-[11px] text-[#fcd34d]">
                     Failure behavior: {prim.failureBehavior}
                   </p>
                 </div>
@@ -637,7 +637,7 @@ export function ArtifactReviewTabs({
                       {conn.routingStyle} · {conn.direction}
                     </span>
                   </div>
-                  <p className="font-mono text-[11px] text-blue-900">
+                  <p className="font-mono text-[11px] text-[#9ccfff]">
                     {conn.sourcePrimitiveId}:{conn.sourcePortId} →{" "}
                     {conn.targetPrimitiveId}:{conn.targetPortId} (sim:{" "}
                     {conn.simulationConnectionId})
@@ -659,7 +659,7 @@ export function ArtifactReviewTabs({
                   className="flex items-center justify-between gap-2 border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                 >
                   <span className="font-medium text-slate-900">
-                    <span className="mr-1.5 font-mono font-bold text-blue-800">
+                    <span className="mr-1.5 font-mono font-bold text-[#7dc0ff]">
                       #{ann.number}
                     </span>
                     {ann.label}
@@ -694,7 +694,7 @@ export function ArtifactReviewTabs({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
                   <div>
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
                       Level {bp.hierarchyLevel} LLD · Parents:{" "}
                       {bp.parentHldComponentIds.join(", ")}
                     </span>
@@ -908,7 +908,7 @@ export function ArtifactReviewTabs({
                       <span className="font-semibold text-slate-950">
                         {exp.title}
                       </span>
-                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-blue-800">
+                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#7dc0ff]">
                         {SCENARIO_LABEL_MAP[exp.scenarioId] ?? exp.scenarioId}
                       </span>
                     </div>
@@ -921,7 +921,7 @@ export function ArtifactReviewTabs({
                     <p className="text-[11px] text-slate-600">
                       {exp.expectedBehavior}
                     </p>
-                    <p className="text-[11px] text-emerald-900">
+                    <p className="text-[11px] text-[#6ee7b7]">
                       Recovery: {exp.recoveryProcedure}
                     </p>
                   </div>
@@ -990,7 +990,7 @@ export function ArtifactReviewTabs({
                               key={opt.id}
                               className={`border px-2 py-1 text-[11px] ${
                                 isCorrect
-                                  ? "border-emerald-700 bg-emerald-50 text-emerald-950"
+                                  ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
                                   : "border-slate-200 bg-white text-slate-700"
                               }`}
                             >
@@ -1050,9 +1050,9 @@ export function ArtifactReviewTabs({
           {validation.publicationBlocked && (
             <div
               role="alert"
-              className="space-y-1 border border-red-400 bg-red-50 p-3 text-xs text-red-950"
+              className="space-y-1 border border-red-400 bg-red-50 p-3 text-xs text-[#ff8f9b]"
             >
-              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-red-800">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#ff8f9b]">
                 Publication Blocked ({validation.blockingReasons.length}{" "}
                 {validation.blockingReasons.length === 1 ? "Reason" : "Reasons"})
               </p>
@@ -1106,8 +1106,8 @@ export function ArtifactReviewTabs({
                 <span
                   className={`border px-1.5 py-0.5 font-semibold uppercase ${
                     validation.simulationSummary.verified
-                      ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                      : "border-red-700 bg-red-50 text-red-900"
+                      ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                      : "border-red-700 bg-red-50 text-[#ff8f9b]"
                   }`}
                 >
                   {validation.simulationSummary.verified
@@ -1117,8 +1117,8 @@ export function ArtifactReviewTabs({
                 <span
                   className={`border px-1.5 py-0.5 font-semibold uppercase ${
                     validation.simulationSummary.deterministicReplayVerified
-                      ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                      : "border-amber-700 bg-amber-50 text-amber-900"
+                      ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                      : "border-amber-700 bg-amber-50 text-[#fcd34d]"
                   }`}
                 >
                   Replay:{" "}
@@ -1166,7 +1166,7 @@ export function ArtifactReviewTabs({
               Validation Findings ({validation.findings.length})
             </h4>
             {validation.findings.length === 0 ? (
-              <div className="border border-emerald-300 bg-emerald-50 p-3 text-xs text-emerald-900">
+              <div className="border border-emerald-300 bg-emerald-50 p-3 text-xs text-[#6ee7b7]">
                 Zero validation findings reported across all gates.
               </div>
             ) : (
@@ -1216,9 +1216,9 @@ export function ArtifactReviewTabs({
         >
           {/* Published Direct Links */}
           {(activePublication || job.status === "published") && bundle && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-700 bg-emerald-50 p-3 text-xs text-emerald-950">
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-emerald-700 bg-emerald-50 p-3 text-xs text-[#6ee7b7]">
               <div>
-                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6ee7b7]">
                   Live in Published Catalog
                 </span>
                 <p className="mt-0.5">
@@ -1229,7 +1229,7 @@ export function ArtifactReviewTabs({
               <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href={`/learn/${encodeURIComponent(bundle.curriculumPlan.targetPathId)}/${encodeURIComponent(bundle.curriculumPlan.courseId)}/${encodeURIComponent(bundle.curriculumPlan.curriculumLesson.id)}`}
-                  className="border border-emerald-800 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-900 hover:bg-emerald-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="border border-emerald-800 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#6ee7b7] hover:bg-emerald-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Open Curriculum Lesson →
                 </Link>
@@ -1330,8 +1330,8 @@ export function ArtifactReviewTabs({
 
           {/* Role Permission Callout */}
           {!canReviewOrPublish && (
-            <div className="border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-900">
+            <div className="border border-amber-400 bg-amber-50 p-3 text-xs text-[#fcd34d]">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#fcd34d]">
                 Role Notice ({actor.role})
               </span>
               <p className="mt-0.5">
@@ -1355,7 +1355,7 @@ export function ArtifactReviewTabs({
               {reviewError && (
                 <div
                   role="alert"
-                  className="border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-900"
+                  className="border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-[#ff8f9b]"
                 >
                   {reviewError}
                 </div>
@@ -1390,7 +1390,7 @@ export function ArtifactReviewTabs({
                   type="button"
                   disabled={!canReviewOrPublish || busy || !selectedVersion}
                   onClick={() => void handleReviewSubmit("changes-requested")}
-                  className="border border-amber-700 bg-amber-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="border border-amber-700 bg-amber-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#fcd34d] transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Request Changes
                 </button>
@@ -1398,7 +1398,7 @@ export function ArtifactReviewTabs({
                   type="button"
                   disabled={!canReviewOrPublish || busy || !selectedVersion}
                   onClick={() => void handleReviewSubmit("rejected")}
-                  className="border border-red-700 bg-red-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-red-900 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="border border-red-700 bg-red-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#ff8f9b] transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Reject
                 </button>
@@ -1431,7 +1431,7 @@ export function ArtifactReviewTabs({
                   onClick={() =>
                     void onRollbackPublication(activePublication?.id)
                   }
-                  className="border border-red-700 bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-red-900 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="border border-red-700 bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-[#ff8f9b] transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   Rollback Publication
                 </button>

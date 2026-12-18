@@ -1,3 +1,4 @@
+import { createComponentPads } from "@/engine/geometry/componentPads";
 import * as THREE from "three";
 import {
   DEFAULT_CAMERA_PRESETS,
@@ -252,6 +253,11 @@ export function defineDraftingScene(
         qualityTier: ctx.qualityTier,
       });
       const outputs = populate(scaffold, ctx);
+      if (outputs.primitives && outputs.primitives.length > 0) {
+        scaffold.contentGroup.add(
+          createComponentPads(ctx.resources, outputs.primitives, "scene")
+        );
+      }
       const fit = config.fitIsometricToContent;
       if (fit) {
         // Prefer primitive roots (excludes labels/pads); fall back to the

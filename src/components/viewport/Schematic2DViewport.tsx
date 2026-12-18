@@ -1,5 +1,6 @@
 "use client";
 
+import { semanticCategoryFor, semanticColorFor, type SemanticCategory } from "@/engine/theme/semanticColors";
 import React, {
   useCallback,
   useEffect,
@@ -53,15 +54,16 @@ export interface Schematic2DViewportProps {
   readonly fitHeight?: boolean;
 }
 
-const INK = "#161b26";
-const INK_2 = "#4a5263";
-const PAPER = "#f8f9fb";
+const INK = "#e8eef9";
+const INK_2 = "#9fb0cf";
+const PAPER = "#070d1a";
+const CASE = "#050912";
 const MONO = "var(--font-mono), ui-monospace, Menlo, Consolas, monospace";
 
 const HEALTH_COLOR: Record<SchematicHealth, string> = {
-  healthy: "#059669",
-  degraded: "#d97706",
-  offline: "#dc2626",
+  healthy: "#4ade80",
+  degraded: "#fbbf24",
+  offline: "#ff5d6c",
 };
 
 const HEALTH_WORD: Record<SchematicHealth, string> = {
@@ -71,29 +73,29 @@ const HEALTH_WORD: Record<SchematicHealth, string> = {
 };
 
 const PACKET_COLOR: Record<SchematicPacketStatus, string> = {
-  healthy: "#2563eb",
-  "cache-hit": "#059669",
-  dropped: "#dc2626",
-  retrying: "#7c3aed",
-  delayed: "#d97706",
+  healthy: "#38bdf8",
+  "cache-hit": "#34d399",
+  dropped: "#ff5d6c",
+  retrying: "#a78bfa",
+  delayed: "#fbbf24",
 };
 
 const EDGE_STYLE: Record<
   SchematicEdgeState,
   { stroke: string; width: number; dash?: string }
 > = {
-  idle: { stroke: "#7d8899", width: 1.5 },
-  active: { stroke: "#2563eb", width: 2.5 },
-  severed: { stroke: "#dc2626", width: 2, dash: "6 6" },
-  waiting: { stroke: "#d97706", width: 2, dash: "4 5" },
-  cycle: { stroke: "#dc2626", width: 4 },
+  idle: { stroke: "#3d5078", width: 1.5 },
+  active: { stroke: "#38bdf8", width: 2.5 },
+  severed: { stroke: "#ff5d6c", width: 2, dash: "6 6" },
+  waiting: { stroke: "#fbbf24", width: 2, dash: "4 5" },
+  cycle: { stroke: "#ff5d6c", width: 4 },
 };
 
 const TONE_COLOR = {
   neutral: INK_2,
-  good: "#047857",
-  warn: "#92400e",
-  bad: "#b91c1c",
+  good: "#4ade80",
+  warn: "#fbbf24",
+  bad: "#ff8f9b",
 } as const;
 
 export function selectionFromSchematicNode(
@@ -122,14 +124,14 @@ function HealthGlyph({
 }) {
   const color = HEALTH_COLOR[health];
   if (health === "healthy") {
-    return <circle cx={x} cy={y} r={r} fill={color} stroke={INK} strokeWidth={1} />;
+    return <circle cx={x} cy={y} r={r} fill={color} stroke={CASE} strokeWidth={1} />;
   }
   if (health === "degraded") {
     return (
       <path
         d={`M${x} ${y - r - 1} L${x + r + 1} ${y + r} L${x - r - 1} ${y + r} Z`}
         fill={color}
-        stroke={INK}
+        stroke={CASE}
         strokeWidth={1}
         strokeLinejoin="round"
       />
@@ -143,12 +145,12 @@ function HealthGlyph({
         width={2 * r}
         height={2 * r}
         fill={color}
-        stroke={INK}
+        stroke={CASE}
         strokeWidth={1}
       />
       <path
         d={`M${x - r + 2} ${y - r + 2} L${x + r - 2} ${y + r - 2} M${x + r - 2} ${y - r + 2} L${x - r + 2} ${y + r - 2}`}
-        stroke="#ffffff"
+        stroke={CASE}
         strokeWidth={1.5}
       />
     </g>
@@ -175,7 +177,7 @@ function PacketMark({
     "data-status": testId ? status : undefined,
     "data-direction": direction,
     fill: PACKET_COLOR[status],
-    stroke: "#ffffff",
+    stroke: CASE,
     strokeWidth: 1.5,
   } as const;
   if (status === "dropped") {
@@ -201,6 +203,95 @@ function PacketMark({
   return <circle {...common} cx={x} cy={y} r={r} />;
 }
 
+/** Category icon (14x14 box), stroke-only so it inherits the semantic colour. */
+function CategoryGlyph({
+  category,
+  x,
+  y,
+  color,
+}: {
+  category: SemanticCategory;
+  x: number;
+  y: number;
+  color: string;
+}) {
+  const common = {
+    fill: "none",
+    stroke: color,
+    strokeWidth: 1.4,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+  } as const;
+  let body: React.ReactNode;
+  switch (category) {
+    case "database":
+      body = (
+        <>
+          <ellipse cx={7} cy={3.5} rx={5} ry={2} {...common} />
+          <path d="M2 3.5v7c0 1.1 2.2 2 5 2s5-.9 5-2v-7M2 7c0 1.1 2.2 2 5 2s5-.9 5-2" {...common} />
+        </>
+      );
+      break;
+    case "cache":
+      body = <path d="M8 1 3 8h4l-1 5 5-7H7z" {...common} />;
+      break;
+    case "messaging":
+      body = (
+        <>
+          <rect x={1.5} y={3} width={11} height={8} rx={1.2} {...common} />
+          <path d="m2 4 5 4 5-4" {...common} />
+        </>
+      );
+      break;
+    case "network":
+      body = (
+        <>
+          <circle cx={7} cy={7} r={5.5} {...common} />
+          <path d="M1.5 7h11M7 1.5c2 2 2 9 0 11M7 1.5c-2 2-2 9 0 11" {...common} />
+        </>
+      );
+      break;
+    case "storage":
+      body = (
+        <>
+          <path d="M7 1.5 12.5 4v6L7 12.5 1.5 10V4z" {...common} />
+          <path d="M1.5 4 7 6.5 12.5 4M7 6.5v6" {...common} />
+        </>
+      );
+      break;
+    case "worker":
+      body = (
+        <>
+          <circle cx={7} cy={7} r={2.2} {...common} />
+          <path d="M7 1v2.2M7 10.8V13M1 7h2.2M10.8 7H13M2.8 2.8l1.5 1.5M9.7 9.7l1.5 1.5M11.2 2.8 9.7 4.3M4.3 9.7l-1.5 1.5" {...common} />
+        </>
+      );
+      break;
+    case "client":
+      body = (
+        <>
+          <rect x={1.5} y={2} width={11} height={7.5} rx={1} {...common} />
+          <path d="M5 12.5h4M7 9.5v3" {...common} />
+        </>
+      );
+      break;
+    default:
+      body = (
+        <>
+          <rect x={2} y={1.5} width={10} height={3.4} rx={0.8} {...common} />
+          <rect x={2} y={5.3} width={10} height={3.4} rx={0.8} {...common} />
+          <rect x={2} y={9.1} width={10} height={3.4} rx={0.8} {...common} />
+          <path d="M4 3.2h.01M4 7h.01M4 10.8h.01" {...common} />
+        </>
+      );
+  }
+  return (
+    <g transform={`translate(${x} ${y})`} aria-hidden="true" pointerEvents="none">
+      {body}
+    </g>
+  );
+}
+
 const SchematicNodeCard = React.memo(function SchematicNodeCard({
   node,
   center,
@@ -220,12 +311,14 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
 }) {
   const [focused, setFocused] = useState(false);
   const compact = mode === "compact";
-  const color = HEALTH_COLOR[node.health];
+  const color = node.health === "healthy" ? semanticColorFor(node.kind, node.id, node.label) : HEALTH_COLOR[node.health];
   const util = Math.min(1, Math.max(0, node.utilization));
   const pct = Math.round(util * 100);
-  const barW = cardW - 16;
+  const barW = compact ? cardW - 16 : cardW - 16 - 32;
   const badgeFont = 12;
-  const glyphReserve = compact ? 0 : 18;
+  const glyphReserve = compact ? 0 : 30;
+  const category = semanticCategoryFor(node.kind, node.id, node.label);
+  const labelX = compact ? 8 : 28;
   const labelWidth = cardW - 16 - glyphReserve;
   const labelFont = schematicLabelFontPx(node.label, labelWidth, compact ? 11 : 13);
   const labelChars = schematicMaxChars(labelWidth, labelFont);
@@ -293,7 +386,7 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
           width={cardW + 18}
           height={cardH + 18}
           fill="none"
-          stroke="#2563eb"
+          stroke="#38bdf8"
           strokeWidth={2}
           strokeDasharray="5 3"
           pointerEvents="none"
@@ -302,7 +395,10 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       <rect
         width={cardW}
         height={cardH}
-        fill={selected ? "#eef2f6" : "#ffffff"}
+        fill={`url(#schematic-card-${selected ? "sel" : "base"})`}
+        rx={6}
+        style={{ color }}
+        filter={selected || node.health !== "healthy" ? undefined : "url(#schematic-glow)"}
         stroke={selected ? INK : color}
         strokeWidth={strokeW}
         strokeDasharray={node.health === "offline" ? "6 3" : undefined}
@@ -311,11 +407,14 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
       {compact ? null : (
         <HealthGlyph health={node.health} x={cardW - 12} y={14} r={5} />
       )}
+      {compact ? null : (
+        <CategoryGlyph category={category} x={8} y={6} color={color} />
+      )}
       <title>{`${node.label} (${node.kind}), ${HEALTH_WORD[node.health]}`}</title>
       {labelLines.map((line, i) => (
         <text
           key={i}
-          x={8}
+          x={labelX}
           y={(compact ? 15 : 18) + i * (compact ? 13 : 16)}
           fontSize={labelFont}
           fontWeight={600}
@@ -330,7 +429,8 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
         y={compact ? 35 : 40}
         width={barW}
         height={compact ? 5 : 6}
-        fill="#e4e9f0"
+        fill="#1a2640"
+        rx={3}
       />
       <rect
         x={8}
@@ -339,6 +439,18 @@ const SchematicNodeCard = React.memo(function SchematicNodeCard({
         height={compact ? 5 : 6}
         fill={color}
       />
+      {compact ? null : (
+        <text
+          x={cardW - 8}
+          y={47}
+          fontSize={10}
+          textAnchor="end"
+          fill={color}
+          style={{ fontFamily: MONO, fontVariantNumeric: "tabular-nums" }}
+        >
+          {node.health === "offline" ? "DOWN" : `${pct}%`}
+        </text>
+      )}
       {compact ? (
         <g>
           <HealthGlyph health={node.health} x={14} y={52} r={4} />
@@ -523,6 +635,20 @@ function SchematicViewportImpl({
           onClick={() => onSelectNode?.(null)}
         >
           <defs>
+            <linearGradient id="schematic-card-base" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#16223c" />
+              <stop offset="1" stopColor="#0b1324" />
+            </linearGradient>
+            <linearGradient id="schematic-card-sel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#24365f" />
+              <stop offset="1" stopColor="#12203d" />
+            </linearGradient>
+            <filter id="schematic-edge-glow" x="-10%" y="-50%" width="120%" height="200%">
+              <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="currentColor" floodOpacity="0.8" />
+            </filter>
+            <filter id="schematic-glow" x="-20%" y="-30%" width="140%" height="160%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="currentColor" floodOpacity="0.35" />
+            </filter>
             {(Object.keys(EDGE_STYLE) as SchematicEdgeState[]).map((s) => (
               <marker
                 key={s}
@@ -582,7 +708,8 @@ function SchematicViewportImpl({
                     y1={g.a.y}
                     x2={g.b.x}
                     y2={g.b.y}
-                    stroke={INK}
+                    stroke="#e8eef9"
+                    strokeOpacity={0.35}
                     strokeWidth={style.width + 6}
                     strokeLinecap="butt"
                   />
@@ -616,6 +743,8 @@ function SchematicViewportImpl({
                   stroke={style.stroke}
                   strokeWidth={style.width}
                   strokeDasharray={style.dash}
+                  style={{ color: style.stroke }}
+                  filter={edge.state === "active" ? "url(#schematic-edge-glow)" : undefined}
                   markerEnd={`url(#schematic-arrow-${edge.state})`}
                 />
                 {edge.label && !compact ? (
@@ -654,7 +783,7 @@ function SchematicViewportImpl({
             );
           })}
 
-          <g pointerEvents="none">
+          <g pointerEvents="none" filter="url(#schematic-edge-glow)">
             {frame.packets.map((packet) => {
               const g = geometry.get(packet.edgeId);
               if (!g) return null;

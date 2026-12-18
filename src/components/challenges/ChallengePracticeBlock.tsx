@@ -27,7 +27,7 @@ export function ChallengePracticeBlock({
                 <Link
                   href={`/challenges/${c.id}`}
                   data-testid={`lesson-challenge-link-${c.id}`}
-                  className="font-semibold text-blue-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="font-semibold text-[#7dc0ff] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   {c.title}
                 </Link>
