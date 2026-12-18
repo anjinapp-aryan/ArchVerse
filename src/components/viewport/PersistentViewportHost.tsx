@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   EngineQualityTier,
   EngineRenderStats,
@@ -149,6 +149,15 @@ export function PersistentViewportHost({
     modeAvailability
   );
   const is2D = effectiveMode === "2d";
+  // Toolbar contents differ per mode, so the overlay row can re-wrap on a mode
+  // switch. Re-measure synchronously (before paint) so the remounted metrics
+  // strip never renders one frame against the previous mode's row height.
+  useLayoutEffect(() => {
+    const row = overlayRowRef.current;
+    if (!row) return;
+    const next = Math.ceil(row.offsetTop + row.offsetHeight);
+    setOverlayRowBottom((prev) => (prev === next ? prev : next));
+  }, [is2D]);
   const is2DRef = useRef(is2D);
 
   const [status, setStatus] = useState<ViewportStatus>("initializing");

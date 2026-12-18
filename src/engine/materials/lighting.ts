@@ -39,12 +39,12 @@ export function createDraftingLighting(
   group.name = "DraftingLightingRig";
 
   const hemiLight = resources.track(
-    new THREE.HemisphereLight(0xc4d8ff, 0x24365f, 1.3),
+    new THREE.HemisphereLight(0xb8d0ff, 0x1a2a55, 1.2),
     scope
   );
 
   const keyLight = resources.track(
-    new THREE.DirectionalLight(0xf2f7ff, 2.1),
+    new THREE.DirectionalLight(0xfff3e2, 2.3),
     scope
   );
   keyLight.position.set(6.5, 11.5, 8.0);
@@ -60,7 +60,7 @@ export function createDraftingLighting(
   keyLight.shadow.camera.bottom = -9;
 
   const fillLight = resources.track(
-    new THREE.DirectionalLight(0x5fd0ff, 1.1),
+    new THREE.DirectionalLight(0x4cc9ff, 1.7),
     scope
   );
   fillLight.position.set(-6.5, 5.0, -7.0);

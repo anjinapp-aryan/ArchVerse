@@ -464,6 +464,12 @@ export interface ArchVerseEngineDiagnostics {
   readonly focusConnection: (connectionId: string, immediate?: boolean) => void;
   readonly fitOverview: (immediate?: boolean) => void;
   readonly getCameraVantage: () => CameraVantage;
+  /**
+   * Approximate draw-call breakdown of the active scene, grouped by owning
+   * primitive id (or top-level object name). Counts visible Mesh, Line and
+   * Points objects (frustum culling is ignored). Debug/QA only.
+   */
+  readonly getDrawBreakdown: () => Record<string, number>;
 }
 
 type StatusListener = (status: ViewportStatus) => void;
@@ -825,6 +831,7 @@ export class ViewportController {
         this.focusConnection(connectionId, immediate),
       fitOverview: (immediate = false) => this.fitOverview(immediate),
       getCameraVantage: () => this.cameraManager.getCurrentVantage(),
+      getDrawBreakdown: () => this.getDrawBreakdown(),
     };
 
     this.publishDiagnostics();
@@ -1477,6 +1484,30 @@ export class ViewportController {
 
   public getActiveSceneId(): string | null {
     return this.sceneManager.getActiveScene()?.id ?? null;
+  }
+
+  public getDrawBreakdown(): Record<string, number> {
+    const out: Record<string, number> = {};
+    const root = this.sceneManager.getActiveScene()?.root;
+    if (!root) return out;
+    const visit = (node: THREE.Object3D, owner: string): void => {
+      if (!node.visible) return;
+      const key =
+        typeof node.userData.primitiveId === "string"
+          ? `primitive:${node.userData.primitiveId as string}`
+          : owner;
+      const renderable = node as THREE.Object3D & {
+        isMesh?: boolean;
+        isLine?: boolean;
+        isPoints?: boolean;
+      };
+      if (renderable.isMesh || renderable.isLine || renderable.isPoints) {
+        out[key] = (out[key] ?? 0) + 1;
+      }
+      for (const child of node.children) visit(child, key);
+    };
+    for (const child of root.children) visit(child, child.name || "unnamed");
+    return out;
   }
 
   public getTrackedCounts(): ResourceCounts {

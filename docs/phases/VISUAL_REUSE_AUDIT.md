@@ -28,3 +28,20 @@ Component pad SDF shader, 2D category glyphs (hand-drawn SVG paths), packet and 
 
 ## Not done
 No GLB server/database models, no bloom/postprocessing, no HDRI. The agent did not search Poly Haven or ambientCG for specific models.
+
+
+## Phase 16 refresh (2026-12-18)
+
+A bounded asset search (one Sonnet research agent, about 13 tool calls) looked for server-rack, data-center and network-equipment models.
+
+| Source | What was checked | License | Result |
+|---|---|---|---|
+| Poly Haven models | API `c=electronics` list (33 assets) and the first part of the full model list | CC0 (license page read) | No server, rack, router or switch model. The closest assets (`power_box_01`, ~21k polygons, 8K textures; `exterior_aircon_unit`) do not read as IT gear and exceed the draw-call and texture budget. **Not used.** |
+| Poly Haven HDRIs `studio_small_09`, `brown_photostudio_02` | file sizes at 1k (~1.6 MB .hdr) | CC0 | Bright photo studios. Toon materials ignore the environment, so they would cost a 1.6 MB download for no visible gain. **Not used.** |
+| ambientCG | 3D-model list (food items only); material catalogue | CC0 (agent's knowledge; license page not fetched) | No equipment models. PBR metal textures not needed for flat-tinted toon parts. **Not used.** |
+| Kenney, Quaternius | first search page only | CC0 | No confirmed server model. **Not used.** |
+| Sketchfab / OpenGameArt racks (e.g. opengameart.org/node/158938) | listing pages | CC-BY / CC-BY-SA 4.0 | Attribution or share-alike obligations, OBJ only, high polygon counts. **Rejected.** |
+| three.js `RoomEnvironment` (MIT, bundled) | used only in a throw-away PBR material study build | MIT | The PBR variant was not adopted (see decisions). **Not shipped.** |
+| three.js `BufferGeometryUtils.mergeGeometries` | already a dependency | MIT | **Reused**: the infrastructure kit and the conduit builder merge all pieces with it. |
+
+Decision: procedural geometry. No asset met the license, polygon, texture and draw-call constraints, and per-semantic tinting is free with vertex colours. No third-party model, texture or shader was copied, and no new dependency was added. Attribution: none required.

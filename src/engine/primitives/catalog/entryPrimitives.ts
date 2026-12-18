@@ -1,7 +1,27 @@
 import * as THREE from "three";
-import { COPLANAR_SEPARATION_EPSILON, joinGeometries } from "../geometryFactory";
 import type { PrimitiveBuildSpec } from "../primitiveBuilder";
 import type { PrimitiveType } from "../primitiveTypes";
+import {
+  INFRA_ACCENT,
+  INFRA_TONES,
+  addRackServer,
+  addSwitchUnit,
+  buildRackFrame,
+  resolveInfraAccent,
+} from "./infraModels";
+import {
+  INFRA_GREEN,
+  addAntenna,
+  addApplianceChassis,
+  addDisplay,
+  addLaptop,
+  addLedBar,
+  addMonitor,
+  addPhone,
+  addPortRow,
+  firstBay,
+  stackUnits,
+} from "./infraModelsNetwork";
 
 export const CLIENT_CLUSTER_SPEC: PrimitiveBuildSpec = {
   type: "ClientCluster",
@@ -42,212 +62,82 @@ export const CLIENT_CLUSTER_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
-    const h = dimensions.height;
     const d = dimensions.depth;
-
-    // 1. Beveled Cluster Base Plate + recessed equipment deck
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.client);
+    const sizeKey = `${w.toFixed(2)}x${dimensions.height.toFixed(2)}x${d.toFixed(2)}:${accent}`;
     const plateH = 0.1;
-    const baseGroup = new THREE.Group();
-    baseGroup.name = "client-base-plate";
+    const deskY = bodyBaseY + plateH + 0.03;
 
-    const basePlate = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.94, plateH, d * 0.9, 0.025, 2),
-      assets.getToonMaterial("anodizedSlate"),
-      { name: "client-base-slab" }
+    // 1. Shared desk / base plate (main outer silhouette: casts the shadow).
+    const base = ctx.createDetailPart(
+      `cc-base:${sizeKey}`,
+      (kit) => {
+        kit.bevelBox(w * 0.94, plateH, d * 0.9, [0, bodyBaseY + plateH * 0.5, 0], INFRA_TONES.body, { edges: true, bevel: 0.025 });
+        kit.bevelBox(w * 0.84, 0.03, d * 0.78, [0, bodyBaseY + plateH + 0.015, 0], INFRA_TONES.caddy, { bevel: 0.01 });
+        kit.box(w * 0.9, 0.018, 0.02, [0, bodyBaseY + plateH * 0.5, d * 0.45 + 0.01], accent, { glow: 0.7 });
+      },
+      { name: "client-base-plate", castShadow: true }
     );
-    basePlate.position.set(0, bodyBaseY + plateH * 0.5, 0);
-    baseGroup.add(basePlate);
-
-    const inlayH = 0.024;
-    const inlay = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.84, inlayH, d * 0.78, 0.01, 1),
-      assets.getToonMaterial("brushedAlloy"),
-      { name: "client-desk-inlay", silhouette: false }
-    );
-    inlay.position.set(
-      0,
-      bodyBaseY + plateH + inlayH * 0.5 + COPLANAR_SEPARATION_EPSILON,
-      0
-    );
-    baseGroup.add(inlay);
-
     ctx.registerPart({
       partId: "client-base-plate",
       label: "Cluster Base Plate",
       role: "casing",
-      object: baseGroup,
+      object: base,
       explodedOffset: [0, 0.14, 0],
       stage: 1,
     });
 
-    const plateTopY =
-      bodyBaseY + plateH + inlayH + COPLANAR_SEPARATION_EPSILON * 2;
-
-    // 2. Workstation Monitors (x2) + Tablet/Mobile Client Dock (x1)
-    const terminalGroup = new THREE.Group();
-    terminalGroup.name = "client-terminals";
-
-    const workstationPositions: readonly {
-      readonly x: number;
-      readonly z: number;
-      readonly yaw: number;
-    }[] = [
-      { x: -w * 0.25, z: -d * 0.16, yaw: 0.14 },
-      { x: w * 0.06, z: -d * 0.2, yaw: -0.1 },
-    ];
-
-    const deckH = 0.055;
-    const deckGeo = assets.getBeveledBoxGeometry(0.46, deckH, 0.24, 0.012, 1);
-    terminalGroup.add(
-      ctx.createInstancedPart(
-        deckGeo,
-        assets.getToonMaterial("ceramicTrim"),
-        workstationPositions.map((p) => ({
-          position: [p.x, plateTopY + deckH * 0.5, p.z + 0.12],
-          rotation: [0, p.yaw, 0],
-        })),
-        { name: "terminal-keyboards" }
-      )
+    // 2. Client endpoints: two monitors, a laptop and a phone.
+    const terminals = ctx.createDetailPart(
+      `cc-terminals:${sizeKey}`,
+      (kit) => {
+        addMonitor(kit, { x: -w * 0.28, z: -d * 0.2, baseY: deskY, width: 0.56, height: 0.4, accent });
+        addMonitor(kit, { x: w * 0.04, z: -d * 0.24, baseY: deskY, width: 0.56, height: 0.4, accent });
+        kit.bevelBox(0.4, 0.03, 0.14, [-w * 0.28, deskY + 0.015, -d * 0.2 + 0.2], INFRA_TONES.bezel, { bevel: 0.008 });
+        kit.bevelBox(0.4, 0.03, 0.14, [w * 0.04, deskY + 0.015, -d * 0.24 + 0.2], INFRA_TONES.bezel, { bevel: 0.008 });
+        addLaptop(kit, { x: -w * 0.2, z: d * 0.2, baseY: deskY, width: 0.5, depth: 0.34, accent });
+        addPhone(kit, w * 0.14, d * 0.22, deskY, 0.3, accent);
+      },
+      { name: "client-terminals" }
     );
-
-    const standH = h * 0.24;
-    const standGeo = assets.getChamferedCylinderGeometry(
-      0.036,
-      0.068,
-      standH,
-      12,
-      0.01
-    );
-    terminalGroup.add(
-      ctx.createInstancedPart(
-        standGeo,
-        assets.getToonMaterial("darkTrim"),
-        workstationPositions.map((p) => ({
-          position: [p.x, plateTopY + standH * 0.5, p.z - 0.06],
-          rotation: [0, p.yaw, 0],
-        })),
-        { name: "terminal-stands" }
-      )
-    );
-
-    const screenH = h * 0.42;
-    const screenW = 0.56;
-    const screenY = plateTopY + standH + screenH * 0.44;
-    const screenGeo = assets.getBeveledBoxGeometry(
-      screenW,
-      screenH,
-      0.058,
-      0.016,
-      2
-    );
-    terminalGroup.add(
-      ctx.createInstancedPart(
-        screenGeo,
-        assets.getToonMaterial("alloy"),
-        workstationPositions.map((p) => ({
-          position: [p.x, screenY, p.z - 0.02],
-          rotation: [-0.08, p.yaw, 0],
-        })),
-        { name: "terminal-screens" }
-      )
-    );
-
-    const displayGeo = assets.getBeveledBoxGeometry(
-      screenW * 0.84,
-      screenH * 0.74,
-      0.022,
-      0.006,
-      1
-    );
-    terminalGroup.add(
-      ctx.createInstancedPart(
-        displayGeo,
-        assets.getToonMaterial(accentPalette),
-        workstationPositions.map((p) => ({
-          position: [p.x, screenY + 0.01, p.z + 0.012],
-          rotation: [-0.08, p.yaw, 0],
-        })),
-        { name: "terminal-displays", includeEdges: false }
-      )
-    );
-
-    // Front-left Mobile / Tablet Client Unit on chamfered dock
-    const tabletX = -w * 0.13;
-    const tabletZ = d * 0.2;
-    const dockH = 0.075;
-    const tabletDock = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(0.11, 0.15, dockH, 16, 0.014),
-      assets.getToonMaterial("darkTrim"),
-      { name: "tablet-client-dock", silhouette: false }
-    );
-    tabletDock.position.set(tabletX, plateTopY + dockH * 0.5, tabletZ);
-    terminalGroup.add(tabletDock);
-
-    const tabletH = h * 0.36;
-    const tabletBody = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.28, tabletH, 0.042, 0.012, 2),
-      assets.getToonMaterial("ceramic"),
-      { name: "tablet-client-frame" }
-    );
-    tabletBody.position.set(tabletX, plateTopY + dockH + tabletH * 0.45, tabletZ);
-    tabletBody.rotation.set(-0.18, 0.12, 0);
-    terminalGroup.add(tabletBody);
-
-    const tabletScreen = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.21, tabletH * 0.76, 0.016, 0.004, 1),
-      assets.getToonMaterial("accentEmerald"),
-      { name: "tablet-client-display", silhouette: false }
-    );
-    tabletScreen.position.set(
-      tabletX + 0.003,
-      plateTopY + dockH + tabletH * 0.45,
-      tabletZ + 0.018
-    );
-    tabletScreen.rotation.set(-0.18, 0.12, 0);
-    terminalGroup.add(tabletScreen);
-
     ctx.registerPart({
       partId: "client-terminals",
-      label: "Client Workstations & Tablet (x3)",
+      label: "Client Workstations, Laptop & Phone",
       role: "core",
-      object: terminalGroup,
+      object: terminals,
       explodedOffset: [0, 0.65, 0],
       stage: 2,
     });
 
-    // 3. Copper HTTP Uplink Aggregator Bus + Ingress Hub Strip
-    const busGroup = new THREE.Group();
-    busGroup.name = "http-uplink-bus";
-
-    const busH = 0.16;
-    const busX = w * 0.34;
-    const uplinkBus = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.22, busH, d * 0.54, 0.022, 2),
-      assets.getToonMaterial("copperBus"),
-      { name: "uplink-copper-manifold" }
+    // 3. HTTP uplink hub: small router feeding the output port on +X.
+    const hubX = w * 0.34;
+    const uplink = ctx.createDetailPart(
+      `cc-uplink:${sizeKey}`,
+      (kit) => {
+        const hubH = 0.18;
+        const hubD = d * 0.5;
+        kit.bevelBox(0.24, hubH, hubD, [hubX, deskY + hubH * 0.5, 0], INFRA_TONES.bezel, { edges: true, bevel: 0.014 });
+        kit.box(0.2, 0.014, hubD * 0.9, [hubX, deskY + hubH + 0.004, 0], accent, { glow: 0.5 });
+        for (let i = 0; i < 4; i++) {
+          const pz = -hubD * 0.34 + (hubD * 0.68 * i) / 3;
+          kit.box(0.02, hubH * 0.34, 0.07, [hubX + 0.12, deskY + hubH * 0.4, pz], INFRA_TONES.port);
+          kit.box(0.02, 0.022, 0.03, [hubX + 0.12, deskY + hubH * 0.72, pz], i % 2 === 0 ? INFRA_TONES.ledIdle : INFRA_TONES.ledAmber, {
+            glow: 1.1,
+            status: i % 2 === 0,
+          });
+        }
+        addAntenna(kit, [hubX - 0.06, deskY + hubH, -hubD * 0.38], 0.2, INFRA_TONES.lcd);
+        addAntenna(kit, [hubX - 0.06, deskY + hubH, hubD * 0.38], 0.2, INFRA_TONES.lcd);
+      },
+      { name: "http-uplink-bus" }
     );
-    uplinkBus.position.set(busX, plateTopY + busH * 0.5, 0);
-    busGroup.add(uplinkBus);
-
-    const ledGeo = assets.getBoxGeometry(0.06, 0.03, 0.06);
-    busGroup.add(
-      ctx.createInstancedPart(
-        ledGeo,
-        assets.getToonMaterial("ledActive"),
-        [-0.22, 0, 0.22].map((z) => ({
-          position: [busX, plateTopY + busH + 0.018, z] as const,
-        })),
-        { name: "uplink-status-leds", includeEdges: false }
-      )
-    );
-
     ctx.registerPart({
       partId: "http-uplink-bus",
-      label: "HTTP Uplink Aggregator",
+      label: "HTTP Uplink Router",
       role: "connector",
-      object: busGroup,
+      object: uplink,
       explodedOffset: [0.35, 0.4, 0],
       stage: 2,
     });
@@ -300,183 +190,138 @@ export const DNS_RESOLVER_SPEC: PrimitiveBuildSpec = {
     },
   ],
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
-    const towerH = bodyH * 0.84;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.network);
 
-    // 1. Chamfered Zone Cache Core + Retention Torus Collars
-    const coreGroup = new THREE.Group();
-    coreGroup.name = "zone-cache-core";
-    const coreH = bodyH * 0.58;
-    const coreR = Math.min(w, d) * 0.18;
-    const coreY = bodyBaseY + coreH * 0.5 + 0.12;
-    const zoneCore = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(coreR, coreR, coreH, 24, 0.025),
-      assets.getToonMaterial(accentPalette),
-      { name: "zone-cache-cylinder" }
+    // Phase 16: resolver cabinet: TTL-cache resolver server over Root / TLD /
+    // Authoritative tier units, with an antenna array on the roof.
+    const antH = 0.38;
+    const cabW = w * 0.86;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05 - antH;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
+    });
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const slots = stackUnits(frame.innerBottom, span, 0.012, [0.34, 0.22, 0.22, 0.22]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
+
+    // 1. TTL zone-cache resolver server.
+    const core = ctx.createDetailPart(
+      `dns-core:${sizeKey}`,
+      (kit) => {
+        const s = slots[0];
+        addRackServer(kit, {
+          center: [bay.x, s.cy, z],
+          width: uw,
+          height: s.h,
+          depth: cd,
+          accent,
+          drives: 4,
+          driveRows: 2,
+          ventSlats: 6,
+        });
+      },
+      { name: "zone-cache-core" }
     );
-    zoneCore.position.set(0, coreY, 0);
-    coreGroup.add(zoneCore);
-
-    const collarGeo = assets.getTorusGeometry(coreR * 1.08, 0.026, 20, 8);
-    coreGroup.add(
-      ctx.createInstancedPart(
-        collarGeo,
-        assets.getToonMaterial("copperBus"),
-        [
-          { position: [0, coreY - coreH * 0.34, 0], rotation: [Math.PI * 0.5, 0, 0] },
-          { position: [0, coreY + coreH * 0.34, 0], rotation: [Math.PI * 0.5, 0, 0] },
-        ],
-        { name: "zone-cache-collars", includeEdges: false }
-      )
-    );
-
     ctx.registerPart({
       partId: "zone-cache-core",
-      label: "TTL Zone Cache Core",
+      label: "TTL Zone Cache Resolver",
       role: "core",
-      object: coreGroup,
+      object: core,
       explodedOffset: [0, 0.42, 0],
       stage: 1,
     });
 
-    // 2. Stepped Octagonal Lookup Tier Discs (Root / TLD / Authoritative)
-    const tierDiscGeo = assets.getChamferedCylinderGeometry(
-      w * 0.33,
-      w * 0.34,
-      0.075,
-      8,
-      0.015
-    );
-    const tierRatios = [0.22, 0.44, 0.66];
-    const lookupTiers = ctx.createInstancedPart(
-      tierDiscGeo,
-      assets.getToonMaterial("ceramicTrim"),
-      tierRatios.map((ratio, idx) => ({
-        position: [0, bodyBaseY + bodyH * ratio, 0] as const,
-        scale: [1 - idx * 0.12, 1, 1 - idx * 0.12] as const,
-      })),
-      { name: "lookup-tier-plates" }
+    // 2. Root / TLD / Authoritative tier units.
+    const tiers = ctx.createDetailPart(
+      `dns-tiers:${sizeKey}`,
+      (kit) => {
+        for (let i = 1; i <= 3; i++) {
+          const s = slots[i];
+          if (!s) continue;
+          const face = addApplianceChassis(kit, {
+            center: [bay.x, s.cy, z],
+            width: uw,
+            height: s.h,
+            depth: cd,
+            accent,
+            edges: false,
+          });
+          // Tier depth shown by the number of lit segments (Root=1 ... Auth=3).
+          addLedBar(kit, {
+            start: [face.left + 0.07, s.cy, face.faceZ],
+            count: i,
+            pitch: 0.11,
+            size: 0.08,
+            color: accent,
+          });
+          addPortRow(kit, {
+            start: [bay.x + uw * 0.02, s.cy - s.h * 0.08, face.faceZ],
+            count: 8,
+            pitch: 0.1,
+            portW: 0.07,
+            portH: s.h * 0.34,
+          });
+        }
+      },
+      { name: "lookup-tier-plates", edges: false }
     );
     ctx.registerPart({
       partId: "lookup-tier-plates",
       label: "Hierarchical Lookup Tiers (Root/TLD/Auth)",
       role: "internal",
-      object: lookupTiers,
+      object: tiers,
       explodedOffset: [0, 0.88, 0],
       stage: 2,
     });
 
-    // 3. Open-Bay Octagonal Tower Cage (X-Ray shell with corner stanchions + stepped crown)
-    const shellGroup = new THREE.Group();
-    shellGroup.name = "dns-tower-shell";
-    const plinthH = 0.14;
-    const crownH = 0.14;
-    const pillarH = Math.max(
-      0.2,
-      towerH - plinthH - crownH - COPLANAR_SEPARATION_EPSILON * 2
-    );
-
-    const lowerPlinth = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(w * 0.43, w * 0.46, plinthH, 8, 0.02),
-      shellMaterial,
-      { name: "tower-lower-plinth", isShell: true }
-    );
-    lowerPlinth.position.set(0, bodyBaseY + plinthH * 0.5, 0);
-    shellGroup.add(lowerPlinth);
-
-    const pillarGeo = assets.getBeveledBoxGeometry(0.1, pillarH, 0.1, 0.014, 1);
-    const pillarRadius = Math.min(w, d) * 0.37;
-    const pillarY =
-      bodyBaseY + plinthH + pillarH * 0.5 + COPLANAR_SEPARATION_EPSILON;
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const pillar = ctx.createOutlinedPart(pillarGeo, shellMaterial, {
-        name: `tower-pillar-${i}`,
+    // 3. Cabinet frame (X-Ray shell).
+    const shell = new THREE.Group();
+    shell.name = "dns-tower-shell";
+    shell.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "dns-cabinet-frame",
         isShell: true,
-        silhouette: false,
-      });
-      pillar.position.set(
-        Math.cos(angle) * pillarRadius,
-        pillarY,
-        Math.sin(angle) * pillarRadius
-      );
-      shellGroup.add(pillar);
-    }
-
-    const upperCrown = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(w * 0.31, w * 0.37, crownH, 8, 0.02),
-      shellMaterial,
-      { name: "tower-upper-crown", isShell: true }
+        silhouette: true,
+      })
     );
-    upperCrown.position.set(
-      0,
-      bodyBaseY + plinthH + pillarH + crownH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-      0
-    );
-    shellGroup.add(upperCrown);
-
-    // Translucent glazed telemetry sleeve inside pillars
-    const glassSleeve = ctx.createOutlinedPart(
-      assets.getCylinderGeometry(w * 0.36, w * 0.38, pillarH * 0.86, 8),
-      assets.getToonMaterial("panelGlass"),
-      {
-        name: "tower-glass-bay",
-        silhouette: false,
-        castShadow: false,
-        receiveShadow: false,
-      }
-    );
-    glassSleeve.position.set(0, pillarY, 0);
-    shellGroup.add(glassSleeve);
-
     ctx.registerPart({
       partId: "dns-tower-shell",
-      label: "Lookup Tower Housing",
+      label: "Resolver Cabinet Frame",
       role: "casing",
-      object: shellGroup,
+      object: shell,
       explodedOffset: [0, 1.38, 0],
       stage: 3,
     });
 
-    // 4. Lathed Parabolic Anycast Dish + Beacon Spire
-    const dishScale = Math.min(w, d) * 0.18;
-    const spireH = Math.max(0.24, bodyH * 0.16);
-    const dishPoints: readonly (readonly [number, number])[] = [
-      [0.002, 0],
-      [dishScale * 0.45, 0],
-      [dishScale * 0.48, spireH * 0.12],
-      [dishScale * 0.28, spireH * 0.28],
-      [dishScale * 0.92, spireH * 0.52],
-      [dishScale, spireH * 0.6],
-      [dishScale * 0.86, spireH * 0.6],
-      [dishScale * 0.18, spireH * 0.38],
-      [dishScale * 0.13, spireH * 0.78],
-      [dishScale * 0.24, spireH * 0.84],
-      [0.002, spireH],
-    ];
-    const topFin = ctx.createOutlinedPart(
-      assets.getLatheGeometry(
-        dishPoints,
-        24,
-        `dns-dish:${w.toFixed(2)}:${bodyH.toFixed(2)}`
-      ),
-      assets.getToonMaterial("copper"),
-      { name: "resolver-beacon-fin" }
-    );
-    topFin.position.set(
-      0,
-      bodyBaseY + towerH + COPLANAR_SEPARATION_EPSILON * 2,
-      0
+    // 4. Anycast antenna array on the roof.
+    const roofY = frame.innerTop + 0.08;
+    const antennas = ctx.createDetailPart(
+      `dns-antennas:${sizeKey}`,
+      (kit) => {
+        addAntenna(kit, [-cabW * 0.28, roofY, 0], antH * 0.85, accent);
+        addAntenna(kit, [0, roofY, 0], antH, accent);
+        addAntenna(kit, [cabW * 0.28, roofY, 0], antH * 0.85, accent);
+      },
+      { name: "resolver-beacon-fin", edges: false }
     );
     ctx.registerPart({
       partId: "resolver-beacon-fin",
-      label: "Anycast Parabolic Beacon",
+      label: "Anycast Antenna Array",
       role: "connector",
-      object: topFin,
+      object: antennas,
       explodedOffset: [0, 1.72, 0],
       stage: 3,
     });
@@ -542,157 +387,111 @@ export const CDN_EDGE_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
-    const hexRadius = Math.min(w, d) * 0.46;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.network);
 
-    // 1. Chamfered Emerald Edge Cache Buffer Drum
-    const bufferH = bodyH * 0.58;
-    const bufferR = hexRadius * 0.44;
-    const cacheBuffer = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(bufferR, bufferR, bufferH, 20, 0.025),
-      assets.getToonMaterial("accentEmerald"),
+    // Phase 16: edge PoP cabinet: three cache servers under an edge switch,
+    // with sector antennas on the roof.
+    const roofH = 0.34;
+    const cabW = w * 0.86;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05 - roofH;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
+    });
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const slots = stackUnits(frame.innerBottom, span, 0.012, [0.27, 0.27, 0.27, 0.19]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
+
+    // 1. Edge cache servers (x3).
+    const cache = ctx.createDetailPart(
+      `cdn-cache:${sizeKey}`,
+      (kit) => {
+        for (let i = 0; i < 3; i++) {
+          const s = slots[i];
+          if (!s) continue;
+          addRackServer(kit, {
+            center: [bay.x, s.cy, z],
+            width: uw,
+            height: s.h,
+            depth: cd,
+            accent,
+            drives: 4,
+            driveRows: 2,
+            ventSlats: 6,
+          });
+        }
+      },
       { name: "edge-cache-buffer" }
     );
-    cacheBuffer.position.set(0, bodyBaseY + bufferH * 0.5 + 0.12, 0);
     ctx.registerPart({
       partId: "edge-cache-buffer",
-      label: "Edge Cache Buffer",
+      label: "Edge Cache Servers (x3)",
       role: "core",
-      object: cacheBuffer,
+      object: cache,
       explodedOffset: [0, 0.42, 0],
       stage: 1,
     });
 
-    // 2. PoP Routing Ring + 6 Radial Transceiver Antenna Fins
-    const routingGroup = new THREE.Group();
-    routingGroup.name = "pop-transceiver-ring";
-    const ringRadius = hexRadius * 0.62;
-    const ringGeo = assets.getTorusGeometry(ringRadius, 0.055, 24, 10);
-    const ringPart = ctx.createOutlinedPart(
-      ringGeo,
-      assets.getToonMaterial(accentPalette),
-      { name: "pop-ring-mesh", silhouette: false }
+    // 2. Edge switch + roof sector antennas (transceiver array).
+    const roofY = frame.innerTop + 0.08;
+    const transceivers = ctx.createDetailPart(
+      `cdn-transceiver:${sizeKey}`,
+      (kit) => {
+        const s = slots[3];
+        addSwitchUnit(kit, {
+          center: [bay.x, s.cy, z],
+          width: uw,
+          height: s.h,
+          depth: cd,
+          accent,
+          ports: 12,
+          rows: 2,
+        });
+        for (const x of [-cabW * 0.3, 0, cabW * 0.3]) {
+          kit.box(0.2, roofH * 0.8, 0.05, [x, roofY + roofH * 0.45, cabD * 0.1], INFRA_TONES.bezel);
+          kit.box(0.15, roofH * 0.62, 0.02, [x, roofY + roofH * 0.45, cabD * 0.1 + 0.035], accent, { glow: 0.55 });
+          kit.box(0.03, 0.03, 0.03, [x, roofY + roofH * 0.9, cabD * 0.1 + 0.04], INFRA_TONES.ledIdle, {
+            glow: 1.3,
+            status: true,
+          });
+        }
+      },
+      { name: "pop-transceiver-ring", edges: false }
     );
-    ringPart.rotation.x = Math.PI * 0.5;
-    ringPart.position.set(0, bodyBaseY + bodyH * 0.52, 0);
-    routingGroup.add(ringPart);
-
-    const finTransforms = Array.from({ length: 6 }, (_, i) => {
-      const angle = (i / 6) * Math.PI * 2 + Math.PI / 6;
-      const r = hexRadius * 0.72;
-      return {
-        position: [
-          Math.cos(angle) * r,
-          bodyBaseY + bodyH * 0.5,
-          Math.sin(angle) * r,
-        ] as const,
-        rotation: [0, -angle, 0] as const,
-      };
-    });
-    const finGeo = assets.getBeveledBoxGeometry(
-      0.16,
-      bodyH * 0.4,
-      0.058,
-      0.01,
-      1
-    );
-    routingGroup.add(
-      ctx.createInstancedPart(
-        finGeo,
-        assets.getToonMaterial("copper"),
-        finTransforms,
-        { name: "pop-transceiver-fins" }
-      )
-    );
-
     ctx.registerPart({
       partId: "pop-transceiver-ring",
-      label: "Edge Transceiver Array (x6)",
+      label: "Edge Switch & Transceiver Array",
       role: "internal",
-      object: routingGroup,
+      object: transceivers,
       explodedOffset: [0, 0.84, 0],
       stage: 2,
     });
 
-    // 3. Open-Bay Hexagonal PoP Enclosure (Plinth + 6 Hex Struts + Chamfered Roof Cap merged)
+    // 3. Cabinet frame (X-Ray shell).
     const hexGroup = new THREE.Group();
     hexGroup.name = "cdn-hex-shell";
-    const hexShellH = bodyH * 0.88;
-    const plinthH = 0.13;
-    const capH = 0.14;
-    const strutH = Math.max(
-      0.2,
-      hexShellH - plinthH - capH - COPLANAR_SEPARATION_EPSILON * 2
-    );
-
-    const hexPlinthGeo = assets.getChamferedCylinderGeometry(
-      hexRadius * 1.0,
-      hexRadius * 1.04,
-      plinthH,
-      6,
-      0.02
-    );
-    const strutGeo = assets.getBeveledBoxGeometry(0.09, strutH, 0.09, 0.012, 1);
-    const hexCapGeo = assets.getChamferedCylinderGeometry(
-      hexRadius * 0.84,
-      hexRadius * 1.0,
-      capH,
-      6,
-      0.025
-    );
-    const strutY =
-      bodyBaseY + plinthH + strutH * 0.5 + COPLANAR_SEPARATION_EPSILON;
-    const hexParts = [
-      {
-        geometry: hexPlinthGeo,
-        position: [0, bodyBaseY + plinthH * 0.5, 0] as const,
-      },
-      ...Array.from({ length: 6 }, (_, i) => {
-        const angle = (i / 6) * Math.PI * 2;
-        const r = hexRadius * 0.88;
-        return {
-          geometry: strutGeo,
-          position: [Math.cos(angle) * r, strutY, Math.sin(angle) * r] as const,
-          rotation: [0, -angle, 0] as const,
-        };
-      }),
-      {
-        geometry: hexCapGeo,
-        position: [
-          0,
-          bodyBaseY + plinthH + strutH + capH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-          0,
-        ] as const,
-      },
-    ];
-    const mergedHexGeo = joinGeometries(hexParts, ctx.resources, {
-      groundToZero: false,
-      layerSeparation: 0,
-    });
     hexGroup.add(
-      ctx.createOutlinedPart(mergedHexGeo, shellMaterial, {
-        name: "cdn-hex-cage-merged",
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "cdn-pop-frame",
         isShell: true,
+        silhouette: true,
       })
     );
-
-    // Top status LED collar
-    const statusRing = ctx.createOutlinedPart(
-      assets.getTorusGeometry(hexRadius * 0.58, 0.025, 18, 8),
-      assets.getToonMaterial("ledActive"),
-      { name: "cdn-roof-status-ring", includeEdges: false, silhouette: false }
-    );
-    statusRing.rotation.x = Math.PI * 0.5;
-    statusRing.position.set(0, bodyBaseY + hexShellH + 0.015, 0);
-    hexGroup.add(statusRing);
-
     ctx.registerPart({
       partId: "cdn-hex-shell",
-      label: "Hexagonal PoP Housing",
+      label: "PoP Cabinet Frame",
       role: "casing",
       object: hexGroup,
       explodedOffset: [0, 1.32, 0],
@@ -760,186 +559,194 @@ export const API_GATEWAY_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.network);
 
-    const plateH = bodyH * 0.56;
-    const plateY = bodyBaseY + plateH * 0.5 + 0.14;
-
-    // 1. Auth Verification Shield Plate
-    const authGroup = new THREE.Group();
-    authGroup.name = "gateway-auth-plate";
-    const authPlate = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.16, plateH, d * 0.58, 0.02, 2),
-      assets.getToonMaterial("accentEmerald"),
-      { name: "gateway-auth-slab" }
-    );
-    authPlate.position.set(-w * 0.23, plateY, -0.02);
-    authGroup.add(authPlate);
-
-    const authCrest = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.18, 0.06, d * 0.34, 0.01, 1),
-      assets.getToonMaterial("ceramic"),
-      { name: "gateway-auth-crest", silhouette: false }
-    );
-    authCrest.position.set(-w * 0.23, plateY + plateH * 0.5 + 0.035, -0.02);
-    authGroup.add(authCrest);
-
-    ctx.registerPart({
-      partId: "gateway-auth-plate",
-      label: "Auth Verification Plate",
-      role: "internal",
-      object: authGroup,
-      explodedOffset: [-0.36, 0.42, 0],
-      stage: 1,
+    // Phase 16: API gateway rack. Ingress patch panel, auth module, rate-limit
+    // module and the routing core with egress ports.
+    const cabW = w * 0.88;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
     });
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const [patch, auth, rate, route] = stackUnits(frame.innerBottom, span, 0.012, [0.2, 0.2, 0.2, 0.4]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
 
-    // 2. Rate-Limit Throttle Plate + Gauge Bars
-    const rateGroup = new THREE.Group();
-    rateGroup.name = "gateway-ratelimit-plate";
-    const ratePlate = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.16, plateH, d * 0.58, 0.02, 2),
-      assets.getToonMaterial("accentAmber"),
-      { name: "gateway-ratelimit-slab" }
-    );
-    ratePlate.position.set(0, plateY, -0.02);
-    rateGroup.add(ratePlate);
-
-    const gaugeGeo = assets.getBoxGeometry(0.18, 0.05, 0.06);
-    rateGroup.add(
-      ctx.createInstancedPart(
-        gaugeGeo,
-        assets.getToonMaterial("copperBus"),
-        [-0.18, 0, 0.18].map((dy) => ({
-          position: [0, plateY + dy, d * 0.28] as const,
-        })),
-        { name: "gateway-throttle-gauges", includeEdges: false }
-      )
-    );
-
-    ctx.registerPart({
-      partId: "gateway-ratelimit-plate",
-      label: "Rate-Limit Throttle Plate",
-      role: "internal",
-      object: rateGroup,
-      explodedOffset: [0, 0.72, 0],
-      stage: 2,
-    });
-
-    // 3. Routing Matrix Plate
-    const routingPlate = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(0.18, plateH, d * 0.58, 0.02, 2),
-      assets.getToonMaterial(accentPalette),
-      { name: "gateway-routing-plate" }
-    );
-    routingPlate.position.set(w * 0.23, plateY, -0.02);
-    ctx.registerPart({
-      partId: "gateway-routing-plate",
-      label: "Routing Matrix Plate",
-      role: "core",
-      object: routingPlate,
-      explodedOffset: [0.36, 0.96, 0],
-      stage: 2,
-    });
-
-    // 4. Instanced Chamfered Ingress Conduit Manifold along front apron
-    const collarGeo = assets.getChamferedCylinderGeometry(
-      0.06,
-      0.075,
-      0.13,
-      12,
-      0.012
-    );
-    const collars = ctx.createInstancedPart(
-      collarGeo,
-      assets.getToonMaterial("copper"),
-      [-0.36, -0.12, 0.12, 0.36].map((x) => ({
-        position: [x, bodyBaseY + 0.19, d * 0.4] as const,
-        rotation: [Math.PI * 0.5, 0, 0] as const,
-      })),
+    // 1. Ingress patch panel.
+    const collars = ctx.createDetailPart(
+      `gw-patch:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, patch.cy, z],
+          width: uw,
+          height: patch.h,
+          depth: cd,
+          accent,
+        });
+        for (const row of [0, 1]) {
+          addPortRow(kit, {
+            start: [face.left + 0.08, patch.cy + patch.h * (0.2 - row * 0.4), face.faceZ],
+            count: 14,
+            pitch: (face.right - face.left - 0.16) / 13,
+            portW: 0.08,
+            portH: patch.h * 0.22,
+          });
+        }
+      },
       { name: "gateway-conduit-collars" }
     );
     ctx.registerPart({
       partId: "gateway-conduit-collars",
-      label: "Ingress Conduit Bank",
+      label: "Ingress Port Panel",
       role: "connector",
       object: collars,
       explodedOffset: [0, 0.28, 0.32],
       stage: 1,
     });
 
-    // 5. Windowed Security Perimeter Housing (Beveled Deck + Front/Rear Portal Frames + Canopy merged)
-    const casingGroup = new THREE.Group();
-    casingGroup.name = "gateway-outer-casing";
-    const casingH = bodyH * 0.88;
-    const deckH = 0.11;
-    const canopyH = 0.11;
-    const portalH = Math.max(
-      0.24,
-      casingH - deckH - canopyH - COPLANAR_SEPARATION_EPSILON * 2
+    // 2. Auth verification module.
+    const authPart = ctx.createDetailPart(
+      `gw-auth:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, auth.cy, z],
+          width: uw,
+          height: auth.h,
+          depth: cd,
+          accent: INFRA_GREEN,
+          edges: false,
+        });
+        // Padlock glyph on a status display.
+        addDisplay(kit, [face.left + 0.2, auth.cy, face.faceZ], 0.3, auth.h * 0.6, INFRA_GREEN);
+        kit.box(0.06, 0.05, 0.026, [face.left + 0.2, auth.cy - auth.h * 0.08, face.faceZ + 0.026], INFRA_TONES.cavity);
+        kit.box(0.04, 0.05, 0.026, [face.left + 0.2, auth.cy + auth.h * 0.1, face.faceZ + 0.026], INFRA_TONES.cavity);
+        addLedBar(kit, {
+          start: [bay.x + 0.1, auth.cy, face.faceZ],
+          count: 10,
+          pitch: 0.1,
+          size: 0.05,
+          color: INFRA_GREEN,
+          statusEvery: 3,
+        });
+      },
+      { name: "gateway-auth-plate", edges: false }
     );
-    const portalY =
-      bodyBaseY + deckH + portalH * 0.5 + COPLANAR_SEPARATION_EPSILON;
+    ctx.registerPart({
+      partId: "gateway-auth-plate",
+      label: "Auth Verification Module",
+      role: "internal",
+      object: authPart,
+      explodedOffset: [-0.36, 0.42, 0],
+      stage: 1,
+    });
 
-    const baseDeckGeo = assets.getBeveledBoxGeometry(w * 0.92, deckH, d * 0.88, 0.02, 2);
-    const portalFrameGeo = assets.getRoundedFrameGeometry(
-      w * 0.9,
-      portalH,
-      0.11,
-      0.13
+    // 3. Rate-limit throttle module: bar gauge.
+    const ratePart = ctx.createDetailPart(
+      `gw-rate:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, rate.cy, z],
+          width: uw,
+          height: rate.h,
+          depth: cd,
+          accent: INFRA_TONES.ledAmber,
+          edges: false,
+        });
+        const n = 16;
+        const pitch = (face.right - face.left - 0.2) / n;
+        for (let i = 0; i < n; i++) {
+          const bh = rate.h * (0.18 + 0.5 * (i / (n - 1)));
+          kit.box(pitch * 0.62, bh, 0.02, [face.left + 0.1 + pitch * (i + 0.5), rate.cy - rate.h * 0.3 + bh * 0.5, face.faceZ + 0.014], INFRA_TONES.ledAmber, {
+            glow: 0.35 + 0.65 * (i / (n - 1)),
+          });
+        }
+      },
+      { name: "gateway-ratelimit-plate", edges: false }
     );
-    const canopyGeo = assets.getBeveledBoxGeometry(w * 0.9, canopyH, d * 0.86, 0.02, 2);
-    const mergedGatewayShellGeo = joinGeometries(
-      [
-        { geometry: baseDeckGeo, position: [0, bodyBaseY + deckH * 0.5, 0] },
-        { geometry: portalFrameGeo, position: [0, portalY, d * 0.38] },
-        { geometry: portalFrameGeo, position: [0, portalY, -d * 0.38] },
-        {
-          geometry: canopyGeo,
-          position: [
-            0,
-            bodyBaseY + deckH + portalH + canopyH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-            0,
-          ],
-        },
-      ],
-      ctx.resources,
-      { groundToZero: false, layerSeparation: 0 }
+    ctx.registerPart({
+      partId: "gateway-ratelimit-plate",
+      label: "Rate-Limit Throttle Module",
+      role: "internal",
+      object: ratePart,
+      explodedOffset: [0, 0.72, 0],
+      stage: 2,
+    });
+
+    // 4. Routing core: policy LEDs, display and egress ports.
+    const routing = ctx.createDetailPart(
+      `gw-route:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, route.cy, z],
+          width: uw,
+          height: route.h,
+          depth: cd,
+          accent,
+        });
+        addDisplay(kit, [face.left + 0.28, route.cy + route.h * 0.12, face.faceZ], 0.45, route.h * 0.42);
+        addLedBar(kit, {
+          start: [face.left + 0.1, route.cy - route.h * 0.28, face.faceZ],
+          count: 8,
+          pitch: 0.085,
+          size: 0.04,
+          color: accent,
+          statusEvery: 2,
+        });
+        // Egress port bank (routed HTTP + control plane).
+        addPortRow(kit, {
+          start: [bay.x + 0.15, route.cy + route.h * 0.18, face.faceZ],
+          count: 8,
+          pitch: (face.right - bay.x - 0.25) / 7,
+          portW: 0.09,
+          portH: route.h * 0.2,
+        });
+        addPortRow(kit, {
+          start: [bay.x + 0.15, route.cy - route.h * 0.2, face.faceZ],
+          count: 8,
+          pitch: (face.right - bay.x - 0.25) / 7,
+          portW: 0.09,
+          portH: route.h * 0.2,
+        });
+      },
+      { name: "gateway-routing-plate" }
     );
-    casingGroup.add(
-      ctx.createOutlinedPart(mergedGatewayShellGeo, shellMaterial, {
-        name: "gateway-casing-merged",
+    ctx.registerPart({
+      partId: "gateway-routing-plate",
+      label: "Routing Core & Egress Ports",
+      role: "core",
+      object: routing,
+      explodedOffset: [0.36, 0.96, 0],
+      stage: 2,
+    });
+
+    // 5. Cabinet frame (X-Ray shell).
+    const casing = new THREE.Group();
+    casing.name = "gateway-outer-casing";
+    casing.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "gateway-casing-frame",
         isShell: true,
+        silhouette: true,
       })
     );
-
-    const sideGlass = assets.getBoxGeometry(0.018, portalH * 0.72, d * 0.56);
-    const mergedGlassGeo = joinGeometries(
-      [
-        { geometry: sideGlass, position: [-(w * 0.44), portalY, 0] },
-        { geometry: sideGlass, position: [w * 0.44, portalY, 0] },
-      ],
-      ctx.resources,
-      { groundToZero: false, layerSeparation: 0 }
-    );
-    casingGroup.add(
-      ctx.createOutlinedPart(mergedGlassGeo, assets.getToonMaterial("panelGlass"), {
-        name: "gateway-glass-panels",
-        includeEdges: false,
-        silhouette: false,
-        castShadow: false,
-        receiveShadow: false,
-      })
-    );
-
     ctx.registerPart({
       partId: "gateway-outer-casing",
-      label: "Gateway Perimeter Housing",
+      label: "Gateway Rack Frame",
       role: "casing",
-      object: casingGroup,
+      object: casing,
       explodedOffset: [0, 1.32, 0],
       stage: 3,
     });

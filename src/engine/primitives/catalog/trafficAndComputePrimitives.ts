@@ -1,10 +1,26 @@
 import * as THREE from "three";
-import { COPLANAR_SEPARATION_EPSILON, joinGeometries } from "../geometryFactory";
-import {
-  assembleOpenBayEnclosure,
-  type PrimitiveBuildSpec,
-} from "../primitiveBuilder";
+import type { PrimitiveBuildSpec } from "../primitiveBuilder";
 import type { PrimitiveType } from "../primitiveTypes";
+import {
+  INFRA_ACCENT,
+  INFRA_TONES,
+  addPowerUnit,
+  addRackServer,
+  addSwitchUnit,
+  buildRackFrame,
+  resolveInfraAccent,
+} from "./infraModels";
+import {
+  INFRA_GREEN,
+  addApplianceChassis,
+  addDisplay,
+  addLedBar,
+  addPortRow,
+  addVentBand,
+  addWorkerBlade,
+  firstBay,
+  stackUnits,
+} from "./infraModelsNetwork";
 
 export const LOAD_BALANCER_SPEC: PrimitiveBuildSpec = {
   type: "LoadBalancer",
@@ -75,192 +91,164 @@ export const LOAD_BALANCER_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.network);
 
-    // 1. Frontend VIP Listener Module (left ingress block + filter fins)
-    const listenerGroup = new THREE.Group();
-    listenerGroup.name = "frontend-listener";
-    const listenerH = bodyH * 0.46;
-    const listenerY = bodyBaseY + listenerH * 0.5 + 0.14;
-    const listener = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.24, listenerH, d * 0.56, 0.02, 2),
-      assets.getToonMaterial(accentPalette),
-      { name: "frontend-listener-core" }
+    // Phase 16: L7 load-balancer cabinet. Frontend VIP appliance, health-probe
+    // unit and a distribution backplane fanning out to Pool A / Pool B.
+    const cabW = w * 0.88;
+    const cabD = d * 0.74;
+    const cabH = h - bodyBaseY - 0.05;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
+    });
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const [listenerSlot, probeSlot, poolSlot] = stackUnits(frame.innerBottom, span, 0.012, [0.38, 0.25, 0.37]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
+
+    // 1. Frontend VIP listener appliance.
+    const listener = ctx.createDetailPart(
+      `lb-listener:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, listenerSlot.cy, z],
+          width: uw,
+          height: listenerSlot.h,
+          depth: cd,
+          accent,
+        });
+        const pitch = 0.1;
+        for (const row of [0, 1]) {
+          addPortRow(kit, {
+            start: [face.left + 0.07, listenerSlot.cy + listenerSlot.h * (0.2 - row * 0.3), face.faceZ],
+            count: 8,
+            pitch,
+            portW: 0.07,
+            portH: listenerSlot.h * 0.18,
+          });
+        }
+        addDisplay(kit, [bay.x + uw * 0.1, listenerSlot.cy, face.faceZ], uw * 0.2, listenerSlot.h * 0.5);
+        addVentBand(kit, [face.right - uw * 0.14, listenerSlot.cy, face.faceZ], uw * 0.2, listenerSlot.h * 0.6, 6);
+      },
+      { name: "frontend-listener" }
     );
-    listener.position.set(-w * 0.25, listenerY, 0);
-    listenerGroup.add(listener);
-
-    const finGeo = assets.getBoxGeometry(w * 0.16, 0.06, d * 0.46);
-    listenerGroup.add(
-      ctx.createInstancedPart(
-        finGeo,
-        assets.getToonMaterial("ceramicTrim"),
-        [
-          { position: [-w * 0.25, listenerY + listenerH * 0.5 + 0.032, 0] },
-          { position: [-w * 0.25, listenerY + listenerH * 0.5 + 0.11, 0] },
-        ],
-        { name: "listener-ingress-fins" }
-      )
-    );
-
     ctx.registerPart({
       partId: "frontend-listener",
       label: "Frontend VIP Listener",
       role: "internal",
-      object: listenerGroup,
+      object: listener,
       explodedOffset: [-0.36, 0.42, 0],
       stage: 1,
     });
 
-    // 2. Emerald Health Probe Module + Active Probe LEDs
-    const probeGroup = new THREE.Group();
-    probeGroup.name = "health-probe-module";
-    const probeH = bodyH * 0.28;
-    const probeY = bodyBaseY + bodyH * 0.54;
-    const probe = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.26, probeH, d * 0.36, 0.02, 2),
-      assets.getToonMaterial("accentEmerald"),
-      { name: "health-probe-chassis" }
+    // 2. Health-probe unit with a live probe LED bank.
+    const probe = ctx.createDetailPart(
+      `lb-probe:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, probeSlot.cy, z],
+          width: uw,
+          height: probeSlot.h,
+          depth: cd,
+          accent: INFRA_GREEN,
+          edges: false,
+        });
+        addLedBar(kit, {
+          start: [face.left + 0.08, probeSlot.cy + probeSlot.h * 0.16, face.faceZ],
+          count: 14,
+          pitch: 0.095,
+          size: 0.045,
+          color: INFRA_GREEN,
+          statusEvery: 2,
+        });
+        addLedBar(kit, {
+          start: [face.left + 0.08, probeSlot.cy - probeSlot.h * 0.2, face.faceZ],
+          count: 14,
+          pitch: 0.095,
+          size: 0.03,
+          color: INFRA_TONES.ledAmber,
+          statusEvery: 3,
+        });
+        addDisplay(kit, [face.right - 0.2, probeSlot.cy, face.faceZ], 0.28, probeSlot.h * 0.5, INFRA_GREEN);
+      },
+      { name: "health-probe-module", edges: false }
     );
-    probe.position.set(-0.02, probeY, d * 0.12);
-    probeGroup.add(probe);
-
-    const ledGeo = assets.getBoxGeometry(0.06, 0.036, 0.05);
-    probeGroup.add(
-      ctx.createInstancedPart(
-        ledGeo,
-        assets.getToonMaterial("ledActive"),
-        [-0.14, 0, 0.14].map((dx) => ({
-          position: [-0.02 + dx, probeY + probeH * 0.5 + 0.02, d * 0.12] as const,
-        })),
-        { name: "health-probe-leds", includeEdges: false }
-      )
-    );
-
     ctx.registerPart({
       partId: "health-probe-module",
       label: "Health Probe Module",
       role: "internal",
-      object: probeGroup,
+      object: probe,
       explodedOffset: [0, 0.84, 0.24],
       stage: 2,
     });
 
-    // 3. Split Distribution Manifold Arms (Pool A / Pool B) + Selector Cylinders
-    const poolGroup = new THREE.Group();
-    poolGroup.name = "routing-pool-bar";
-    const barH = bodyH * 0.24;
-    const barY = bodyBaseY + barH * 0.5 + 0.14;
-
-    const bar = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.2, barH, d * 0.68, 0.02, 2),
-      assets.getToonMaterial("copper"),
-      { name: "pool-distributor-bar" }
+    // 3. Distribution backplane: fan-out to Pool A / Pool B.
+    const pool = ctx.createDetailPart(
+      `lb-pool:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, poolSlot.cy, z],
+          width: uw,
+          height: poolSlot.h,
+          depth: cd,
+          accent,
+        });
+        const cy = poolSlot.cy;
+        // Fan-out bus: trunk, two branches and glowing nodes.
+        kit.box(uw * 0.16, 0.03, 0.02, [bay.x, cy + poolSlot.h * 0.12, face.faceZ + 0.012], accent, { glow: 1.0 });
+        kit.box(uw * 0.64, 0.02, 0.02, [bay.x, cy + poolSlot.h * 0.28, face.faceZ + 0.012], accent, { glow: 0.9 });
+        for (const side of [-1, 1] as const) {
+          const gx = bay.x + side * uw * 0.3;
+          kit.box(0.02, poolSlot.h * 0.18, 0.02, [gx, cy + poolSlot.h * 0.19, face.faceZ + 0.012], accent, { glow: 0.9 });
+          addPortRow(kit, {
+            start: [gx - 0.27, cy - poolSlot.h * 0.12, face.faceZ],
+            count: 6,
+            pitch: 0.108,
+            portW: 0.08,
+            portH: poolSlot.h * 0.2,
+          });
+        }
+        kit.box(0.05, 0.05, 0.022, [bay.x, cy - poolSlot.h * 0.1, face.faceZ + 0.012], INFRA_TONES.ledAmber, {
+          glow: 1.0,
+        });
+      },
+      { name: "routing-pool-bar" }
     );
-    bar.position.set(w * 0.24, barY, 0);
-    poolGroup.add(bar);
-
-    // 2. Split Output Manifold Arms (merged)
-    const armGeo = assets.getBeveledBoxGeometry(w * 0.26, 0.1, 0.13, 0.015, 1);
-    const mergedArmsGeo = joinGeometries(
-      [
-        {
-          geometry: armGeo,
-          position: [w * 0.1, barY + barH * 0.5 + 0.055, -0.24],
-          rotation: [0, 0.34, 0],
-        },
-        {
-          geometry: armGeo,
-          position: [w * 0.1, barY + barH * 0.5 + 0.055, 0.24],
-          rotation: [0, -0.34, 0],
-        },
-      ],
-      ctx.resources,
-      { groundToZero: false, layerSeparation: 0 }
-    );
-    poolGroup.add(
-      ctx.createOutlinedPart(mergedArmsGeo, assets.getToonMaterial("copperBus"), {
-        name: "pool-split-arms",
-        silhouette: false,
-      })
-    );
-
-    const nodeGeo = assets.getChamferedCylinderGeometry(
-      0.085,
-      0.095,
-      0.24,
-      14,
-      0.015
-    );
-    const nodeTransforms = [-0.36, 0, 0.36].map((z) => ({
-      position: [w * 0.26, barY + barH * 0.5 + 0.14, z] as const,
-    }));
-    poolGroup.add(
-      ctx.createInstancedPart(
-        nodeGeo,
-        assets.getToonMaterial("alloy"),
-        nodeTransforms,
-        { name: "pool-selector-nodes" }
-      )
-    );
-
     ctx.registerPart({
       partId: "routing-pool-bar",
       label: "Split Routing Manifold (Pool A/B)",
       role: "core",
-      object: poolGroup,
+      object: pool,
       explodedOffset: [0.34, 0.6, 0],
       stage: 2,
     });
 
-    // 4. Open-Bay L7 Rack Chassis (Beveled Sled + Rounded Front/Rear Bezel Frames + Top Hood merged)
-    const casingGroup = new THREE.Group();
-    casingGroup.name = "lb-outer-casing";
-    const casingH = bodyH * 0.88;
-    const sledH = 0.11;
-    const hoodH = 0.1;
-    const bezelH = Math.max(
-      0.24,
-      casingH - sledH - hoodH - COPLANAR_SEPARATION_EPSILON * 2
-    );
-    const bezelY = bodyBaseY + sledH + bezelH * 0.5 + COPLANAR_SEPARATION_EPSILON;
-    const sledGeo = assets.getBeveledBoxGeometry(w * 0.92, sledH, d * 0.88, 0.02, 2);
-    const frameGeo = assets.getRoundedFrameGeometry(w * 0.92, bezelH, 0.1, 0.13);
-    const topFrameGeo = assets.getRoundedFrameGeometry(w * 0.9, d * 0.84, hoodH, 0.16);
-    const mergedLbShellGeo = joinGeometries(
-      [
-        { geometry: sledGeo, position: [0, bodyBaseY + sledH * 0.5, 0] },
-        { geometry: frameGeo, position: [0, bezelY, d * 0.38] },
-        { geometry: frameGeo, position: [0, bezelY, -d * 0.38] },
-        {
-          geometry: topFrameGeo,
-          position: [
-            0,
-            bodyBaseY + sledH + bezelH + hoodH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-            0,
-          ],
-          rotation: [Math.PI * 0.5, 0, 0],
-        },
-      ],
-      ctx.resources,
-      { groundToZero: false, layerSeparation: 0 }
-    );
-    casingGroup.add(
-      ctx.createOutlinedPart(mergedLbShellGeo, shellMaterial, {
+    // 4. Cabinet frame (X-Ray shell).
+    const casing = new THREE.Group();
+    casing.name = "lb-outer-casing";
+    casing.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
         name: "lb-rack-frame-merged",
         isShell: true,
+        silhouette: true,
       })
     );
-
     ctx.registerPart({
       partId: "lb-outer-casing",
       label: "Load Balancer Rack Frame",
       role: "casing",
-      object: casingGroup,
+      object: casing,
       explodedOffset: [0, 1.25, 0],
       stage: 3,
     });
@@ -326,188 +314,162 @@ export const SERVICE_DISCOVERY_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
-    const towerH = bodyH * 0.84;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.network);
 
-    // 1. Central Catalog Column + 3 Raft Quorum Replica Columns + Index Collars
-    const catalogGroup = new THREE.Group();
-    catalogGroup.name = "service-catalog-core";
-    const coreH = bodyH * 0.58;
-    const coreR = Math.min(w, d) * 0.14;
-    const coreY = bodyBaseY + coreH * 0.5 + 0.12;
-    const coreCyl = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(coreR, coreR, coreH, 20, 0.02),
-      assets.getToonMaterial("anodizedSlate"),
-      { name: "catalog-core-column" }
-    );
-    coreCyl.position.set(0, coreY, 0);
-    catalogGroup.add(coreCyl);
-
-    // 3 visible Raft quorum columns at 120-degree intervals
-    const raftR = 0.1;
-    const raftH = coreH * 0.88;
-    const raftOrbit = Math.min(w, d) * 0.25;
-    const raftGeo = assets.getChamferedCylinderGeometry(
-      raftR,
-      raftR,
-      raftH,
-      14,
-      0.016
-    );
-    const raftTransforms = Array.from({ length: 3 }, (_, i) => {
-      const angle = (i / 3) * Math.PI * 2 - Math.PI * 0.5;
-      return {
-        position: [
-          Math.cos(angle) * raftOrbit,
-          bodyBaseY + raftH * 0.5 + 0.12,
-          Math.sin(angle) * raftOrbit,
-        ] as const,
-      };
+    // Phase 16: registry cabinet. A catalog appliance over three Raft quorum
+    // nodes, a heartbeat monitor and a sync mast on the roof.
+    const mastH = 0.34;
+    const cabW = w * 0.86;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05 - mastH;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
     });
-    catalogGroup.add(
-      ctx.createInstancedPart(
-        raftGeo,
-        assets.getToonMaterial("ceramicTrim"),
-        raftTransforms,
-        { name: "raft-quorum-columns" }
-      )
-    );
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const slots = stackUnits(frame.innerBottom, span, 0.012, [0.17, 0.17, 0.17, 0.2, 0.29]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
 
-    // Horizontal catalog index disc rings
-    const bladeGeo = assets.getChamferedCylinderGeometry(
-      w * 0.28,
-      w * 0.28,
-      0.055,
-      12,
-      0.012
+    // 1. Raft quorum nodes (x3) + catalog registry appliance.
+    const catalog = ctx.createDetailPart(
+      `sd-catalog:${sizeKey}`,
+      (kit) => {
+        for (let i = 0; i < 3; i++) {
+          const s = slots[i];
+          if (!s) continue;
+          const face = addApplianceChassis(kit, {
+            center: [bay.x, s.cy, z],
+            width: uw,
+            height: s.h,
+            depth: cd,
+            accent,
+          });
+          kit.box(0.05, 0.05, 0.02, [face.left + 0.04, s.cy, face.faceZ + 0.016], i === 0 ? INFRA_TONES.ledAmber : INFRA_TONES.ledIdle, {
+            glow: 1.2,
+            status: i !== 0,
+          });
+          addVentBand(kit, [bay.x + uw * 0.08, s.cy, face.faceZ], uw * 0.5, s.h * 0.6, 12);
+          addLedBar(kit, {
+            start: [face.right - 0.2, s.cy, face.faceZ],
+            count: 3,
+            pitch: 0.07,
+            size: 0.035,
+            color: INFRA_TONES.ledBlue,
+            statusEvery: 1,
+          });
+        }
+        const r = slots[3];
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, r.cy, z],
+          width: uw,
+          height: r.h,
+          depth: cd,
+          accent,
+        });
+        addDisplay(kit, [face.left + 0.3, r.cy, face.faceZ], 0.5, r.h * 0.6);
+        // Catalog table rows.
+        for (let i = 0; i < 4; i++) {
+          kit.box(uw * 0.34, 0.022, 0.02, [bay.x + uw * 0.18, r.cy + r.h * (0.24 - i * 0.16), face.faceZ + 0.014], INFRA_TONES.caddy);
+        }
+      },
+      { name: "service-catalog-core" }
     );
-    const bladeTransforms = [0.24, 0.42].map((ratio) => ({
-      position: [0, bodyBaseY + bodyH * ratio, 0] as const,
-    }));
-    catalogGroup.add(
-      ctx.createInstancedPart(
-        bladeGeo,
-        assets.getToonMaterial("brushedAlloy"),
-        bladeTransforms,
-        { name: "catalog-index-blades" }
-      )
-    );
-
     ctx.registerPart({
       partId: "service-catalog-core",
       label: "Service Catalog & Raft Quorum (x3)",
       role: "core",
-      object: catalogGroup,
+      object: catalog,
       explodedOffset: [0, 0.42, 0],
       stage: 1,
     });
 
-    // 2. Heartbeat Telemetry Ring (prominent amber torus ring)
-    const ringRadius = Math.min(w, d) * 0.34;
-    const heartbeatRing = ctx.createOutlinedPart(
-      assets.getTorusGeometry(ringRadius, 0.058, 28, 12),
-      assets.getToonMaterial(accentPalette),
-      { name: "heartbeat-ring", silhouette: false }
+    // 2. Heartbeat monitor: pulse bars + live lease LEDs.
+    const hb = slots[4];
+    const heartbeat = ctx.createDetailPart(
+      `sd-heartbeat:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, hb.cy, z],
+          width: uw,
+          height: hb.h,
+          depth: cd,
+          accent: INFRA_TONES.ledAmber,
+          edges: false,
+        });
+        const bars = [0.3, 0.5, 0.9, 0.4, 0.7, 0.35, 0.6, 0.95, 0.45, 0.3, 0.55, 0.8];
+        const pitch = (face.right - face.left - 0.1) / bars.length;
+        bars.forEach((f, i) => {
+          const bh = hb.h * 0.5 * f;
+          kit.box(pitch * 0.6, bh, 0.02, [face.left + 0.05 + pitch * (i + 0.5), hb.cy - hb.h * 0.2 + bh * 0.5, face.faceZ + 0.014], INFRA_TONES.ledAmber, {
+            glow: 0.9,
+          });
+        });
+        addLedBar(kit, {
+          start: [face.left + 0.06, hb.cy + hb.h * 0.36, face.faceZ],
+          count: 10,
+          pitch: 0.08,
+          size: 0.04,
+          color: INFRA_TONES.ledAmber,
+          statusEvery: 2,
+        });
+      },
+      { name: "heartbeat-ring", edges: false }
     );
-    heartbeatRing.rotation.x = Math.PI * 0.5;
-    heartbeatRing.position.set(0, bodyBaseY + bodyH * 0.64, 0);
     ctx.registerPart({
       partId: "heartbeat-ring",
       label: "Heartbeat Telemetry Ring",
       role: "internal",
-      object: heartbeatRing,
+      object: heartbeat,
       explodedOffset: [0, 0.96, 0],
       stage: 2,
     });
 
-    // 3. Open-Frame Octagonal Registry Cage (X-Ray shell)
-    const shellGroup = new THREE.Group();
-    shellGroup.name = "registry-tower-shell";
-    const plinthH = 0.13;
-    const crownH = 0.12;
-    const postH = Math.max(
-      0.2,
-      towerH - plinthH - crownH - COPLANAR_SEPARATION_EPSILON * 2
-    );
-
-    const plinth = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(w * 0.43, w * 0.46, plinthH, 8, 0.02),
-      shellMaterial,
-      { name: "registry-plinth", isShell: true }
-    );
-    plinth.position.set(0, bodyBaseY + plinthH * 0.5, 0);
-    shellGroup.add(plinth);
-
-    const postGeo = assets.getBeveledBoxGeometry(0.09, postH, 0.09, 0.012, 1);
-    const postOrbit = Math.min(w, d) * 0.37;
-    const postY = bodyBaseY + plinthH + postH * 0.5 + COPLANAR_SEPARATION_EPSILON;
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-      const post = ctx.createOutlinedPart(postGeo, shellMaterial, {
-        name: `registry-post-${i}`,
+    // 3. Cabinet frame (X-Ray shell).
+    const shell = new THREE.Group();
+    shell.name = "registry-tower-shell";
+    shell.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "registry-cabinet-frame",
         isShell: true,
-        silhouette: false,
-      });
-      post.position.set(
-        Math.cos(angle) * postOrbit,
-        postY,
-        Math.sin(angle) * postOrbit
-      );
-      shellGroup.add(post);
-    }
-
-    const crown = ctx.createOutlinedPart(
-      assets.getChamferedCylinderGeometry(w * 0.34, w * 0.4, crownH, 8, 0.02),
-      shellMaterial,
-      { name: "registry-crown", isShell: true }
+        silhouette: true,
+      })
     );
-    crown.position.set(
-      0,
-      bodyBaseY + plinthH + postH + crownH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-      0
-    );
-    shellGroup.add(crown);
-
     ctx.registerPart({
       partId: "registry-tower-shell",
-      label: "Registry Tower Frame",
+      label: "Registry Cabinet Frame",
       role: "casing",
-      object: shellGroup,
+      object: shell,
       explodedOffset: [0, 1.32, 0],
       stage: 3,
     });
 
-    // 4. Lathed Copper Quorum Sync Spire
-    const spireH = Math.max(0.24, bodyH * 0.16);
-    const spirePoints: readonly (readonly [number, number])[] = [
-      [0.002, 0],
-      [0.15, 0],
-      [0.16, spireH * 0.1],
-      [0.1, spireH * 0.2],
-      [0.09, spireH * 0.42],
-      [0.13, spireH * 0.48],
-      [0.085, spireH * 0.56],
-      [0.045, spireH * 0.82],
-      [0.07, spireH * 0.88],
-      [0.002, spireH],
-    ];
-    const spire = ctx.createOutlinedPart(
-      assets.getLatheGeometry(
-        spirePoints,
-        20,
-        `discovery-spire:${bodyH.toFixed(2)}`
-      ),
-      assets.getToonMaterial("copper"),
-      { name: "discovery-sync-spire" }
+    // 4. Quorum sync mast on the cabinet roof.
+    const mastBaseY = frame.innerTop + 0.08;
+    const spire = ctx.createDetailPart(
+      `sd-mast:${sizeKey}`,
+      (kit) => {
+        kit.box(0.22, 0.04, 0.22, [0, mastBaseY + 0.02, 0], INFRA_TONES.body);
+        kit.cylinder(0.02, 0.03, mastH - 0.08, [0, mastBaseY + 0.04 + (mastH - 0.08) * 0.5, 0], INFRA_TONES.trim, { segments: 10 });
+        kit.box(0.2, 0.014, 0.014, [0, mastBaseY + mastH * 0.6, 0], accent, { glow: 0.9 });
+        kit.box(0.14, 0.014, 0.014, [0, mastBaseY + mastH * 0.8, 0], accent, { glow: 0.9 });
+        kit.box(0.045, 0.045, 0.045, [0, mastBaseY + mastH - 0.02, 0], INFRA_TONES.ledAmber, { glow: 1.3, status: true });
+      },
+      { name: "discovery-sync-spire", edges: false }
     );
-    spire.position.set(0, bodyBaseY + towerH + COPLANAR_SEPARATION_EPSILON * 2, 0);
     ctx.registerPart({
       partId: "discovery-sync-spire",
-      label: "Quorum Sync Spire",
+      label: "Quorum Sync Mast",
       role: "connector",
       object: spire,
       explodedOffset: [0, 1.65, 0],
@@ -522,7 +484,7 @@ export const SERVICE_NODE_SPEC: PrimitiveBuildSpec = {
   defaultDisplayName: "Service Node",
   defaultDimensions: { width: 2.1, height: 2.1, depth: 1.9 },
   defaultMaterial: {
-    primaryPalette: "chassis",
+    primaryPalette: "slate",
     accentPalette: "accentBlue",
   },
   defaultMetadata: {
@@ -531,7 +493,7 @@ export const SERVICE_NODE_SPEC: PrimitiveBuildSpec = {
     domainTags: ["compute", "microservice", "runtime", "stateless"],
     scalingNotes: "Auto-scales horizontally via CPU, RPS, or queue depth.",
     internalSummary:
-      "Open-bay microservice compute pod displaying an alloy runtime base, 4 vertical compute blade fins with LED headers, and a front copper I/O bus.",
+      "Two-bay 19-inch server rack: a UPS power base, 14 rack-mounted 1U/2U servers with hot-swap drives and live health LEDs, and a top-of-rack switch carrying the service's I/O.",
   },
   hasInternalAssembly: true,
   xrayConfig: {
@@ -595,114 +557,139 @@ export const SERVICE_NODE_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.compute);
 
-    // 1. Beveled Application Runtime Block
-    const runtimeH = bodyH * 0.22;
-    const runtimeY = bodyBaseY + runtimeH * 0.5 + 0.13;
-    const runtimeBlock = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.68, runtimeH, d * 0.6, 0.02, 2),
-      assets.getToonMaterial("brushedAlloy"),
+    // Phase 16 server-rack vertical slice: a two-bay 19" cabinet. The frame
+    // is the X-Ray shell; every bay's servers, the ToR switch and the UPS are
+    // baked by the infrastructure kit into one vertex-coloured mesh each.
+    const cabW = w * 0.9;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 2,
+    });
+    const span = frame.innerTop - frame.innerBottom;
+    const powerH = span * 0.16;
+    const switchH = span * 0.1;
+    const gap = 0.012;
+    const serverBottom = frame.innerBottom + powerH + gap;
+    const serverTop = frame.innerTop - switchH - gap * 2;
+    const unitPlan = [2, 1, 1, 2, 1, 1, 2] as const; // 10U of servers per bay
+    const u = (serverTop - serverBottom) / unitPlan.reduce((a, b) => a + b, 0);
+    const z = frame.frontZ;
+    const chassisDepth = frame.innerDepth * 0.82;
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
+
+    // 1. UPS / power base ("runtime-block" keeps its id for lessons & LLD).
+    const powerBase = ctx.createDetailPart(
+      `rack-power:${sizeKey}`,
+      (kit) => {
+        for (const bay of frame.bays) {
+          addPowerUnit(kit, {
+            center: [bay.x, frame.innerBottom + powerH * 0.5, z],
+            width: bay.width - 0.01,
+            height: powerH - gap,
+            depth: chassisDepth,
+            accent,
+          });
+        }
+      },
       { name: "runtime-block" }
     );
-    runtimeBlock.position.set(0, runtimeY, -0.05);
     ctx.registerPart({
       partId: "runtime-block",
-      label: "Application Runtime Block",
+      label: "Power & Runtime Base (UPS)",
       role: "core",
-      object: runtimeBlock,
+      object: powerBase,
       explodedOffset: [0, 0.36, 0],
       stage: 1,
     });
 
-    // 2. Four Vertical Compute Blade Fins + Top Handle Grips & Status LEDs
-    const bladesGroup = new THREE.Group();
-    bladesGroup.name = "worker-thread-bars";
-    const threadH = bodyH * 0.42;
-    const threadY =
-      runtimeY + runtimeH * 0.5 + threadH * 0.5 + COPLANAR_SEPARATION_EPSILON + 0.03;
-    const threadGeo = assets.getBeveledBoxGeometry(0.17, threadH, d * 0.52, 0.02, 2);
-    const threadOffsets = [-0.48, -0.16, 0.16, 0.48];
-    bladesGroup.add(
-      ctx.createInstancedPart(
-        threadGeo,
-        assets.getToonMaterial(accentPalette),
-        threadOffsets.map((x) => ({
-          position: [x, threadY, -0.05] as const,
-        })),
-        { name: "compute-blade-fins" }
-      )
+    // 2. Rack-mounted servers: 7 units (1U/2U) per bay, 14 in total.
+    const servers = ctx.createDetailPart(
+      `rack-servers:${sizeKey}`,
+      (kit) => {
+        for (const bay of frame.bays) {
+          let y = serverBottom;
+          for (const units of unitPlan) {
+            const unitH = units * u;
+            addRackServer(kit, {
+              center: [bay.x, y + unitH * 0.5, z],
+              width: bay.width - 0.01,
+              height: unitH - gap,
+              depth: chassisDepth,
+              accent,
+              drives: units === 2 ? 4 : 4,
+              driveRows: units === 2 ? 2 : 1,
+              ventSlats: units === 2 ? 7 : 6,
+            });
+            y += unitH;
+          }
+        }
+      },
+      { name: "worker-thread-bars" }
     );
-
-    const capGeo = assets.getBeveledBoxGeometry(0.14, 0.05, d * 0.44, 0.01, 1);
-    bladesGroup.add(
-      ctx.createInstancedPart(
-        capGeo,
-        assets.getToonMaterial("ceramicTrim"),
-        threadOffsets.map((x) => ({
-          position: [x, threadY + threadH * 0.5 + 0.028, -0.05] as const,
-        })),
-        { name: "compute-blade-caps" }
-      )
-    );
-
-    const ledGeo = assets.getBoxGeometry(0.06, 0.035, 0.04);
-    bladesGroup.add(
-      ctx.createInstancedPart(
-        ledGeo,
-        assets.getToonMaterial("ledActive"),
-        threadOffsets.map((x) => ({
-          position: [x, threadY + threadH * 0.32, d * 0.22] as const,
-        })),
-        { name: "compute-blade-leds", includeEdges: false }
-      )
-    );
-
     ctx.registerPart({
       partId: "worker-thread-bars",
-      label: "Compute Blade Fins (x4)",
+      label: "Rack Servers (x14)",
       role: "internal",
-      object: bladesGroup,
+      object: servers,
       explodedOffset: [0, 0.86, 0],
       stage: 2,
     });
 
-    // 3. Copper I/O Interface Bus Strip
-    const busH = bodyH * 0.18;
-    const interfaceBus = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.72, busH, 0.18, 0.02, 2),
-      assets.getToonMaterial("copperBus"),
+    // 3. Top-of-rack switch: the service's I/O to cache, DB and broker.
+    const torSwitch = ctx.createDetailPart(
+      `rack-switch:${sizeKey}`,
+      (kit) => {
+        for (const bay of frame.bays) {
+          addSwitchUnit(kit, {
+            center: [bay.x, frame.innerTop - gap - switchH * 0.5, z],
+            width: bay.width - 0.01,
+            height: switchH - gap,
+            depth: chassisDepth,
+            accent: INFRA_ACCENT.network,
+            ports: 12,
+            rows: 2,
+          });
+        }
+        // Glowing semantic header strip across the cabinet top.
+        kit.box(cabW * 0.92, 0.022, 0.02, [0, frame.innerTop + 0.045, cabD * 0.5 + 0.012], accent, {
+          glow: 1.0,
+        });
+      },
       { name: "interface-bus" }
     );
-    interfaceBus.position.set(0, bodyBaseY + busH * 0.5 + 0.13, d * 0.31);
     ctx.registerPart({
       partId: "interface-bus",
-      label: "I/O Interface Bus",
+      label: "Top-of-Rack Switch (I/O)",
       role: "connector",
-      object: interfaceBus,
+      object: torSwitch,
       explodedOffset: [0, 0.52, 0.36],
       stage: 2,
     });
 
-    // 4. Open-Bay Compute Pod Exoskeleton (X-Ray shell)
-    const chassis = assembleOpenBayEnclosure(ctx, {
-      name: "service-chassis-casing",
-      width: w * 0.9,
-      height: bodyH * 0.9,
-      depth: d * 0.88,
-      postSize: 0.11,
-      plinthHeight: 0.11,
-      topFrameHeight: 0.1,
-      topFrameThickness: 0.15,
-      includeGlassSidePanels: true,
-    });
+    // 4. Cabinet frame: plinth, posts, rails, side/rear panels (X-Ray shell).
+    const chassis = new THREE.Group();
+    chassis.name = "service-chassis-casing";
+    chassis.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "service-chassis-casing-frame",
+        isShell: true,
+        silhouette: true,
+      })
+    );
     ctx.registerPart({
       partId: "service-chassis-casing",
-      label: "Service Chassis Frame",
+      label: "Rack Cabinet Frame",
       role: "casing",
       object: chassis,
       explodedOffset: [0, 1.38, 0],
@@ -780,158 +767,116 @@ export const WORKER_POOL_SPEC: PrimitiveBuildSpec = {
     ];
   },
   assemble: (ctx) => {
-    const { dimensions, assets, bodyBaseY, shellMaterial, accentPalette } = ctx;
+    const { dimensions, bodyBaseY } = ctx;
     const w = dimensions.width;
     const h = dimensions.height;
     const d = dimensions.depth;
-    const bodyH = h - bodyBaseY;
+    const accent = resolveInfraAccent(ctx, INFRA_ACCENT.worker);
 
-    // 1. Slotted Front Task Intake Tray + 4 Beveled Copper Job Slots
-    const trayGroup = new THREE.Group();
-    trayGroup.name = "task-queue-tray";
-    const trayH = 0.13;
-    const trayY = bodyBaseY + trayH * 0.5 + 0.12;
-    const tray = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.8, trayH, d * 0.28, 0.018, 2),
-      assets.getToonMaterial("anodizedSlate"),
-      { name: "queue-tray-base" }
+    // Phase 16: worker cabinet. A queue feed rail over a blade enclosure of
+    // eight worker blades, each with execution LEDs.
+    const cabW = w * 0.9;
+    const cabD = d * 0.78;
+    const cabH = h - bodyBaseY - 0.05;
+    const frame = buildRackFrame(ctx, {
+      width: cabW,
+      height: cabH,
+      depth: cabD,
+      baseY: bodyBaseY,
+      bays: 1,
+    });
+    const span = frame.innerTop - frame.innerBottom;
+    const bay = firstBay(frame);
+    const uw = bay.width - 0.01;
+    const z = frame.frontZ;
+    const cd = frame.innerDepth * 0.82;
+    const [feedSlot, bladeSlot] = stackUnits(frame.innerBottom, span, 0.012, [0.22, 0.78]);
+    const sizeKey = `${w.toFixed(2)}x${h.toFixed(2)}x${d.toFixed(2)}:${accent}`;
+
+    // 1. Queue-consumption feed rail.
+    const tray = ctx.createDetailPart(
+      `wp-feed:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, feedSlot.cy, z],
+          width: uw,
+          height: feedSlot.h,
+          depth: cd,
+          accent,
+          edges: false,
+        });
+        // Glowing feed rail + intake slots.
+        kit.box(uw * 0.84, 0.03, 0.02, [bay.x, feedSlot.cy + feedSlot.h * 0.28, face.faceZ + 0.012], accent, { glow: 1.0 });
+        addPortRow(kit, {
+          start: [face.left + 0.14, feedSlot.cy - feedSlot.h * 0.12, face.faceZ],
+          count: 8,
+          pitch: (face.right - face.left - 0.28) / 7,
+          portW: 0.16,
+          portH: feedSlot.h * 0.3,
+        });
+      },
+      { name: "task-queue-tray", edges: false }
     );
-    tray.position.set(0, trayY, d * 0.26);
-    trayGroup.add(tray);
-
-    const slotGeo = assets.getBeveledBoxGeometry(0.22, 0.095, 0.22, 0.014, 1);
-    const slotTransforms = [-0.66, -0.22, 0.22, 0.66].map((x) => ({
-      position: [x, trayY + trayH * 0.5 + 0.05, d * 0.26] as const,
-    }));
-    trayGroup.add(
-      ctx.createInstancedPart(
-        slotGeo,
-        assets.getToonMaterial("copperBus"),
-        slotTransforms,
-        { name: "queue-tray-slots" }
-      )
-    );
-
     ctx.registerPart({
       partId: "task-queue-tray",
-      label: "Task Queue Intake Tray",
+      label: "Task Queue Feed Rail",
       role: "internal",
-      object: trayGroup,
+      object: tray,
       explodedOffset: [0, 0.34, 0.32],
       stage: 1,
     });
 
-    // 2. Six Chamfered Worker Cores (3 x 2 grid) + Brushed-Alloy Heatsink Caps
-    const coresGroup = new THREE.Group();
-    coresGroup.name = "worker-cores-instanced";
-    const coreH = bodyH * 0.48;
-    const coreR = 0.16;
-    const coreY = bodyBaseY + coreH * 0.5 + 0.24;
-    const coreGeo = assets.getChamferedCylinderGeometry(
-      coreR,
-      coreR * 1.08,
-      coreH,
-      18,
-      0.025
+    // 2. Blade enclosure with eight worker blades.
+    const cores = ctx.createDetailPart(
+      `wp-blades:${sizeKey}`,
+      (kit) => {
+        const face = addApplianceChassis(kit, {
+          center: [bay.x, bladeSlot.cy, z],
+          width: uw,
+          height: bladeSlot.h,
+          depth: cd,
+          accent,
+        });
+        const n = 8;
+        const pitch = (face.right - face.left - 0.04) / n;
+        for (let i = 0; i < n; i++) {
+          addWorkerBlade(kit, {
+            x: face.left + 0.02 + pitch * (i + 0.5),
+            y: bladeSlot.cy,
+            faceZ: face.faceZ,
+            width: pitch - 0.02,
+            height: bladeSlot.h * 0.86,
+            accent,
+            leds: 8,
+          });
+        }
+      },
+      { name: "worker-cores-instanced" }
     );
-    const coreTransforms: { position: readonly [number, number, number] }[] = [];
-    const capTransforms: { position: readonly [number, number, number] }[] = [];
-    const xs = [-w * 0.26, 0, w * 0.26];
-    const zs = [-d * 0.22, -d * 0.02];
-    for (const z of zs) {
-      for (const x of xs) {
-        coreTransforms.push({ position: [x, coreY, z] });
-        capTransforms.push({ position: [x, coreY + coreH * 0.5 + 0.032, z] });
-      }
-    }
-    coresGroup.add(
-      ctx.createInstancedPart(
-        coreGeo,
-        assets.getToonMaterial(accentPalette),
-        coreTransforms,
-        { name: "worker-core-cylinders" }
-      )
-    );
-
-    const capGeo = assets.getChamferedCylinderGeometry(
-      coreR * 0.84,
-      coreR * 0.84,
-      0.06,
-      16,
-      0.012
-    );
-    coresGroup.add(
-      ctx.createInstancedPart(
-        capGeo,
-        assets.getToonMaterial("brushedAlloy"),
-        capTransforms,
-        { name: "worker-core-heatsinks" }
-      )
-    );
-
     ctx.registerPart({
       partId: "worker-cores-instanced",
-      label: "Parallel Worker Cores (x6)",
+      label: "Parallel Worker Blades (x8)",
       role: "core",
-      object: coresGroup,
+      object: cores,
       explodedOffset: [0, 0.78, 0],
       stage: 2,
     });
 
-    // 3. Open-Bay Worker Rack Enclosure (Base Deck + Rear Gantry Wall + Side Rails + Top Frame)
-    const encGroup = new THREE.Group();
-    encGroup.name = "worker-pool-enclosure";
-    const enclosureH = bodyH * 0.88;
-    const baseH = 0.11;
-    const frameH = 0.1;
-    const wallH = Math.max(
-      0.2,
-      enclosureH - baseH - frameH - COPLANAR_SEPARATION_EPSILON * 2
-    );
-    const wallY = bodyBaseY + baseH + wallH * 0.5 + COPLANAR_SEPARATION_EPSILON;
-
-    const rackBase = ctx.createOutlinedPart(
-      assets.getBeveledBoxGeometry(w * 0.92, baseH, d * 0.88, 0.02, 2),
-      shellMaterial,
-      { name: "worker-rack-base", isShell: true }
-    );
-    rackBase.position.set(0, bodyBaseY + baseH * 0.5, 0);
-    encGroup.add(rackBase);
-
-    // Side structural rails + rear spine posts
-    const postGeo = assets.getBeveledBoxGeometry(0.11, wallH, 0.11, 0.014, 1);
-    const px = w * 0.46 - 0.06;
-    const pz = d * 0.44 - 0.06;
-    for (let i = 0; i < 4; i++) {
-      const sx = i % 2 === 0 ? -px : px;
-      const sz = i < 2 ? -pz : pz;
-      const post = ctx.createOutlinedPart(postGeo, shellMaterial, {
-        name: `worker-post-${i}`,
+    // 3. Cabinet frame (X-Ray shell).
+    const enc = new THREE.Group();
+    enc.name = "worker-pool-enclosure";
+    enc.add(
+      ctx.createOutlinedPart(frame.geometry, ctx.shellMaterial, {
+        name: "worker-rack-frame",
         isShell: true,
-        silhouette: false,
-      });
-      post.position.set(sx, wallY, sz);
-      encGroup.add(post);
-    }
-
-    const topBezel = ctx.createOutlinedPart(
-      assets.getRoundedFrameGeometry(w * 0.92, d * 0.88, frameH, 0.14),
-      shellMaterial,
-      { name: "worker-top-frame", isShell: true }
+        silhouette: true,
+      })
     );
-    topBezel.rotation.x = Math.PI * 0.5;
-    topBezel.position.set(
-      0,
-      bodyBaseY + baseH + wallH + frameH * 0.5 + COPLANAR_SEPARATION_EPSILON * 2,
-      0
-    );
-    encGroup.add(topBezel);
-
     ctx.registerPart({
       partId: "worker-pool-enclosure",
       label: "Worker Pool Rack Frame",
       role: "casing",
-      object: encGroup,
+      object: enc,
       explodedOffset: [0, 1.28, 0],
       stage: 3,
     });
