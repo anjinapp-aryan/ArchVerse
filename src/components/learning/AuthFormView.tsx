@@ -102,7 +102,7 @@ export function AuthFormView({
         {error && (
           <div
             role="alert"
-            className="mt-4 border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900"
+            className="mt-4 border border-red-300 bg-red-50 px-3 py-2 text-xs text-[#ff8f9b]"
           >
             {error}
           </div>
@@ -213,7 +213,7 @@ export function AuthFormView({
               Already registered?{" "}
               <Link
                 href="/login"
-                className="font-semibold text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="font-semibold text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Sign In →
               </Link>
@@ -223,7 +223,7 @@ export function AuthFormView({
               New learner?{" "}
               <Link
                 href="/register"
-                className="font-semibold text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="font-semibold text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Create Account →
               </Link>

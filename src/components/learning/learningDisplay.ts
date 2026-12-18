@@ -21,15 +21,15 @@ export const DIFFICULTY_META: Readonly<
 > = {
   foundational: {
     label: "Foundational",
-    className: "border-emerald-700 bg-emerald-50 text-emerald-800",
+    className: "border-emerald-700 bg-emerald-50 text-[#6ee7b7]",
   },
   intermediate: {
     label: "Intermediate",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-blue-700 bg-blue-50 text-[#7dc0ff]",
   },
   advanced: {
     label: "Advanced",
-    className: "border-violet-700 bg-violet-50 text-violet-800",
+    className: "border-violet-700 bg-violet-50 text-[#c4b5fd]",
   },
 };
 
@@ -42,15 +42,15 @@ export const STATUS_META: Readonly<
   },
   "in-progress": {
     label: "In Progress",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-blue-700 bg-blue-50 text-[#7dc0ff]",
   },
   completed: {
     label: "Completed",
-    className: "border-emerald-700 bg-emerald-50 text-emerald-800",
+    className: "border-emerald-700 bg-emerald-50 text-[#6ee7b7]",
   },
   locked: {
     label: "Locked",
-    className: "border-amber-700 bg-amber-50 text-amber-900",
+    className: "border-amber-700 bg-amber-50 text-[#fcd34d]",
   },
 };
 

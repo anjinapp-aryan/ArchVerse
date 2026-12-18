@@ -11,16 +11,16 @@ import { useWorkspaceStore } from "@/state/useWorkspaceStore";
 const METRICS_BUCKET_MS = 200;
 
 const TONE_DOT: Readonly<Record<CanvasMetricTone, string>> = {
-  ok: "#059669",
-  warn: "#d97706",
-  critical: "#dc2626",
-  idle: "#94a3b8",
+  ok: "#4ade80",
+  warn: "#fbbf24",
+  critical: "#ff5d6c",
+  idle: "#7d90b5",
 };
 
 const TONE_VALUE: Readonly<Record<CanvasMetricTone, string>> = {
   ok: "text-[var(--ink)]",
-  warn: "text-[#92400e]",
-  critical: "text-[#991b1b]",
+  warn: "text-[#fcd34d]",
+  critical: "text-[#ff8f9b]",
   idle: "text-[var(--ink-3)]",
 };
 

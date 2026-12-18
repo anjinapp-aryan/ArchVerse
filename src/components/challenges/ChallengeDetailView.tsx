@@ -76,7 +76,7 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
   return (
     <main data-testid="challenge-detail" data-challenge-id={challenge.id} className="mx-auto w-full max-w-4xl space-y-6 px-3 py-6 sm:px-5">
       <nav aria-label="Breadcrumb" className="font-mono text-[11px] text-slate-600">
-        <Link href="/challenges" className="text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
+        <Link href="/challenges" className="text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
           Challenges
         </Link>{" "}
         / {challenge.id}
@@ -108,7 +108,7 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
           </span>
         </div>
         {startError && (
-          <p role="alert" className="font-mono text-xs text-red-800">
+          <p role="alert" className="font-mono text-xs text-[#ff8f9b]">
             {startError}{" "}
             <Link href={`/workbench?challenge=${challenge.id}`} className="underline">
               Open the Workbench anyway
@@ -154,7 +154,7 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
                 <tr key={c.id} data-testid={`challenge-criterion-${c.id}`} className="border-t border-slate-200 align-top">
                   <th scope="row" className="px-2 py-1.5 font-semibold text-slate-900">
                     {c.title}
-                    {c.required && <span className="ml-1 font-mono text-[10px] uppercase text-red-800">required</span>}
+                    {c.required && <span className="ml-1 font-mono text-[10px] uppercase text-[#ff8f9b]">required</span>}
                   </th>
                   <td className="px-2 py-1.5 font-mono">{DIMENSION_LABEL[c.dimension] ?? c.dimension}</td>
                   <td className="px-2 py-1.5 font-mono tabular-nums">{c.weight === 0 ? "gate" : c.weight}</td>
@@ -194,7 +194,7 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
         <ul className="space-y-2 text-sm">
           {challenge.lessonRefs.map((ref) => (
             <li key={ref.lessonId} data-testid={`challenge-lessonref-${ref.lessonId}`}>
-              <Link href={lessonHref(ref)} className="font-semibold text-blue-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
+              <Link href={lessonHref(ref)} className="font-semibold text-[#7dc0ff] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">
                 Why this follows {ref.lessonId}
               </Link>
               <span className="text-slate-700"> — {ref.why}</span>
@@ -234,7 +234,7 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
                       <td className="px-2 py-1.5">
                         <Link
                           href={`/workbench?challenge=${encodeURIComponent(challenge.id)}&attempt=${encodeURIComponent(a.attemptId)}`}
-                          className="font-mono text-[11px] text-blue-800 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                          className="font-mono text-[11px] text-[#7dc0ff] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                         >
                           Open in Workbench
                         </Link>

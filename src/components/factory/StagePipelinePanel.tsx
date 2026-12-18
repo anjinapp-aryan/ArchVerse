@@ -32,19 +32,19 @@ export const JOB_STATUS_META: Readonly<
   },
   running: {
     label: "Running",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-blue-700 bg-blue-50 text-[#7dc0ff]",
   },
   validating: {
     label: "Validating",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-blue-700 bg-blue-50 text-[#7dc0ff]",
   },
   "awaiting-review": {
     label: "Awaiting Review",
-    className: "border-amber-700 bg-amber-50 text-amber-900",
+    className: "border-amber-700 bg-amber-50 text-[#fcd34d]",
   },
   approved: {
     label: "Approved",
-    className: "border-emerald-700 bg-emerald-50 text-emerald-800",
+    className: "border-emerald-700 bg-emerald-50 text-[#6ee7b7]",
   },
   published: {
     label: "Published",
@@ -52,7 +52,7 @@ export const JOB_STATUS_META: Readonly<
   },
   failed: {
     label: "Failed",
-    className: "border-red-700 bg-red-50 text-red-900",
+    className: "border-red-700 bg-red-50 text-[#ff8f9b]",
   },
   cancelled: {
     label: "Cancelled",
@@ -60,7 +60,7 @@ export const JOB_STATUS_META: Readonly<
   },
   rejected: {
     label: "Rejected",
-    className: "border-red-700 bg-red-50 text-red-900",
+    className: "border-red-700 bg-red-50 text-[#ff8f9b]",
   },
 };
 
@@ -91,11 +91,11 @@ const STAGE_STATUS_META: Readonly<
   },
   running: {
     label: "Running",
-    className: "border-blue-700 bg-blue-50 text-blue-800",
+    className: "border-blue-700 bg-blue-50 text-[#7dc0ff]",
   },
   completed: {
     label: "Completed",
-    className: "border-emerald-700 bg-emerald-50 text-emerald-800",
+    className: "border-emerald-700 bg-emerald-50 text-[#6ee7b7]",
   },
   skipped: {
     label: "Skipped",
@@ -103,11 +103,11 @@ const STAGE_STATUS_META: Readonly<
   },
   failed: {
     label: "Failed",
-    className: "border-red-700 bg-red-50 text-red-900",
+    className: "border-red-700 bg-red-50 text-[#ff8f9b]",
   },
   stale: {
     label: "Stale",
-    className: "border-amber-700 bg-amber-50 text-amber-900",
+    className: "border-amber-700 bg-amber-50 text-[#fcd34d]",
   },
 };
 
@@ -214,7 +214,7 @@ export function StagePipelinePanel({
             type="button"
             disabled={!canCancel}
             onClick={() => void onCancelJob()}
-            className="border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-slate-800 transition-colors hover:border-red-700 hover:bg-red-50 hover:text-red-900 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            className="border border-slate-300 bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-slate-800 transition-colors hover:border-red-700 hover:bg-red-50 hover:text-[#ff8f9b] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             Cancel Job
           </button>
@@ -225,9 +225,9 @@ export function StagePipelinePanel({
       {job.errorMessage && (
         <div
           role="alert"
-          className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900"
+          className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-[#ff8f9b]"
         >
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-800">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#ff8f9b]">
             Pipeline Note
           </span>
           <p className="mt-0.5">{job.errorMessage}</p>
@@ -310,7 +310,7 @@ export function StagePipelinePanel({
                   <span>Duration: {formatDurationMs(record.durationMs)}</span>
                   <span>Artifacts: {record.artifactIds.length}</span>
                   {record.errorMessage && (
-                    <span className="text-red-700">{record.errorMessage}</span>
+                    <span className="text-[#ff8f9b]">{record.errorMessage}</span>
                   )}
                 </div>
               </div>
@@ -320,7 +320,7 @@ export function StagePipelinePanel({
                 data-testid={`regenerate-stage-${stageId}`}
                 disabled={!canRegenerate}
                 onClick={() => void onRegenerateStage(stageId)}
-                className="shrink-0 border border-slate-300 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-blue-900 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                className="shrink-0 border border-slate-300 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-800 transition-colors hover:border-blue-700 hover:bg-blue-50 hover:text-[#9ccfff] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
               >
                 Regenerate Stage
               </button>

@@ -20,12 +20,12 @@ const KEY_SHADOW_RADIUS = 3;
 
 /**
  * Creates the balanced 3-point engineering-atlas lighting rig:
- * - Sky/ground hemisphere fill (`0xffffff` / `0x8d9bb0`, intensity `1.38`)
- * - Soft shadow-casting daylight key light (`0xfffdf8`, intensity `2.15`) at
+ * - Sky/ground hemisphere fill (`0xc4d8ff` / `0x24365f`, intensity `1.3`)
+ * - Soft shadow-casting daylight key light (`0xf2f7ff`, intensity `2.1`) at
  *   `(6.5, 11.5, 8.0)` with a tight `[-9, 9]` frustum and normalBias `0.015`
  *   so beveled chamfers, rack fins, and tiered hardware read crisply
- * - Cool rim/counter-fill directional light (`0xdce8f8`, intensity `0.58`) at
- *   `(-6.5, 5.0, -7.0)` to lift shaded edges off `#f8f9fb` paper
+ * - Cool rim/counter-fill directional light (cyan `0x5fd0ff`, intensity `1.1`) at
+ *   `(-6.5, 5.0, -7.0)` to lift shaded edges off the dark navy sheet
  *
  * Soft shadows (`1024x1024`, bias `-0.0005`, radius `3`) are enabled only on
  * `"desktop"` and disabled on `"mobile"`.
@@ -39,12 +39,12 @@ export function createDraftingLighting(
   group.name = "DraftingLightingRig";
 
   const hemiLight = resources.track(
-    new THREE.HemisphereLight(0xffffff, 0x8d9bb0, 1.38),
+    new THREE.HemisphereLight(0xc4d8ff, 0x24365f, 1.3),
     scope
   );
 
   const keyLight = resources.track(
-    new THREE.DirectionalLight(0xfffdf8, 2.15),
+    new THREE.DirectionalLight(0xf2f7ff, 2.1),
     scope
   );
   keyLight.position.set(6.5, 11.5, 8.0);
@@ -60,7 +60,7 @@ export function createDraftingLighting(
   keyLight.shadow.camera.bottom = -9;
 
   const fillLight = resources.track(
-    new THREE.DirectionalLight(0xdce8f8, 0.58),
+    new THREE.DirectionalLight(0x5fd0ff, 1.1),
     scope
   );
   fillLight.position.set(-6.5, 5.0, -7.0);

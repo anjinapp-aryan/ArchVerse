@@ -22,8 +22,8 @@ export const STATUS_LABEL: Record<ChallengeStatus, string> = {
 
 const STATUS_CLASS: Record<ChallengeStatus, string> = {
   "not-started": "border-slate-300 bg-slate-50 text-slate-600",
-  "in-progress": "border-amber-600 bg-amber-50 text-amber-900",
-  completed: "border-emerald-700 bg-emerald-50 text-emerald-900",
+  "in-progress": "border-amber-600 bg-amber-50 text-[#fcd34d]",
+  completed: "border-emerald-700 bg-emerald-50 text-[#6ee7b7]",
 };
 
 export const DIMENSION_LABEL: Record<string, string> = {

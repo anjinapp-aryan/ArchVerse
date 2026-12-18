@@ -273,7 +273,7 @@ export function LessonDetailView({
       <nav aria-label="Breadcrumb" className="font-mono text-[11px] text-slate-600">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/learn" className="hover:text-blue-800 hover:underline">
+            <Link href="/learn" className="hover:text-[#7dc0ff] hover:underline">
               Paths
             </Link>
           </li>
@@ -281,7 +281,7 @@ export function LessonDetailView({
           <li>
             <Link
               href={`/learn/${path.id}`}
-              className="hover:text-blue-800 hover:underline"
+              className="hover:text-[#7dc0ff] hover:underline"
             >
               {path.title}
             </Link>
@@ -290,7 +290,7 @@ export function LessonDetailView({
           <li>
             <Link
               href={`/learn/${path.id}/${course.id}`}
-              className="hover:text-blue-800 hover:underline"
+              className="hover:text-[#7dc0ff] hover:underline"
             >
               {course.title}
             </Link>
@@ -357,7 +357,7 @@ export function LessonDetailView({
 
         {/* Lock Notice */}
         {!derived.unlockStatus.unlocked && derived.unlockStatus.reason && (
-          <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-[#fcd34d]">
             <span className="font-mono text-[11px] font-semibold uppercase">
               Prerequisite Pending
             </span>
@@ -460,7 +460,7 @@ export function LessonDetailView({
                       </span>
                     )}
                     {isReviewed && (
-                      <span className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-semibold uppercase text-emerald-800">
+                      <span className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-semibold uppercase text-[#6ee7b7]">
                         ✓ Reviewed
                       </span>
                     )}
@@ -474,7 +474,7 @@ export function LessonDetailView({
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Link
                     href={chapterHref}
-                    className="border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-slate-800 hover:border-blue-700 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                    className="border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px] font-medium text-slate-800 hover:border-blue-700 hover:text-[#7dc0ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                   >
                     {chapter.lldBlueprintId
                       ? "Inspect 3D LLD →"
@@ -489,7 +489,7 @@ export function LessonDetailView({
                     }
                     className={`border px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 ${
                       isReviewed
-                        ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                        ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
                         : "border-slate-900 bg-white text-slate-900 hover:bg-slate-900 hover:text-white disabled:opacity-50"
                     }`}
                   >
@@ -588,7 +588,7 @@ export function LessonDetailView({
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-semibold uppercase text-blue-800">
+                      <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-semibold uppercase text-[#7dc0ff]">
                         LLD Blueprint
                       </span>
                       <span className="text-slate-500">
@@ -664,7 +664,7 @@ export function LessonDetailView({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                      <span className="border border-violet-700 bg-violet-50 px-1.5 py-0.5 font-semibold uppercase text-violet-800">
+                      <span className="border border-violet-700 bg-violet-50 px-1.5 py-0.5 font-semibold uppercase text-[#c4b5fd]">
                         {act.scenarioPresetId
                           ? SCENARIO_LABEL_MAP[act.scenarioPresetId]
                           : "Simulation"}
@@ -700,7 +700,7 @@ export function LessonDetailView({
                         curriculumLessonId: lesson.id,
                         scenario: act.scenarioPresetId,
                       })}
-                      className="border border-blue-700 bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-blue-800 hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                      className="border border-blue-700 bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                     >
                       Run in 3D →
                     </Link>

@@ -225,7 +225,7 @@ export function TimelineTransport() {
                       isActive
                         ? "border-[var(--ink)] bg-[var(--ink)] font-semibold text-white"
                         : isCompleted
-                          ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46] hover:border-[var(--ink)]"
+                          ? "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7] hover:border-[var(--ink)]"
                           : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
                     }`}
                     title={`Chapter ${chapter.order}: ${chapter.title}`}

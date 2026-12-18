@@ -119,7 +119,7 @@ export function StructuredLearningGuide({
           type="button"
           data-testid="guide-lld-drilldown-btn"
           onClick={onDrillToLld}
-          className="flex w-full items-center justify-between border border-[var(--flow-sync)] bg-[#eff6ff] px-2.5 py-1.5 text-left font-mono text-[11px] font-semibold text-[#1e40af] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
+          className="flex w-full items-center justify-between border border-[var(--flow-sync)] bg-[#0f2547] px-2.5 py-1.5 text-left font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-[var(--flow-sync)] hover:text-white"
         >
           <span>Drill Down to Internal LLD: {overrideLldResolution.blueprint.title}</span>
           <span aria-hidden="true">→</span>
@@ -326,7 +326,7 @@ export function StructuredLearningGuide({
                 Failure scenarios
               </span>
               {activeScenario !== "nominal" && (
-                <span className="border border-[var(--flow-alert)] bg-[#fffbeb] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#92400e]">
+                <span className="border border-[var(--flow-alert)] bg-[#2e2410] px-1 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#fcd34d]">
                   {activeScenario}
                 </span>
               )}
@@ -346,7 +346,7 @@ export function StructuredLearningGuide({
                     key={`${entry.primitiveType}-fail-${idx}`}
                     className={`border px-2.5 py-1.5 text-[11.5px] leading-[1.4] ${
                       matchesScenario
-                        ? "border-[var(--flow-critical)] bg-[#fef2f2]"
+                        ? "border-[var(--flow-critical)] bg-[#34141c]"
                         : "border-[var(--rule)] bg-[var(--paper)]"
                     }`}
                   >
@@ -360,7 +360,7 @@ export function StructuredLearningGuide({
                       {fail.cascadeRisk}
                     </p>
                     <p className="mt-0.5 text-[var(--ink-2)]">
-                      <strong className="font-medium text-[#065f46]">
+                      <strong className="font-medium text-[#6ee7b7]">
                         Mitigation:
                       </strong>{" "}
                       {fail.mitigation}
@@ -476,7 +476,7 @@ export function StructuredLearningGuide({
               </span>
             </div>
             {isChapterCompleted && (
-              <span className="border border-[var(--flow-response)] bg-[#ecfdf5] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#065f46]">
+              <span className="border border-[var(--flow-response)] bg-[#0b2a26] px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#6ee7b7]">
                 ✓ Chapter Completed
               </span>
             )}
@@ -502,8 +502,8 @@ export function StructuredLearningGuide({
                 "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]";
               if (isSelected) {
                 optionStyle = isCorrectOption
-                  ? "border-[var(--flow-response)] bg-[#ecfdf5] font-medium text-[#065f46]"
-                  : "border-[var(--flow-critical)] bg-[#fef2f2] font-medium text-[#991b1b]";
+                  ? "border-[var(--flow-response)] bg-[#0b2a26] font-medium text-[#6ee7b7]"
+                  : "border-[var(--flow-critical)] bg-[#34141c] font-medium text-[#ff8f9b]";
               }
 
               return (
@@ -530,8 +530,8 @@ export function StructuredLearningGuide({
               aria-live="polite"
               className={`mt-2 border px-2 py-1.5 text-[11.5px] leading-relaxed ${
                 chapterQuizAnswer.isCorrect
-                  ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
-                  : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
+                  ? "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]"
+                  : "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]"
               }`}
             >
               <div className="font-semibold">
@@ -574,8 +574,8 @@ export function StructuredLearningGuide({
                 "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)]";
               if (isSelected) {
                 optionStyle = isCorrectOption
-                  ? "border-[var(--flow-response)] bg-[#ecfdf5] font-medium text-[#065f46]"
-                  : "border-[var(--flow-critical)] bg-[#fef2f2] font-medium text-[#991b1b]";
+                  ? "border-[var(--flow-response)] bg-[#0b2a26] font-medium text-[#6ee7b7]"
+                  : "border-[var(--flow-critical)] bg-[#34141c] font-medium text-[#ff8f9b]";
               }
 
               return (
@@ -605,8 +605,8 @@ export function StructuredLearningGuide({
               aria-live="polite"
               className={`mt-2 border px-2 py-1.5 text-[11.5px] leading-relaxed ${
                 localSelectedId === entry.knowledgeCheck.correctOptionId
-                  ? "border-[var(--flow-response)] bg-[#ecfdf5] text-[#065f46]"
-                  : "border-[var(--flow-alert)] bg-[#fffbeb] text-[#92400e]"
+                  ? "border-[var(--flow-response)] bg-[#0b2a26] text-[#6ee7b7]"
+                  : "border-[var(--flow-alert)] bg-[#2e2410] text-[#fcd34d]"
               }`}
             >
               <div className="font-semibold">{localSelectedOpt.feedback}</div>

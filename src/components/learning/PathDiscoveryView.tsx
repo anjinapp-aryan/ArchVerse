@@ -118,7 +118,7 @@ export function PathDiscoveryView() {
           </span>
           <Link
             href="/dashboard"
-            className="font-mono text-[11px] font-medium text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            className="font-mono text-[11px] font-medium text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             View Learner Dashboard →
           </Link>
@@ -251,7 +251,7 @@ export function PathDiscoveryView() {
                     </div>
                     <div className="flex items-center gap-1.5">
                       {enrolled && (
-                        <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-blue-800">
+                        <span className="border border-blue-700 bg-blue-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#7dc0ff]">
                           Enrolled
                         </span>
                       )}
@@ -262,7 +262,7 @@ export function PathDiscoveryView() {
                   <h2 className="mt-3 text-base font-semibold text-slate-950">
                     <Link
                       href={`/learn/${path.id}`}
-                      className="hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                      className="hover:text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                     >
                       {path.title}
                     </Link>
@@ -300,8 +300,8 @@ export function PathDiscoveryView() {
                               key={prereqId}
                               className={`border px-1.5 py-0.5 font-mono text-[11px] ${
                                 isUnmet
-                                  ? "border-amber-300 bg-amber-50 text-amber-900"
-                                  : "border-emerald-300 bg-emerald-50 text-emerald-900"
+                                  ? "border-amber-300 bg-amber-50 text-[#fcd34d]"
+                                  : "border-emerald-300 bg-emerald-50 text-[#6ee7b7]"
                               }`}
                             >
                               {isUnmet ? "Requires: " : "✓ "}
@@ -311,7 +311,7 @@ export function PathDiscoveryView() {
                         })}
                       </div>
                       {!unlocked && derived?.unlockStatus.reason && (
-                        <p className="mt-1.5 text-[11px] text-amber-900">
+                        <p className="mt-1.5 text-[11px] text-[#fcd34d]">
                           {derived.unlockStatus.reason}
                         </p>
                       )}
@@ -343,7 +343,7 @@ export function PathDiscoveryView() {
                         type="button"
                         disabled={enrollingPathId === path.id}
                         onClick={() => void handleEnroll(path)}
-                        className="border border-blue-700 bg-blue-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                        className="border border-blue-700 bg-blue-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-blue-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                       >
                         {enrollingPathId === path.id
                           ? "Enrolling..."

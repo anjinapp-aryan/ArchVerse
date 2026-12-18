@@ -79,10 +79,10 @@ export function DraftingErrorBanner({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900"
+      className="flex flex-wrap items-center justify-between gap-3 border border-red-300 bg-red-50 px-4 py-3 text-xs text-[#ff8f9b]"
     >
       <div>
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-red-800">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#ff8f9b]">
           Error
         </span>
         <p className="mt-0.5 font-medium">{message}</p>
@@ -91,7 +91,7 @@ export function DraftingErrorBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="border border-red-800 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-red-900 hover:bg-red-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          className="border border-red-800 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#ff8f9b] hover:bg-red-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           Retry
         </button>
@@ -104,7 +104,7 @@ export function FreeExplorationBanner() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs text-slate-700">
       <div className="min-w-0">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-800">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
           Free Exploration Always Open
         </span>
         <p className="mt-0.5 text-xs text-slate-600">
@@ -121,7 +121,7 @@ export function FreeExplorationBanner() {
         </Link>
         <Link
           href="/lesson"
-          className="border border-blue-700 bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-blue-800 transition-colors hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+          className="border border-blue-700 bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#7dc0ff] transition-colors hover:bg-blue-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
         >
           Interactive Lesson
         </Link>

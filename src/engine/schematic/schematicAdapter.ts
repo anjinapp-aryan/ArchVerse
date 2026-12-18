@@ -230,17 +230,22 @@ export function simulationFrameToSchematic(
   const cacheHitRequests = new Set<string>();
   const hits = new Map<string, number>();
   const misses = new Map<string, number>();
+  // Hit/miss counts use the same cumulative window as the canvas metrics strip
+  // (`frame.events`, every lookup up to the current time) so the 2D "Hit"
+  // badge and the strip's "Cache hit" cannot disagree.
   for (const e of frame.events) {
-    if (e.type === "CACHE_HIT") cacheHitRequests.add(e.requestId);
+    if (e.type === "CACHE_HIT") {
+      cacheHitRequests.add(e.requestId);
+      hits.set(e.nodeId, (hits.get(e.nodeId) ?? 0) + 1);
+    } else if (e.type === "CACHE_MISS") {
+      misses.set(e.nodeId, (misses.get(e.nodeId) ?? 0) + 1);
+    }
   }
   const severed = new Set<string>();
   const severedSources = new Set<string>();
   for (const e of frame.recentEvents) {
     if (e.type === "CACHE_HIT") {
       cacheHitRequests.add(e.requestId);
-      hits.set(e.nodeId, (hits.get(e.nodeId) ?? 0) + 1);
-    } else if (e.type === "CACHE_MISS") {
-      misses.set(e.nodeId, (misses.get(e.nodeId) ?? 0) + 1);
     } else if (e.type === "REQUEST_DROPPED" && e.reason === "link-severed") {
       if (e.connectionId) severed.add(e.connectionId);
       else severedSources.add(e.nodeId);

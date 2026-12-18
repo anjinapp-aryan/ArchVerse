@@ -77,7 +77,7 @@ const FLOW_LEGEND_ITEMS: ReadonlyArray<{
   { key: "slow", label: "Slow", color: FLOW_SEMANTIC_COLORS.slow, shape: "dot" },
   { key: "error", label: "Error", color: FLOW_SEMANTIC_COLORS.error, shape: "dot" },
   { key: "active", label: "Active hop", color: FLOW_SEMANTIC_COLORS.request, shape: "bar" },
-  { key: "idle", label: "Idle", color: "#b8c2d0", shape: "bar" },
+  { key: "idle", label: "Idle", color: "#5d7096", shape: "bar" },
 ];
 
 function clampNumber(value: number, min: number, max: number): number {
@@ -426,7 +426,7 @@ export function PersistentViewportHost({
               SCOPE: {viewMode}
             </span>
             {!is2D && explodedView && (
-              <span className="border border-[var(--flow-sync)] bg-[#eff6ff] px-1.5 py-0.5 font-semibold text-[#1e40af]">
+              <span className="border border-[var(--flow-sync)] bg-[#0f2547] px-1.5 py-0.5 font-semibold text-[#7dc0ff]">
                 EXPLODED
               </span>
             )}
@@ -488,7 +488,7 @@ export function PersistentViewportHost({
                   ann.anchorY >= ann.labelY
                     ? ann.labelY + halfH
                     : ann.labelY - halfH;
-                const stroke = isActive ? "#2563eb" : "#1e293b";
+                const stroke = isActive ? "#38bdf8" : "#8497ba";
                 return (
                   <g
                     key={ann.id}
@@ -510,7 +510,7 @@ export function PersistentViewportHost({
                       cy={ann.anchorY}
                       r={isActive ? 3.4 : 2.6}
                       fill={stroke}
-                      stroke="#ffffff"
+                      stroke="#050912"
                       strokeWidth={1.2}
                     />
                     <circle cx={attachX} cy={attachY} r={1.4} fill={stroke} />
@@ -544,8 +544,8 @@ export function PersistentViewportHost({
                     }}
                     className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold leading-none tracking-[-0.005em] transition-[border-color,background-color,box-shadow] duration-200 ${
                       isActive
-                        ? "border-2 border-[var(--flow-sync)] bg-[#eff6ff] text-[#1e3a8a]"
-                        : "border-[1.5px] border-[#1e293b] bg-white text-[#1e293b]"
+                        ? "border-2 border-[var(--flow-sync)] bg-[#0f2547] text-[#9ccfff]"
+                        : "border-[1.5px] border-[#5d7096] bg-white text-[#e8eef9]"
                     }`}
                   >
                     <span

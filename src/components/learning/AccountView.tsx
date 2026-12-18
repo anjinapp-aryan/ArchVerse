@@ -114,8 +114,8 @@ export function AccountView() {
             data-testid="account-session-type"
             className={`border px-2 py-0.5 font-mono text-[11px] font-semibold uppercase ${
               isRegistered
-                ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                : "border-amber-700 bg-amber-50 text-amber-900"
+                ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                : "border-amber-700 bg-amber-50 text-[#fcd34d]"
             }`}
           >
             {isRegistered ? "Registered Session" : "Guest / Anonymous Session"}
@@ -197,7 +197,7 @@ export function AccountView() {
 
                 <div aria-live="polite">
                   {saveNotice && (
-                    <p className="border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-mono text-xs text-emerald-900">
+                    <p className="border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-mono text-xs text-[#6ee7b7]">
                       {saveNotice}
                     </p>
                   )}
@@ -218,7 +218,7 @@ export function AccountView() {
                   type="button"
                   disabled={loggingOut}
                   onClick={() => void handleLogout()}
-                  className="border border-red-700 bg-white px-3.5 py-1.5 font-mono text-xs font-semibold text-red-800 hover:bg-red-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                  className="border border-red-700 bg-white px-3.5 py-1.5 font-mono text-xs font-semibold text-[#ff8f9b] hover:bg-red-700 hover:text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                 >
                   {loggingOut ? "Signing Out..." : "Sign Out"}
                 </button>
@@ -241,7 +241,7 @@ export function AccountView() {
 
               <Link
                 href="/dashboard"
-                className="font-mono text-xs font-medium text-blue-800 hover:underline"
+                className="font-mono text-xs font-medium text-[#7dc0ff] hover:underline"
               >
                 Back to Dashboard →
               </Link>

@@ -4,7 +4,7 @@ import type {
   IResourceManager,
   ResourceScope,
 } from "@/engine/core/engineTypes";
-import { INK_HEX } from "@/engine/materials/inkMaterials";
+import { GRID_LINE_HEX } from "@/engine/materials/inkMaterials";
 
 export interface DraftingEnvironmentOptions {
   readonly qualityTier?: EngineQualityTier;
@@ -260,7 +260,7 @@ function createSheetRegistrationMarks(
   const geo = resources.track(buildLineSegmentsGeometry(positions), scope);
   const mat = resources.track(
     new THREE.LineBasicMaterial({
-      color: new THREE.Color(INK_HEX),
+      color: new THREE.Color(GRID_LINE_HEX),
       transparent: true,
       opacity: 0.85,
       depthWrite: false,
@@ -705,7 +705,7 @@ export function createArchitecturalZonePlate(
     );
     const tickMat = resources.track(
       new THREE.LineBasicMaterial({
-        color: new THREE.Color(INK_HEX),
+        color: new THREE.Color(GRID_LINE_HEX),
         transparent: true,
         opacity: 0.65,
         depthWrite: false,

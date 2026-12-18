@@ -29,8 +29,8 @@ const EDGE_TYPES = {};
 const SNAP_GRID: [number, number] = [20, 20];
 const DELETE_KEYS = ["Backspace", "Delete"];
 const FIT_OPTIONS = { padding: 0.15, maxZoom: 1.1, minZoom: 0.15 };
-const EDGE_COLOR = "#4a5263";
-const EDGE_SELECTED = "#2563eb";
+const EDGE_COLOR = "#7d90b5";
+const EDGE_SELECTED = "#38bdf8";
 const ERROR_TOAST_MS = 6000;
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -46,8 +46,8 @@ function isComponentKind(value: string): value is WorkbenchComponentKind {
 function EdgeLegend() {
   const line = (dash: string | undefined, marker?: boolean) => (
     <svg viewBox="0 0 26 8" aria-hidden="true">
-      <line x1={marker ? 5 : 1} y1={4} x2={25} y2={4} stroke="#4a5263" strokeWidth={1.5} strokeDasharray={dash} />
-      {marker ? <rect x={1} y={1.5} width={5} height={5} fill="#4a5263" /> : null}
+      <line x1={marker ? 5 : 1} y1={4} x2={25} y2={4} stroke="#9fb0cf" strokeWidth={1.5} strokeDasharray={dash} />
+      {marker ? <rect x={1} y={1.5} width={5} height={5} fill="#9fb0cf" /> : null}
     </svg>
   );
   return (
@@ -134,7 +134,7 @@ function CanvasInner() {
         interactionWidth: 12,
         selected,
         label: labelParts.join(" · "),
-        labelStyle: { fontFamily: "var(--font-mono), monospace", fontSize: 10, fill: selected ? EDGE_SELECTED : "#4a5263" },
+        labelStyle: { fontFamily: "var(--font-mono), monospace", fontSize: 10, fill: selected ? EDGE_SELECTED : "#9fb0cf" },
         labelBgStyle: { fill: "#f8f9fb", stroke: "#cfd6e0", strokeWidth: 1 },
         labelBgPadding: [4, 2] as [number, number],
         labelBgBorderRadius: 0,

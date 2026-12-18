@@ -99,7 +99,7 @@ const STATS_THROTTLE_MS = 250;
 const SIM_STORE_SYNC_MS = 60;
 const MAX_FRAME_DT_SEC = 0.1;
 
-const PAPER_DIM_TINT = new THREE.Color("#eef2f6");
+const PAPER_DIM_TINT = new THREE.Color("#0a1222");
 const DIMMED_MESH_OPACITY = 0.42;
 const DIMMED_EDGE_OPACITY = 0.35;
 const DIMMED_CONDUIT_OPACITY = 0.22;

@@ -171,7 +171,8 @@ describe("Phase B flow playback budget", () => {
     const hslVivid = { h: 0, s: 0, l: 0 };
     idle.getHSL(hslIdle);
     vivid.getHSL(hslVivid);
-    expect(hslIdle.l).toBeGreaterThan(hslVivid.l);
+    // Dark sheet: quiet rings blend toward the navy backdrop (darker than vivid).
+    expect(hslIdle.l).toBeLessThan(hslVivid.l);
     overlay.dispose();
   });
 });

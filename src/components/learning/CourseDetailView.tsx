@@ -125,7 +125,7 @@ export function CourseDetailView({
       <nav aria-label="Breadcrumb" className="font-mono text-[11px] text-slate-600">
         <ol className="flex flex-wrap items-center gap-1.5">
           <li>
-            <Link href="/learn" className="hover:text-blue-800 hover:underline">
+            <Link href="/learn" className="hover:text-[#7dc0ff] hover:underline">
               Paths
             </Link>
           </li>
@@ -133,7 +133,7 @@ export function CourseDetailView({
           <li>
             <Link
               href={`/learn/${path.id}`}
-              className="hover:text-blue-800 hover:underline"
+              className="hover:text-[#7dc0ff] hover:underline"
             >
               {path.title}
             </Link>
@@ -179,7 +179,7 @@ export function CourseDetailView({
         </p>
 
         {!unlocked && effectiveCourseProgress.unlockStatus.reason && (
-          <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <div className="mt-4 border-l-2 border-amber-600 bg-amber-50 px-3 py-2 text-xs text-[#fcd34d]">
             <span className="font-mono text-[11px] font-semibold uppercase">
               Course Locked · Prerequisite Required
             </span>
@@ -272,7 +272,7 @@ export function CourseDetailView({
                         <h4 className="text-sm font-semibold text-slate-950">
                           <Link
                             href={`/learn/${path.id}/${course.id}/${lesson.id}`}
-                            className="hover:text-blue-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+                            className="hover:text-[#7dc0ff] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
                           >
                             {lesson.title}
                           </Link>
@@ -312,7 +312,7 @@ export function CourseDetailView({
                         )}
 
                         {!lessonUnlocked && dl?.unlockStatus.reason && (
-                          <p className="border-l-2 border-amber-600 bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+                          <p className="border-l-2 border-amber-600 bg-amber-50 px-2 py-1 text-[11px] text-[#fcd34d]">
                             {dl.unlockStatus.reason}
                           </p>
                         )}

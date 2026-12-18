@@ -227,11 +227,11 @@ export function AssessmentRunner({
               </span>
             )}
             {passed ? (
-              <span className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-semibold uppercase text-emerald-800">
+              <span className="border border-emerald-700 bg-emerald-50 px-1.5 py-0.5 font-semibold uppercase text-[#6ee7b7]">
                 Passed
               </span>
             ) : attempts.length > 0 ? (
-              <span className="border border-amber-700 bg-amber-50 px-1.5 py-0.5 font-semibold uppercase text-amber-900">
+              <span className="border border-amber-700 bg-amber-50 px-1.5 py-0.5 font-semibold uppercase text-[#fcd34d]">
                 Not Yet Passed
               </span>
             ) : (
@@ -266,8 +266,8 @@ export function AssessmentRunner({
           data-testid={`assessment-result-${assessment.id}`}
           className={`flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 text-xs ${
             latestAttempt.passed
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : "border-amber-300 bg-amber-50 text-amber-950"
+              ? "border-emerald-300 bg-emerald-50 text-[#6ee7b7]"
+              : "border-amber-300 bg-amber-50 text-[#fcd34d]"
           }`}
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -315,7 +315,7 @@ export function AssessmentRunner({
         {submitError && (
           <div
             role="alert"
-            className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900"
+            className="border border-red-300 bg-red-50 px-3 py-2 text-xs text-[#ff8f9b]"
           >
             {submitError}
           </div>
@@ -370,8 +370,8 @@ export function AssessmentRunner({
                     <span
                       className={`border px-1.5 py-0.5 text-[11px] font-semibold uppercase ${
                         attempt.passed
-                          ? "border-emerald-700 bg-emerald-50 text-emerald-800"
-                          : "border-amber-700 bg-amber-50 text-amber-900"
+                          ? "border-emerald-700 bg-emerald-50 text-[#6ee7b7]"
+                          : "border-amber-700 bg-amber-50 text-[#fcd34d]"
                       }`}
                     >
                       {attempt.passed ? "Pass" : "Review"}
@@ -434,14 +434,14 @@ function QuestionBlock({
             "border-slate-300 bg-white text-slate-800 hover:border-slate-500";
           if (grade && optFeedback) {
             if (optFeedback.isCorrectOption) {
-              rowStyle = "border-emerald-700 bg-emerald-50 text-emerald-950";
+              rowStyle = "border-emerald-700 bg-emerald-50 text-[#6ee7b7]";
             } else if (optFeedback.selected && !optFeedback.isCorrectOption) {
-              rowStyle = "border-red-700 bg-red-50 text-red-950";
+              rowStyle = "border-red-700 bg-red-50 text-[#ff8f9b]";
             } else {
               rowStyle = "border-slate-200 bg-white text-slate-600";
             }
           } else if (isChecked) {
-            rowStyle = "border-blue-700 bg-blue-50 text-blue-950";
+            rowStyle = "border-blue-700 bg-blue-50 text-[#9ccfff]";
           }
 
           return (
@@ -491,8 +491,8 @@ function QuestionBlock({
         <div
           className={`mt-2.5 border px-3 py-2 text-xs leading-relaxed ${
             grade.isCorrect
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : "border-amber-300 bg-amber-50 text-amber-950"
+              ? "border-emerald-300 bg-emerald-50 text-[#6ee7b7]"
+              : "border-amber-300 bg-amber-50 text-[#fcd34d]"
           }`}
         >
           <div className="flex items-center justify-between gap-2 font-mono text-[11px] font-semibold uppercase">

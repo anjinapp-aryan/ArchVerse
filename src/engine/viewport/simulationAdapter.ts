@@ -38,7 +38,7 @@ const FORWARD_Z = new THREE.Vector3(0, 0, 1);
 export const BEACON_RING = { inner: 1.2, outer: 1.28 } as const;
 /** How far idle status rings are blended toward the paper colour. */
 export const BEACON_IDLE_PAPER_BLEND = 0.62;
-const BEACON_PAPER = new THREE.Color("#f8f9fb");
+const BEACON_PAPER = new THREE.Color("#0a1222");
 
 export const DEMO_NODE_IDS = [
   "ingress-gateway",

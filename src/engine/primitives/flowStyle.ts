@@ -10,16 +10,16 @@
  */
 
 /** Drafting ink used for conduit hulls, packet outlines and chevrons. */
-export const FLOW_INK = "#1d1b18";
+export const FLOW_INK = "#050912";
 
 /**
  * Chevron fill: drafting ink, like the reference arrowheads. The wings are
  * wider than the tube so they read against both the colored core and paper.
  */
-export const FLOW_CHEVRON_COLOR = FLOW_INK;
+export const FLOW_CHEVRON_COLOR = "#e8f4ff";
 
 /** Paper color used to mute idle conduit cores. */
-export const FLOW_PAPER = "#f8f9fb";
+export const FLOW_PAPER = "#0a1222";
 
 /** How far idle conduit cores are blended toward paper (0..1). */
 export const FLOW_IDLE_CORE_PAPER_BLEND = 0.22;
@@ -61,11 +61,11 @@ export const FLOW_PACKET = {
 
 /** Semantic packet colors (match the viewport legend: request/response/async). */
 export const FLOW_SEMANTIC_COLORS = {
-  request: "#2563eb",
-  response: "#059669",
-  async: "#7c3aed",
-  slow: "#d97706",
-  error: "#dc2626",
+  request: "#38bdf8",
+  response: "#34d399",
+  async: "#a78bfa",
+  slow: "#fbbf24",
+  error: "#ff5d6c",
 } as const;
 
 /** Chevrons drawn by the simulation overlay along active HLD hops. */

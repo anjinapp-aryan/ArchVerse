@@ -70,8 +70,8 @@ export function Sparkline({
   if (domain && thresholds) {
     const warnY = thresholds.warn === undefined ? null : thresholdY(thresholds.warn, domain, plotH);
     const critY = thresholds.crit === undefined ? null : thresholdY(thresholds.crit, domain, plotH);
-    if (warnY !== null) marks.push({ key: "warn", y: warnY, color: "#92400e" });
-    if (critY !== null) marks.push({ key: "crit", y: critY, color: "#991b1b" });
+    if (warnY !== null) marks.push({ key: "warn", y: warnY, color: "#fbbf24" });
+    if (critY !== null) marks.push({ key: "crit", y: critY, color: "#ff8f9b" });
   }
   return (
     <span className="lab-spark" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
