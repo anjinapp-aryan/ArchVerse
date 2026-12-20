@@ -11,3 +11,5 @@ export {
   validateChallengeDefinitions,
 } from "./challengeRegistry";
 export { METRIC_DERIVATIONS, buildScenarioWorkload, fingerprintDocument, writeCoverageValue, writeFloor } from "./assessChallenge";
+export * from "./referenceSolutions";
+export * from "./feedbackSynthesizer";

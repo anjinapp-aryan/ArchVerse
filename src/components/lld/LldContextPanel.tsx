@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { resolveComponentLearningEntry } from "@/engine/lessons";
 import {
+  getConceptualCodeForBlueprint,
+  getRelatedBlueprintsForLld,
+  getRelatedChallengesForLld,
   getLldBlueprint,
   getLldConnectionsForComponent,
   getLldDependenciesForComponent,
   getLldInternalComponent,
   getLldInternalConnection,
-} from "@/engine/lld/lldCatalog";
+} from "@/engine/lld";
 import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import { projectLldSimulation } from "@/engine/lld/simulation/lldSimulationProjection";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
@@ -67,6 +71,8 @@ export function LldContextPanel() {
   const setSelectedTarget = useWorkspaceStore((s) => s.setSelectedTarget);
   const requestCameraFocus = useWorkspaceStore((s) => s.requestCameraFocus);
   const enterNestedLld = useWorkspaceStore((s) => s.enterNestedLld);
+  const enterLldByBlueprintId = useWorkspaceStore((s) => s.enterLldByBlueprintId);
+  const [showCodeExample, setShowCodeExample] = useState(false);
 
   const current = lldNavigation
     ? getLldNavigationCurrent(lldNavigation)
@@ -136,6 +142,19 @@ export function LldContextPanel() {
         componentId: hldNodeId ?? undefined,
       }),
     [blueprint?.id, hldNodeId]
+  );
+
+  const codeExamples = useMemo(
+    () => (blueprint ? getConceptualCodeForBlueprint(blueprint.id) : []),
+    [blueprint]
+  );
+  const relatedBlueprints = useMemo(
+    () => (blueprint ? getRelatedBlueprintsForLld(blueprint.id) : []),
+    [blueprint]
+  );
+  const relatedChallenges = useMemo(
+    () => (blueprint ? getRelatedChallengesForLld(blueprint.id) : []),
+    [blueprint]
   );
 
   if (!current || !blueprint) {
@@ -617,6 +636,102 @@ export function LldContextPanel() {
         overrideSummary={blueprint.responsibility}
         hideDefaultQuiz
       />
+
+      {/* Architecture-to-Code Understanding (Conceptual Implementation Examples) */}
+      {codeExamples.length > 0 && (
+        <div className="border border-[var(--rule)] bg-[var(--paper)]">
+          <button
+            type="button"
+            data-testid="lld-code-example-toggle"
+            aria-expanded={showCodeExample}
+            onClick={() => setShowCodeExample((v) => !v)}
+            className="flex w-full items-center justify-between px-2.5 py-2 text-left font-mono text-[11px] font-semibold text-[#7dc0ff] hover:bg-[var(--desk)]"
+          >
+            <span>Conceptual Code &amp; Execution ({codeExamples.length})</span>
+            <span>{showCodeExample ? "▲" : "▼"}</span>
+          </button>
+          {showCodeExample && (
+            <div data-testid="lld-code-example-body" className="space-y-2.5 border-t border-[var(--rule)] p-2.5">
+              {codeExamples.map((ex) => (
+                <div key={ex.id} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-xs font-semibold text-[var(--ink)]">{ex.title}</span>
+                    <span className="border border-[var(--rule)] bg-[var(--desk)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                      {ex.patternTag}
+                    </span>
+                  </div>
+                  <p className="border-l-2 border-[var(--flow-alert)] bg-[#2e2410] px-2 py-1 font-mono text-[10.5px] text-[#fcd34d]">
+                    {ex.disclaimer}
+                  </p>
+                  <p className="text-[11.5px] text-[var(--ink-2)]">{ex.summary}</p>
+                  <pre className="overflow-x-auto border border-[var(--rule)] bg-[var(--desk)] p-2 font-mono text-[11px] leading-relaxed text-[var(--ink)]">
+                    {ex.code}
+                  </pre>
+                  <ul className="space-y-0.5 font-mono text-[10.5px] text-[var(--ink-3)]">
+                    {ex.executionOrderNotes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Related LLD Blueprints & Challenge Cross-Links */}
+      {(relatedBlueprints.length > 0 || relatedChallenges.length > 0) && (
+        <div
+          data-testid="lld-cross-links"
+          className="space-y-2 border border-[var(--rule)] bg-[var(--desk)] p-2.5"
+        >
+          {relatedBlueprints.length > 0 && (
+            <div>
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                Related LLD Blueprints
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {relatedBlueprints.map((bpId) => {
+                  const targetBp = getLldBlueprint(bpId);
+                  if (!targetBp) return null;
+                  return (
+                    <button
+                      key={bpId}
+                      type="button"
+                      data-testid={`lld-jump-${bpId}`}
+                      onClick={() => enterLldByBlueprintId(bpId)}
+                      className="border border-[var(--rule)] bg-[var(--paper)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink)] hover:border-[var(--flow-sync)] hover:text-[#7dc0ff]"
+                    >
+                      {targetBp.title} →
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {relatedChallenges.length > 0 && (
+            <div className="border-t border-[var(--rule-soft)] pt-2">
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+                Apply in Guided Challenge
+              </div>
+              <div className="mt-1 space-y-1">
+                {relatedChallenges.map((ch) => (
+                  <div key={ch.challengeId} className="text-[11.5px]">
+                    <Link
+                      href={`/challenges/${ch.challengeId}`}
+                      data-testid={`lld-challenge-link-${ch.challengeId}`}
+                      className="font-mono font-semibold text-[#7dc0ff] hover:underline"
+                    >
+                      {ch.title} →
+                    </Link>{" "}
+                    <span className="text-[var(--ink-2)]">— {ch.reason}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Blueprint knowledge checks */}
       {blueprint.knowledgeChecks.length > 0 && (

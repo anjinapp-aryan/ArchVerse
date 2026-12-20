@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { explainConnection } from "@/engine/lessons/architectureExplanations";
 import { resolveLldBlueprintForHldComponent } from "@/engine/lld/lldCatalog";
 import { getLldNavigationCurrent } from "@/engine/lld/lldNavigation";
 import { selectSceneSimulationFrame } from "@/engine/simulation/simulationRuntime";
@@ -87,6 +88,22 @@ export function InspectionPanel() {
     }
     return connections.find((c) => c.id === selectedTarget.id) ?? null;
   }, [connections, selectedTarget]);
+
+  const connectionExplanation = useMemo(() => {
+    if (!selectedConnection) return null;
+    const srcPrim = primitives.find((p) => p.id === selectedConnection.sourcePrimitiveId);
+    const dstPrim = primitives.find((p) => p.id === selectedConnection.targetPrimitiveId);
+    return explainConnection({
+      id: selectedConnection.id,
+      label: selectedConnection.label,
+      sourceLabel: srcPrim?.displayName ?? selectedConnection.sourcePrimitiveId,
+      targetLabel: dstPrim?.displayName ?? selectedConnection.targetPrimitiveId,
+      sourceType: srcPrim?.type,
+      targetType: dstPrim?.type,
+      portType: selectedConnection.portType,
+      routingStyle: selectedConnection.routingStyle,
+    });
+  }, [selectedConnection, primitives]);
 
   const connectedLinks = useMemo(() => {
     if (!selectedPrimitive) {
@@ -776,6 +793,44 @@ export function InspectionPanel() {
               Target: {selectedConnection.targetPrimitiveId}
             </button>
           </div>
+
+          {connectionExplanation && (
+            <div
+              data-testid="connection-deep-explanation"
+              className="space-y-1.5 border-t border-[var(--rule-soft)] pt-2 text-[11.5px] leading-relaxed"
+            >
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
+                Interaction &amp; Link Semantics
+              </div>
+              <p className="text-[var(--ink)]">{connectionExplanation.whyExists}</p>
+              <dl className="space-y-1 border border-[var(--rule)] bg-[var(--paper)] p-2">
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Protocol &amp; Style</dt>
+                  <dd className="text-[var(--ink-2)]">{connectionExplanation.protocolAndStyle}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Data Exchanged</dt>
+                  <dd className="text-[var(--ink-2)]">{connectionExplanation.dataExchanged}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Sync / Async Behavior</dt>
+                  <dd className="text-[var(--ink-2)]">{connectionExplanation.syncOrAsync}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Timeout &amp; Retry</dt>
+                  <dd className="text-[var(--ink-2)]">{connectionExplanation.timeoutAndRetry}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Failure Propagation</dt>
+                  <dd className="text-[#fcd34d]">{connectionExplanation.failurePropagation}</dd>
+                </div>
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Security</dt>
+                  <dd className="text-[var(--ink-2)]">{connectionExplanation.securityImplications}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
         </div>
       )}
     </section>

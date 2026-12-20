@@ -19,11 +19,13 @@ import type {
   PrimitiveType,
 } from "@/engine/primitives/primitiveTypes";
 import {
+  type LearningDepth,
   type LessonCameraCue,
   type LessonDefinition,
   type LessonMode,
   REQUEST_JOURNEY_LESSON,
   getAdjacentSteps,
+  getFailureScenarioById,
   resolveActiveChapterAndStep,
 } from "@/engine/lessons";
 import {
@@ -226,6 +228,37 @@ export interface SceneInspectionCatalog {
   readonly connections: readonly InspectedConnectionMeta[];
 }
 
+export interface FailurePreviousContext {
+  readonly activeSceneId: SceneId;
+  readonly activeDomain: LearningDomainId;
+  readonly durationMs: number;
+  readonly currentTimeMs: number;
+  readonly isPlaying: boolean;
+  readonly activeScenario: ScenarioPresetId;
+  readonly viewMode: ViewMode;
+  readonly selectedTarget: SelectionTarget;
+  readonly lessonMode: LessonMode;
+  readonly cameraPreset: CameraPreset;
+  readonly viewportMode: ViewportMode;
+  readonly explodedView: boolean;
+  readonly explodeProgress: number;
+  readonly xrayMode: boolean;
+  readonly scopedXrayPrimitiveId: string | null;
+  readonly primitiveExplodeOverrides: Record<string, number>;
+  readonly lldNavigation: LldNavigationState | null;
+  readonly lldUnavailable: LldUnavailableState | null;
+  readonly lldHighlightDependencies: boolean;
+  readonly activeOverrides: Record<string, ParameterOverride>;
+  readonly activeChaosEvents: readonly ChaosEvent[];
+  readonly highlightedControlId: string | null;
+  readonly activeCurriculumLessonId: string;
+  readonly mobilePanelTab: MobilePanelTab;
+  readonly showRequestTrace: boolean;
+  readonly wasInLld: boolean;
+  readonly lldBlueprintId: string | null;
+  readonly externalReturnHref: string | null;
+}
+
 export type SelectionTarget =
   | { kind: "primitive"; id: string; internalPartId?: string }
   | { kind: "connection"; id: string }
@@ -374,6 +407,20 @@ export interface WorkspaceShellState {
   triggerChaos: (trigger: LessonChaosTrigger) => void;
   resetLab: () => void;
   setHighlightedControlId: (controlId: string | null) => void;
+
+  // Phase 17 Learning Experience state (preserves selection & progress on level switch)
+  learningDepth: LearningDepth;
+  activeFailureScenarioId: string | null;
+  failurePreviousContext: FailurePreviousContext | null;
+  externalReturnHref: string | null;
+  showRequestTrace: boolean;
+
+  setLearningDepth: (depth: LearningDepth) => void;
+  setShowRequestTrace: (open: boolean) => void;
+  setExternalReturnHref: (href: string | null) => void;
+  runFailureScenario: (scenarioId: string) => void;
+  clearFailureScenario: () => void;
+  returnFromFailureScenario: () => void;
 
   // Phase 7 Curriculum Sync actions
   setActiveCurriculumLessonId: (lessonId: string) => void;
@@ -737,6 +784,12 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
 
   activeCurriculumLessonId: "lesson-ds-request-journey",
 
+  learningDepth: "developer",
+  activeFailureScenarioId: null,
+  failurePreviousContext: null,
+  externalReturnHref: null,
+  showRequestTrace: false,
+
   viewportMode: "3d",
   ...EMPTY_LAB_STATE,
 
@@ -798,6 +851,18 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
 
   setActiveSceneId: (activeSceneId) =>
     set((state) => {
+      const isChangingScene = activeSceneId !== state.activeSceneId;
+      const labClearPatch = isChangingScene
+        ? {
+            ...EMPTY_LAB_STATE,
+            activeScenario: "nominal" as ScenarioPresetId,
+            activeFailureScenarioId: null,
+            failurePreviousContext: null,
+          }
+        : {
+            activeFailureScenarioId: null,
+            failurePreviousContext: null,
+          };
       if (isInteractiveLessonSceneId(activeSceneId)) {
         const lesson = getActiveLessonDefinition(activeSceneId);
         const firstStepId =
@@ -830,6 +895,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
           lldNavigation: createHldLldNavigation(activeSceneId, 0),
           lldUnavailable: null,
           lldHighlightDependencies: false,
+          ...labClearPatch,
         };
       }
       const nextTimeMs = clampTime(
@@ -850,6 +916,7 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
         lldNavigation: null,
         lldUnavailable: null,
         lldHighlightDependencies: false,
+        ...labClearPatch,
       };
     }),
   setActiveDomain: (activeDomain) => set({ activeDomain }),
@@ -1458,6 +1525,210 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
   setActiveCurriculumLessonId: (activeCurriculumLessonId) =>
     set({ activeCurriculumLessonId }),
 
+  setLearningDepth: (learningDepth) => set({ learningDepth }),
+
+  setShowRequestTrace: (showRequestTrace) => set({ showRequestTrace }),
+
+  setExternalReturnHref: (externalReturnHref) => set({ externalReturnHref }),
+
+  clearFailureScenario: () =>
+    set({
+      activeFailureScenarioId: null,
+      activeScenario: "nominal",
+      ...EMPTY_LAB_STATE,
+    }),
+
+  returnFromFailureScenario: () => {
+    const state = get();
+    const prev = state.failurePreviousContext;
+    if (!prev) {
+      set({
+        activeFailureScenarioId: null,
+        activeScenario: "nominal",
+        ...EMPTY_LAB_STATE,
+      });
+      return;
+    }
+
+    const restoredInterventions = buildLabInterventions(
+      prev.activeOverrides,
+      prev.activeChaosEvents
+    );
+    if (prev.viewportMode !== state.viewportMode) {
+      writeStoredViewportMode(prev.viewportMode);
+    }
+
+    set({
+      activeSceneId: prev.activeSceneId,
+      activeDomain: prev.activeDomain,
+      durationMs: prev.durationMs,
+      currentTimeMs: prev.currentTimeMs,
+      isPlaying: prev.isPlaying,
+      activeScenario: prev.activeScenario,
+      viewMode: prev.viewMode,
+      selectedTarget: prev.selectedTarget,
+      lessonMode: prev.lessonMode,
+      cameraPreset: prev.cameraPreset,
+      viewportMode: prev.viewportMode,
+      explodedView: prev.explodedView,
+      explodeProgress: prev.explodeProgress,
+      xrayMode: prev.xrayMode,
+      scopedXrayPrimitiveId: prev.scopedXrayPrimitiveId,
+      primitiveExplodeOverrides: { ...prev.primitiveExplodeOverrides },
+      lldNavigation: prev.lldNavigation,
+      lldUnavailable: prev.lldUnavailable,
+      lldHighlightDependencies: prev.lldHighlightDependencies,
+      activeOverrides: { ...prev.activeOverrides },
+      activeChaosEvents: [...prev.activeChaosEvents],
+      labInterventions: restoredInterventions,
+      highlightedControlId: prev.highlightedControlId,
+      activeCurriculumLessonId: prev.activeCurriculumLessonId,
+      mobilePanelTab: prev.mobilePanelTab,
+      showRequestTrace: prev.showRequestTrace,
+      activeFailureScenarioId: null,
+      failurePreviousContext: null,
+      externalReturnHref: prev.externalReturnHref,
+      inspectionCatalog:
+        prev.activeSceneId === state.activeSceneId
+          ? state.inspectionCatalog
+          : null,
+      lessonCameraFocusRequest:
+        prev.selectedTarget?.kind === "primitive"
+          ? createCameraFocusRequest("focus-component", prev.selectedTarget.id)
+          : prev.selectedTarget?.kind === "connection"
+            ? createCameraFocusRequest("focus-connection", prev.selectedTarget.id)
+            : createCameraFocusRequest("overview"),
+    });
+  },
+
+  runFailureScenario: (scenarioId) => {
+    const scenario = getFailureScenarioById(scenarioId);
+    if (!scenario) return;
+    const state = get();
+    const exec = scenario.executable;
+    const nextTarget: SelectionTarget = scenario.focusConnectionId
+      ? { kind: "connection", id: scenario.focusConnectionId }
+      : { kind: "primitive", id: scenario.focusComponentId };
+
+    // Snapshot learner context before switching/injecting so nothing is discarded.
+    const preservedContext: FailurePreviousContext =
+      state.failurePreviousContext ?? {
+        activeSceneId: state.activeSceneId,
+        activeDomain: state.activeDomain,
+        durationMs: state.durationMs,
+        currentTimeMs: state.currentTimeMs,
+        isPlaying: state.isPlaying,
+        activeScenario: state.activeScenario,
+        viewMode: state.viewMode,
+        selectedTarget: state.selectedTarget,
+        lessonMode: state.lessonMode,
+        cameraPreset: state.cameraPreset,
+        viewportMode: state.viewportMode,
+        explodedView: state.explodedView,
+        explodeProgress: state.explodeProgress,
+        xrayMode: state.xrayMode,
+        scopedXrayPrimitiveId: state.scopedXrayPrimitiveId,
+        primitiveExplodeOverrides: { ...state.primitiveExplodeOverrides },
+        lldNavigation: state.lldNavigation,
+        lldUnavailable: state.lldUnavailable,
+        lldHighlightDependencies: state.lldHighlightDependencies,
+        activeOverrides: { ...state.activeOverrides },
+        activeChaosEvents: [...state.activeChaosEvents],
+        highlightedControlId: state.highlightedControlId,
+        activeCurriculumLessonId: state.activeCurriculumLessonId,
+        mobilePanelTab: state.mobilePanelTab,
+        showRequestTrace: state.showRequestTrace,
+        wasInLld: isLldActiveInState(state),
+        lldBlueprintId:
+          state.lldNavigation && isLldNavigationInLld(state.lldNavigation)
+            ? getLldNavigationCurrent(state.lldNavigation).blueprintId ?? null
+            : null,
+        externalReturnHref: state.externalReturnHref,
+      };
+
+    // Failure scenarios target the Request Journey HLD topology; switch cleanly to HLD if needed.
+    const needsLessonSwitch = state.activeSceneId !== "lesson-request-journey";
+    const targetDurationMs = needsLessonSwitch
+      ? REQUEST_JOURNEY_LESSON.durationMs
+      : state.durationMs;
+    const exitedLldNav = state.lldNavigation
+      ? navigateToHld(state.lldNavigation)
+      : createHldLldNavigation("lesson-request-journey", 0);
+
+    const duringMs = Math.min(exec.duringTimeMs, targetDurationMs);
+    const syncedExitedLldNav = syncLldLessonTime(exitedLldNav, duringMs);
+
+    const baseStatePatch: Partial<WorkspaceShellState> = {
+      failurePreviousContext: preservedContext,
+      ...(needsLessonSwitch
+        ? {
+            activeSceneId: "lesson-request-journey",
+            activeDomain: REQUEST_JOURNEY_LESSON.domain,
+            durationMs: REQUEST_JOURNEY_LESSON.durationMs,
+            inspectionCatalog: null,
+          }
+        : {}),
+      lldNavigation: syncedExitedLldNav,
+      lldUnavailable: null,
+      lldHighlightDependencies: false,
+      scopedXrayPrimitiveId: null,
+      primitiveExplodeOverrides: {},
+      viewMode: "hld",
+    };
+
+    if (exec.kind === "preset") {
+      set({
+        ...baseStatePatch,
+        activeFailureScenarioId: scenarioId,
+        activeScenario: exec.presetId,
+        ...EMPTY_LAB_STATE,
+        isPlaying: false,
+        currentTimeMs: duringMs,
+        selectedTarget: nextTarget,
+        lessonCameraFocusRequest: createCameraFocusRequest(
+          scenario.focusConnectionId ? "focus-connection" : "focus-component",
+          scenario.focusConnectionId ?? scenario.focusComponentId
+        ),
+        ...withLessonStepProgress(state, duringMs, undefined, false),
+      });
+      return;
+    }
+
+    const startMs = Math.max(4_000, exec.beforeTimeMs + 1_500);
+    const chaosEvent: ChaosEvent = {
+      id: `guide-${scenario.id}`,
+      actionType: exec.trigger.actionType,
+      ...(exec.trigger.targetId ? { targetId: exec.trigger.targetId } : {}),
+      startMs,
+      durationMs: exec.trigger.durationMs,
+      ...(exec.trigger.payload ? { payload: exec.trigger.payload } : {}),
+    };
+    const nextOverrides: Record<string, ParameterOverride> = {};
+    for (const ov of exec.overrides ?? []) {
+      const targetSuffix = ov.targetNodeId ? `-${ov.targetNodeId}` : "";
+      nextOverrides[`guide-${ov.parameterKey}${targetSuffix}`] = ov;
+    }
+    const nextChaosEvents = [chaosEvent];
+
+    set({
+      ...baseStatePatch,
+      activeFailureScenarioId: scenarioId,
+      activeScenario: "nominal",
+      activeOverrides: nextOverrides,
+      activeChaosEvents: nextChaosEvents,
+      labInterventions: buildLabInterventions(nextOverrides, nextChaosEvents),
+      highlightedControlId: null,
+      isPlaying: false,
+      currentTimeMs: duringMs,
+      selectedTarget: nextTarget,
+      lessonCameraFocusRequest: createCameraFocusRequest(
+        scenario.focusConnectionId ? "focus-connection" : "focus-component",
+        scenario.focusConnectionId ?? scenario.focusComponentId
+      ),
+      ...withLessonStepProgress(state, duringMs, undefined, false),
+    });
+  },
+
   enterLldByBlueprintId: (blueprintId) => {
     const blueprint = getLldBlueprint(blueprintId);
     if (!blueprint) {
@@ -1600,15 +1871,28 @@ export const useWorkspaceStore = create<WorkspaceShellState>((set, get) => ({
 
 }));
 
-// Lab interventions target scene-specific node/connection ids: clear on scene change.
+// Lab interventions target scene-specific node/connection ids: clear on manual scene change,
+// while preserving failure-mode switches and context restoration.
 useWorkspaceStore.subscribe((state, prev) => {
   if (state.activeSceneId !== prev.activeSceneId) {
+    const isFailureTransition =
+      state.activeFailureScenarioId !== null ||
+      (prev.failurePreviousContext !== null && state.failurePreviousContext === null);
+    if (isFailureTransition) {
+      return;
+    }
     const hasLabState =
       state.activeChaosEvents.length > 0 ||
       Object.keys(state.activeOverrides).length > 0 ||
-      state.highlightedControlId !== null;
+      state.highlightedControlId !== null ||
+      state.activeFailureScenarioId !== null ||
+      state.failurePreviousContext !== null;
     if (hasLabState) {
-      useWorkspaceStore.setState({ ...EMPTY_LAB_STATE });
+      useWorkspaceStore.setState({
+        ...EMPTY_LAB_STATE,
+        activeFailureScenarioId: null,
+        failurePreviousContext: null,
+      });
     }
   }
 });

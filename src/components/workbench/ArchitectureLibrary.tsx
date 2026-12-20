@@ -266,14 +266,25 @@ export function ArchitectureLibraryControls({ initialArchitectureId }: Architect
     return () => window.removeEventListener("keydown", onKey);
   }, [save]);
 
-  // Load `?id=` on mount.
+  // Load `?id=` on mount unless the in-memory store already holds this architecture session.
   useEffect(() => {
     if (!initialArchitectureId) return;
+    const state = useWorkbenchStore.getState();
+    if (
+      state.sessionContext?.kind === "freeform" &&
+      state.sessionContext.architectureId === initialArchitectureId &&
+      state.document.id === initialArchitectureId
+    ) {
+      return;
+    }
     let cancelled = false;
     getArchitecture(initialArchitectureId)
       .then((doc) => {
         if (cancelled) return;
-        useWorkbenchStore.getState().loadDocument(doc, { persisted: true });
+        useWorkbenchStore.getState().loadDocument(doc, {
+          persisted: true,
+          context: { kind: "freeform", architectureId: doc.id },
+        });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -375,7 +386,12 @@ export function ArchitectureLibraryControls({ initialArchitectureId }: Architect
         removeArchitecture(item.id)
           .then(async () => {
             if (useWorkbenchStore.getState().document.id === item.id) {
-              useWorkbenchStore.setState({ isPersisted: false, lastSavedAt: null });
+              useWorkbenchStore.setState((s) => ({
+                isPersisted: false,
+                lastSavedAt: null,
+                sessionContext:
+                  s.sessionContext?.kind === "freeform" ? { kind: "freeform", architectureId: null } : s.sessionContext,
+              }));
               setUrlId(null);
             }
             await refreshList();
@@ -420,7 +436,10 @@ export function ArchitectureLibraryControls({ initialArchitectureId }: Architect
       setImportErrors(result.errors);
       return;
     }
-    useWorkbenchStore.getState().loadDocument({ ...result.doc, id: createWorkbenchId() }, { persisted: false });
+    useWorkbenchStore.getState().loadDocument(
+      { ...result.doc, id: createWorkbenchId() },
+      { persisted: false }
+    );
     useWorkbenchStore.setState({ dirty: true });
     setUrlId(null);
     setNotice(null);

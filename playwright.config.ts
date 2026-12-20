@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const E2E_PORT = process.env.E2E_PORT || "3000";
+const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -8,7 +11,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3000",
+    baseURL: E2E_BASE_URL,
     trace: "on-first-retry",
   },
   projects: [
@@ -18,9 +21,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run start -- --port 3000 --hostname 127.0.0.1",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: !process.env.CI,
+    command: `"${process.execPath}" node_modules/next/dist/bin/next start --port ${E2E_PORT} --hostname 127.0.0.1`,
+    url: `${E2E_BASE_URL}/api/health`,
+    reuseExistingServer: process.env.ARCHVERSE_E2E_MANAGED_SERVER === "1" || !process.env.CI,
     timeout: 60_000,
     env: {
       ...(Object.fromEntries(

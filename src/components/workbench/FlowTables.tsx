@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Sparkline } from "@/components/lab/Sparkline";
+import { buildWorkbenchTraceSteps } from "@/engine/workbench/tracePlayback";
 import type {
   ComponentTelemetry,
   ConsumerGroupTelemetry,
@@ -411,22 +412,134 @@ export function MessagingTab({ data }: { readonly data: DockData }) {
 
 function TraceDetail({ trace, data }: { readonly trace: RequestTrace; readonly data: DockData }) {
   const rows = useMemo(() => spanTree(trace), [trace]);
+  const traceSteps = useMemo(
+    () => buildWorkbenchTraceSteps(trace, data.nodeLabels),
+    [trace, data.nodeLabels]
+  );
+  const [stepIdx, setStepIdx] = useState(0);
+  const [playingTrace, setPlayingTrace] = useState(false);
+
+  useEffect(() => {
+    setStepIdx(0);
+    setPlayingTrace(false);
+  }, [trace.requestId]);
+
+  useEffect(() => {
+    if (!playingTrace || traceSteps.length === 0) return;
+    const id = window.setInterval(() => {
+      setStepIdx((prev) => {
+        if (prev >= traceSteps.length - 1) {
+          setPlayingTrace(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [playingTrace, traceSteps.length]);
+
+  const activeStep = traceSteps[Math.min(stepIdx, Math.max(0, traceSteps.length - 1))];
+
+  const jumpToSpan = (idx: number) => {
+    const clamped = Math.max(0, Math.min(idx, traceSteps.length - 1));
+    setStepIdx(clamped);
+    const target = traceSteps[clamped];
+    if (target) {
+      focusNode(target.span.nodeId);
+    }
+  };
+
   return (
     <div data-testid="wb-trace-detail">
-      <p className="wb-note" style={{ marginTop: 0 }}>
-        Request #{trace.requestId} · {trace.operation} key {trace.key} · {trace.outcome}
-        {trace.failure ? ` (${trace.failure.replace(/_/g, " ")})` : ""} · {fmtMs(traceLatencyMs(trace))}
-        {trace.truncatedSpans ? " · spans truncated" : ""}
-      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 6 }}>
+        <p className="wb-note" style={{ margin: 0 }}>
+          <strong>Request Execution Trace</strong> · Trace <code>flow-req-{trace.requestId}</code> · {trace.operation} key {trace.key} · Status: <strong>{trace.outcome}</strong>
+          {trace.failure ? ` (${trace.failure.replace(/_/g, " ")})` : ""} · Total {fmtMs(traceLatencyMs(trace))}
+          {trace.truncatedSpans ? " · spans truncated" : ""}
+        </p>
+        <Badge title="Actual discrete-event FlowEngine RequestTrace spans">FlowEngine RequestTrace</Badge>
+      </div>
+
+      {activeStep && (
+        <div
+          data-testid="wb-trace-stepper"
+          className="wb-card"
+          style={{ marginBottom: 10, padding: 8 }}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <strong style={{ fontSize: 12 }}>
+              Span {activeStep.index + 1} / {activeStep.total}: {activeStep.componentLabel} ({activeStep.spanId}
+              {activeStep.parentSpanId ? `, parent ${activeStep.parentSpanId}` : ", root"})
+            </strong>
+            <div style={{ marginLeft: "auto", display: "flex", gap: 4 }}>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-play"
+                onClick={() => setPlayingTrace((p) => !p)}
+              >
+                {playingTrace ? "Pause" : "Play"}
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-prev"
+                disabled={stepIdx === 0}
+                onClick={() => jumpToSpan(stepIdx - 1)}
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-next"
+                disabled={stepIdx >= traceSteps.length - 1}
+                onClick={() => jumpToSpan(stepIdx + 1)}
+              >
+                Next →
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                data-testid="wb-trace-reset"
+                onClick={() => {
+                  setPlayingTrace(false);
+                  jumpToSpan(0);
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+          <div className="wb-detail-grid" style={{ fontSize: 11.5 }}>
+            <Stat label="Trace / Span" value={`${activeStep.traceId} · ${activeStep.spanId}`} />
+            <Stat label="Component" value={`${activeStep.componentLabel} (${activeStep.componentId})`} />
+            <Stat label="Execution status" value={activeStep.resultLabel} />
+            <Stat
+              label="Duration (service / total)"
+              value={`${fmtMs(activeStep.serviceDurationMs)} / ${fmtMs(activeStep.totalDurationMs)}`}
+            />
+            <Stat label="Incoming" value={activeStep.incomingFrom} />
+            <Stat label="Processing" value={activeStep.processingSummary} />
+            <Stat label="Outgoing" value={activeStep.outgoingAction} />
+            <Stat label="Operation / Key" value={activeStep.dataExchanged} />
+          </div>
+          <p className="wb-note" style={{ marginBottom: 0 }}>
+            <strong>Learning point:</strong> {activeStep.learningPoint}
+          </p>
+        </div>
+      )}
       <ScrollTable label="Span tree">
         <thead>
           <tr>
-            <th scope="col">Span</th>
+            <th scope="col">Component (Span)</th>
+            <th scope="col">Span / Parent</th>
             <th scope="col">Edge</th>
             <th scope="col">Routing</th>
             <th scope="col">Sent</th>
             <th scope="col">Arrived</th>
             <th scope="col">Service</th>
+            <th scope="col">Total</th>
             <th scope="col">Settled</th>
             <th scope="col">Outcome</th>
             <th scope="col">Notes</th>
@@ -440,12 +553,16 @@ function TraceDetail({ trace, data }: { readonly trace: RequestTrace; readonly d
             if (span.staleRead) notes.push("stale read");
             if (span.degraded) notes.push("degraded");
             if (span.failure) notes.push(span.failure.replace(/_/g, " "));
+            const totalDur = span.settledMs === null ? null : span.settledMs - span.sentMs;
             return (
               <tr key={span.spanId} data-testid={`wb-trace-span-${span.spanId}`} data-outcome={span.outcome}>
                 <th scope="row" style={{ paddingLeft: 6 + depth * 14 }}>
                   {depth > 0 ? "└ " : ""}
                   {data.nodeLabels[span.nodeId] ?? span.nodeId}
                 </th>
+                <td style={mono}>
+                  #{span.spanId} {span.parentSpanId !== null ? `← #${span.parentSpanId}` : "(root)"}
+                </td>
                 <td>
                   <Badge>{span.mode === "root" ? "root" : MODE_LABEL[span.mode]}</Badge>
                 </td>
@@ -455,6 +572,7 @@ function TraceDetail({ trace, data }: { readonly trace: RequestTrace; readonly d
                 <td style={mono}>
                   {span.serviceStartMs === null || span.serviceEndMs === null ? "n/a" : fmtNum(span.serviceEndMs - span.serviceStartMs, 1)}
                 </td>
+                <td style={mono}>{totalDur === null ? "n/a" : fmtNum(totalDur, 1)}</td>
                 <td style={mono}>{fmtNum(span.settledMs, 1)}</td>
                 <td>{outcomeGlyph(span.outcome)}</td>
                 <td>{notes.join(", ") || "–"}</td>

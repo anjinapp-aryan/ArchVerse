@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Sparkline } from "@/components/lab/Sparkline";
 import { STATUS_GLYPH, STATUS_TEXT_COLOR, classifyMetric, formatMetricValue, thresholdMarks, type TelemetryMetricKey } from "@/components/lab/telemetryStatus";
@@ -140,6 +141,7 @@ function Overview(props: {
   readonly setChaosTarget: (id: string) => void;
   readonly docRps: number;
   readonly rawDocForOverrides: DockData["doc"];
+  readonly failureGuideHref: string;
 }) {
   const { data, win, baseRun, comparison, experimentActive, bottlenecks, chaosTarget, setChaosTarget } = props;
   const { graph, run, workload, faults, nodeLabels, edgeLabels } = data;
@@ -389,9 +391,19 @@ function Overview(props: {
               ))}
             </ul>
           ) : null}
-          <button type="button" className="wb-btn" data-testid="sim-clear-experiment" disabled={!experimentActive} onClick={props.onResetExperiment}>
-            Clear experiment
-          </button>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <button type="button" className="wb-btn" data-testid="sim-clear-experiment" disabled={!experimentActive} onClick={props.onResetExperiment}>
+              Clear experiment
+            </button>
+            <Link
+              href={props.failureGuideHref}
+              data-testid="wb-hld-failure-link"
+              className="wb-link"
+              style={{ fontSize: 11.5 }}
+            >
+              HLD Failure Guide ↗
+            </Link>
+          </div>
         </div>
       </Section>
 
@@ -522,7 +534,7 @@ function Overview(props: {
   );
 }
 
-export function SimulationPanel() {
+export function SimulationPanel({ routeKey = "" }: { readonly routeKey?: string } = {}) {
   const rawDoc = useWorkbenchStore((s) => s.document);
   const flowWorkload = useWorkbenchStore((s) => s.flowWorkload);
   const flowFaults = useWorkbenchStore((s) => s.flowFaults);
@@ -751,6 +763,20 @@ export function SimulationPanel() {
     globalThis.document.getElementById(`wb-flow-tab-${id}`)?.focus();
   };
 
+  const isPersisted = useWorkbenchStore((s) => s.isPersisted);
+  const [returnPath, setReturnPath] = useState("/workbench");
+  useEffect(() => {
+    const sync = () => {
+      if (typeof window !== "undefined") {
+        setReturnPath(`${window.location.pathname}${window.location.search}`);
+      }
+    };
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, [routeKey, rawDoc.id, isPersisted]);
+  const failureGuideHref = `/lesson?failureScenario=database-unavailable&returnTo=${encodeURIComponent(returnPath)}`;
+
   // ---- blocked ---------------------------------------------------------------------------------------
   const blockedReasons: readonly string[] | null = !compiled.ok
     ? compiled.reasons
@@ -767,6 +793,16 @@ export function SimulationPanel() {
               <li key={i}>{reason}</li>
             ))}
           </ul>
+          <p style={{ margin: "8px 0 0" }}>
+            <Link
+              href={failureGuideHref}
+              data-testid="wb-hld-failure-link"
+              className="wb-link"
+              style={{ fontSize: 11.5 }}
+            >
+              HLD Failure Guide ↗
+            </Link>
+          </p>
         </div>
       </section>
     );
@@ -894,6 +930,7 @@ export function SimulationPanel() {
             setChaosTarget={setChaosTarget}
             docRps={docRps}
             rawDocForOverrides={rawDoc}
+            failureGuideHref={failureGuideHref}
           />
         ) : null}
         {tab === "components" ? <ComponentsTab data={data} /> : null}

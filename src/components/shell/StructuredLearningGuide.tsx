@@ -1,11 +1,21 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  getDecisionsForComponent,
+  LEARNING_DEPTH_LABELS,
+  resolveDeepComponentExplanation,
+  type ComponentExplanationId,
+  type LearningDepth,
+} from "@/engine/lessons/architectureExplanations";
 import type { ComponentLearningEntry } from "@/engine/lessons/componentLearningGuide";
 import type { LessonKnowledgeCheck } from "@/engine/lessons/lessonTypes";
 import type { LldBlueprintResolution } from "@/engine/lld/lldCatalog";
 import type { ScenarioPresetId } from "@/engines/content/shellSchema";
-import type { KnowledgeCheckAnswerRecord } from "@/state/useWorkspaceStore";
+import {
+  useWorkspaceStore,
+  type KnowledgeCheckAnswerRecord,
+} from "@/state/useWorkspaceStore";
 
 type SectionLetter = "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J";
 
@@ -53,6 +63,28 @@ export function StructuredLearningGuide({
   const [localQuizSelection, setLocalQuizSelection] = useState<
     Record<string, string>
   >({});
+  const learningDepth = useWorkspaceStore((s) => s.learningDepth);
+  const setLearningDepth = useWorkspaceStore((s) => s.setLearningDepth);
+  const [roleOverride, setRoleOverride] = useState<ComponentExplanationId | null>(null);
+  const [showDecisions, setShowDecisions] = useState(false);
+
+  useEffect(() => {
+    setRoleOverride(null);
+  }, [entry.primitiveType]);
+
+  const effectiveExplanationId: ComponentExplanationId =
+    roleOverride ?? entry.primitiveType;
+  const deepExplanation = useMemo(
+    () =>
+      resolveDeepComponentExplanation({
+        primitiveType: effectiveExplanationId,
+      }),
+    [effectiveExplanationId]
+  );
+  const relatedDecisions = useMemo(
+    () => getDecisionsForComponent(effectiveExplanationId),
+    [effectiveExplanationId]
+  );
 
   useEffect(() => {
     if (activeScenario !== "nominal") {
@@ -132,6 +164,117 @@ export function StructuredLearningGuide({
           data-testid="component-guide-sections"
           className="space-y-2.5"
         >
+        {/* Learning Depth Switcher (preserves selection & progress) */}
+        <div className="space-y-1.5 border border-[var(--rule)] bg-[var(--desk)] p-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-3)]">
+              Learning Depth
+            </span>
+            <div
+              role="group"
+              aria-label="Learning Depth Level"
+              data-testid="learning-depth-switcher"
+              className="flex border border-[var(--rule)] bg-[var(--paper)] font-mono text-[11px]"
+            >
+              {(["beginner", "developer", "architect"] as const satisfies readonly LearningDepth[]).map(
+                (depth) => {
+                  const active = learningDepth === depth;
+                  return (
+                    <button
+                      key={depth}
+                      type="button"
+                      data-testid={`learning-depth-${depth}`}
+                      aria-pressed={active}
+                      onClick={() => setLearningDepth(depth)}
+                      className={`border-r border-[var(--rule-soft)] px-2 py-0.5 last:border-r-0 transition-colors ${
+                        active
+                          ? "bg-[var(--ink)] font-semibold text-[var(--paper)]"
+                          : "text-[var(--ink-2)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      {LEARNING_DEPTH_LABELS[depth].label}
+                    </button>
+                  );
+                }
+              )}
+            </div>
+          </div>
+
+          {entry.primitiveType === "APIGateway" && (
+            <div className="flex flex-wrap items-center gap-1 border-t border-[var(--rule-soft)] pt-1.5 font-mono text-[11px]">
+              <span className="text-[var(--ink-3)]">Gateway roles:</span>
+              {(["APIGateway", "Authentication", "RateLimiter"] as const).map((roleId) => (
+                <button
+                  key={roleId}
+                  type="button"
+                  data-testid={`gateway-role-${roleId}`}
+                  aria-pressed={effectiveExplanationId === roleId}
+                  onClick={() => setRoleOverride(roleId === "APIGateway" ? null : roleId)}
+                  className={`border px-1.5 py-0.5 ${
+                    effectiveExplanationId === roleId
+                      ? "border-[var(--flow-sync)] bg-[#0f2547] font-semibold text-[#7dc0ff]"
+                      : "border-[var(--rule)] bg-[var(--paper)] text-[var(--ink-2)] hover:border-[var(--ink)]"
+                  }`}
+                >
+                  {roleId === "APIGateway"
+                    ? "Gateway Core"
+                    : roleId === "Authentication"
+                      ? "Authentication"
+                      : "Rate Limiter"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Depth-Adapted Brief */}
+          <div data-testid={`learning-depth-content-${learningDepth}`} className="space-y-1.5 text-[12px] leading-[1.45]">
+            {learningDepth === "beginner" && (
+              <>
+                <p className="font-medium text-[var(--ink)]">{deepExplanation.depths.beginner.summary}</p>
+                <p className="border-l-2 border-[var(--flow-sync)] pl-2 text-[var(--ink-2)]">
+                  <strong>Analogy:</strong> {deepExplanation.depths.beginner.analogy}
+                </p>
+                <p className="text-[var(--ink-2)]">
+                  <strong>Example:</strong> {deepExplanation.depths.beginner.example}
+                </p>
+              </>
+            )}
+            {learningDepth === "developer" && (
+              <>
+                <p className="text-[var(--ink)]">{deepExplanation.depths.developer.internalProcessing}</p>
+                <pre className="overflow-x-auto border border-[var(--rule)] bg-[var(--paper)] p-1.5 font-mono text-[11px] text-[#7dc0ff]">
+                  {deepExplanation.depths.developer.apiOrEventExample}
+                </pre>
+                {deepExplanation.depths.developer.springBootExample && (
+                  <pre className="overflow-x-auto border border-[var(--rule)] bg-[var(--paper)] p-1.5 font-mono text-[11px] text-[var(--ink-2)]">
+                    {deepExplanation.depths.developer.springBootExample}
+                  </pre>
+                )}
+                <ul className="list-disc space-y-0.5 pl-4 text-[11.5px] text-[var(--ink-2)]">
+                  {deepExplanation.depths.developer.implementationNotes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {learningDepth === "architect" && (
+              <>
+                <p className="font-medium text-[var(--ink)]">{deepExplanation.depths.architect.designRationale}</p>
+                <dl className="grid gap-1 border border-[var(--rule)] bg-[var(--paper)] p-1.5 text-[11.5px]">
+                  <div><dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Scalability</dt><dd className="text-[var(--ink-2)]">{deepExplanation.depths.architect.scalability}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Consistency &amp; Availability</dt><dd className="text-[var(--ink-2)]">{deepExplanation.depths.architect.consistency} · {deepExplanation.depths.architect.availability}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase text-[var(--ink-3)]">Security &amp; Cost</dt><dd className="text-[var(--ink-2)]">{deepExplanation.depths.architect.security} · {deepExplanation.depths.architect.cost}</dd></div>
+                </dl>
+                <ul className="list-disc space-y-0.5 pl-4 text-[11.5px] text-[var(--ink-2)]">
+                  {deepExplanation.depths.architect.tradeOffs.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+
         <div className="flex justify-end">
           <button
             type="button"
@@ -458,6 +601,107 @@ export function StructuredLearningGuide({
             </div>
           )}
         </div>
+
+        {/* Component Boundaries: Receives / Produces / When to Use & Avoid / Production */}
+        <div className="space-y-1.5 border-t border-[var(--rule-soft)] pt-2 text-[11.5px]">
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            <div className="border border-[var(--rule)] bg-[var(--paper)] p-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">Receives</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-3.5 text-[var(--ink-2)]">
+                {deepExplanation.receives.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="border border-[var(--rule)] bg-[var(--paper)] p-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">Produces</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-3.5 text-[var(--ink-2)]">
+                {deepExplanation.produces.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="border border-[var(--rule)] bg-[var(--paper)] p-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-[#6ee7b7]">When to Use</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-3.5 text-[var(--ink-2)]">
+                {deepExplanation.whenToUse.map((u) => (
+                  <li key={u}>{u}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="border border-[var(--rule)] bg-[var(--paper)] p-2">
+              <div className="font-mono text-[10px] font-semibold uppercase text-[#fcd34d]">When to Avoid</div>
+              <ul className="mt-1 list-disc space-y-0.5 pl-3.5 text-[var(--ink-2)]">
+                {deepExplanation.whenToAvoid.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <div className="border border-[var(--rule)] bg-[var(--paper)] p-2">
+            <div className="font-mono text-[10px] font-semibold uppercase text-[var(--ink-3)]">
+              Alternatives &amp; Production Considerations
+            </div>
+            <ul className="mt-1 space-y-0.5 text-[var(--ink-2)]">
+              {deepExplanation.alternatives.map((alt) => (
+                <li key={alt.name}>
+                  <strong className="text-[var(--ink)]">{alt.name}:</strong> {alt.tradeOff}
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-1 list-disc space-y-0.5 border-t border-[var(--rule-soft)] pt-1 pl-4 text-[var(--ink-2)]">
+              {deepExplanation.productionConsiderations.map((pc) => (
+                <li key={pc}>{pc}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Architecture Decision Explanations ("Why this design?") */}
+        {relatedDecisions.length > 0 && (
+          <div className="border-t border-[var(--rule-soft)] pt-1.5">
+            <button
+              type="button"
+              data-testid="toggle-architecture-decisions"
+              aria-expanded={showDecisions}
+              onClick={() => setShowDecisions((v) => !v)}
+              className="flex w-full items-center justify-between gap-2 py-1 text-left"
+            >
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[#7dc0ff]">
+                Why This Design? ({relatedDecisions.length} Decisions)
+              </span>
+              <span className="font-mono text-[11px] text-[var(--ink-3)]">
+                {showDecisions ? "−" : "+"}
+              </span>
+            </button>
+            {showDecisions && (
+              <div className="mt-1.5 space-y-2 pb-1">
+                {relatedDecisions.map((dec) => (
+                  <div
+                    key={dec.id}
+                    data-testid={`adr-card-${dec.id}`}
+                    className="space-y-1 border border-[var(--rule)] bg-[var(--paper)] p-2 text-[11.5px]"
+                  >
+                    <div className="font-semibold text-[var(--ink)]">{dec.decision}</div>
+                    <p className="text-[var(--ink-2)]">
+                      <strong>Problem:</strong> {dec.problemSolved}
+                    </p>
+                    <p className="text-[#6ee7b7]">
+                      <strong>Benefits:</strong> {dec.benefits.join(" · ")}
+                    </p>
+                    <p className="text-[#fcd34d]">
+                      <strong>Drawbacks:</strong> {dec.drawbacks.join(" · ")}
+                    </p>
+                    <p className="text-[var(--ink-2)]">
+                      <strong>When inappropriate:</strong> {dec.whenInappropriate}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         </div>
       )}

@@ -26,6 +26,9 @@ import {
   FreeExplorationBanner,
   StatusStamp,
 } from "./DraftingPrimitives";
+import { fetchChallengeProgress } from "@/components/challenges/challengeApi";
+import type { ChallengeProgressOverview } from "@/engine/challenges/challengeTypes";
+import { buildLearnerInsights } from "@/engine/learning/learnerInsights";
 import { ChallengesDashboardSection } from "@/components/challenges/ChallengesDashboardSection";
 import {
   formatIsoDateTime,
@@ -36,6 +39,7 @@ import {
 export function DashboardView() {
   const [learner, setLearner] = useState<LearnerSummary | null>(null);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [challengeOverview, setChallengeOverview] = useState<ChallengeProgressOverview | null>(null);
   const [paths, setPaths] = useState<readonly LearningPath[]>(LEARNING_PATHS);
   const [publishedSummaries, setPublishedSummaries] = useState<
     ReadonlyMap<string, PublicAssessmentSummary>
@@ -47,13 +51,17 @@ export function DashboardView() {
     setLoading(true);
     setError(null);
     try {
-      const [res, pathsRes, publishedRes] = await Promise.all([
+      const [res, pathsRes, publishedRes, chProgRes] = await Promise.all([
         fetchDashboard(),
         fetchLearningPaths().catch(() => null),
         fetchPublishedFactoryCatalog().catch(() => null),
+        fetchChallengeProgress().catch(() => null),
       ]);
       setLearner(res.learner);
       setDashboard(res.dashboard);
+      if (chProgRes) {
+        setChallengeOverview(chProgRes);
+      }
       if (pathsRes?.paths) {
         setPaths(pathsRes.paths);
       } else if (publishedRes?.paths) {
@@ -160,6 +168,16 @@ export function DashboardView() {
     }
     return items;
   }, [dashboard, pathById, lessonById]);
+
+  const insights = useMemo(
+    () =>
+      buildLearnerInsights({
+        dashboard,
+        challengeOverview,
+        paths,
+      }),
+    [dashboard, challengeOverview, paths]
+  );
 
   if (loading && !dashboard) {
     return (
@@ -625,6 +643,77 @@ export function DashboardView() {
       )}
 
       <ChallengesDashboardSection />
+
+      {/* Personalized Learning Insights & Skill Evidence */}
+      <section
+        data-testid="dashboard-learning-insights"
+        aria-label="Learning Insights and Skill Evidence"
+        className="border border-slate-300 bg-white p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+          <div>
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Evidence-Based Progression
+            </span>
+            <h2 className="text-base font-semibold text-slate-950">
+              Learning Insights &amp; Next Recommendation
+            </h2>
+          </div>
+          <Link
+            href={insights.recommendedAction.href}
+            data-testid="dashboard-recommended-action"
+            className="border border-slate-900 bg-slate-900 px-3 py-1.5 font-mono text-[11px] font-semibold text-white hover:bg-slate-800"
+          >
+            Recommended: {insights.recommendedAction.title} →
+          </Link>
+        </div>
+        <p className="mt-2 text-xs text-slate-600">{insights.recommendedAction.reason}</p>
+
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="border border-slate-200 bg-slate-50 p-3">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#6ee7b7]">
+              Concepts Understood
+            </h3>
+            {insights.understoodConcepts.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-600">Complete lessons or challenges to record mastery.</p>
+            ) : (
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                {insights.understoodConcepts.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="border border-slate-200 bg-slate-50 p-3">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#fcd34d]">
+              Focus Areas
+            </h3>
+            {insights.improvementAreas.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-600">No open review gaps detected yet.</p>
+            ) : (
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                {insights.improvementAreas.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="border border-slate-200 bg-slate-50 p-3">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#7dc0ff]">
+              Demonstrated Skills
+            </h3>
+            {insights.demonstratedSkills.length === 0 ? (
+              <p className="mt-1 text-xs text-slate-600">Pass challenges or assessments to earn skill evidence.</p>
+            ) : (
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                {insights.demonstratedSkills.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
 
       <FreeExplorationBanner />
     </main>

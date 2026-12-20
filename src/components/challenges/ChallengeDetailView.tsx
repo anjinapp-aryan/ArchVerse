@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import type { ChallengeAttemptSummary, ChallengeDefinition, ChallengeProgress } from "@/engine/challenges/challengeTypes";
+import { getTieredHintsForChallenge } from "@/engine/challenges/feedbackSynthesizer";
+import { useWorkbenchStore } from "@/state/useWorkbenchStore";
 import { listChallengeAttempts, startChallenge } from "./challengeApi";
 import {
   DIFFICULTY_LABEL,
@@ -64,6 +66,12 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
     setStartError(null);
     try {
       await startChallenge(challenge.id);
+      if (progress && progress.attemptCount > 0) {
+        const wb = useWorkbenchStore.getState();
+        if (wb.sessionContext?.kind === "challenge" && wb.sessionContext.challengeId === challenge.id) {
+          wb.setSessionContext(null);
+        }
+      }
       router.push(`/workbench?challenge=${encodeURIComponent(challenge.id)}`);
     } catch (error) {
       setStartError(error instanceof Error ? error.message : "Could not start the challenge.");
@@ -167,12 +175,14 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
       </Section>
 
       {hintCount > 0 && (
-        <Section index="6" title="Hints">
-          <ol className="space-y-1 text-sm text-slate-800" data-testid="challenge-hints">
-            {challenge.hints.slice(0, revealed).map((hint, i) => (
-              <li key={hint} className="border-l-2 border-slate-400 pl-2">
-                <span className="font-mono text-[11px] text-slate-600">Hint {i + 1}. </span>
-                {hint}
+        <Section index="6" title="Progressive Hints (3 Tiers)">
+          <ol className="space-y-1.5 text-sm text-slate-800" data-testid="challenge-hints">
+            {getTieredHintsForChallenge(challenge).slice(0, revealed).map((hint, i) => (
+              <li key={hint.text} className="border-l-2 border-slate-400 pl-2">
+                <span className="font-mono text-[11px] font-semibold text-slate-600">
+                  Hint {i + 1} · {hint.tierLabel}:{" "}
+                </span>
+                {hint.text}
               </li>
             ))}
           </ol>
@@ -184,7 +194,9 @@ export function ChallengeDetailView({ challenge }: { readonly challenge: Challen
               onClick={() => setRevealed((n) => n + 1)}
               className="border border-slate-400 bg-white px-3 py-1.5 font-mono text-[11px] font-semibold text-slate-900 hover:border-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
             >
-              {revealed === 0 ? `Reveal hint 1 of ${hintCount}` : `Reveal next hint (${revealed + 1} of ${hintCount})`}
+              {revealed === 0
+                ? `Reveal Hint 1 of ${hintCount} (Conceptual Direction)`
+                : `Reveal Hint ${revealed + 1} of ${hintCount} (${getTieredHintsForChallenge(challenge)[revealed]?.tierLabel ?? "Guidance"})`}
             </button>
           )}
         </Section>

@@ -52,6 +52,17 @@ export function WorkbenchApp({ initialArchitectureId = null, challengeId = null,
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
+  // Prevent stale challenge state from leaking into freeform `/workbench`, while preserving freeform edits.
+  useEffect(() => {
+    if (challengeId) return;
+    const store = useWorkbenchStore.getState();
+    if (store.sessionContext?.kind === "challenge") {
+      store.newDocument(undefined, { context: { kind: "freeform", architectureId: null } });
+    } else if (!initialArchitectureId && store.sessionContext === null) {
+      store.setSessionContext({ kind: "freeform", architectureId: null });
+    }
+  }, [challengeId, initialArchitectureId]);
+
   useEffect(() => {
     if (window.innerWidth < 1024) {
       setSimOpen(false);
@@ -135,7 +146,7 @@ export function WorkbenchApp({ initialArchitectureId = null, challengeId = null,
             <span className="wb-micro">Simulation</span> {simOpen ? "▾ Collapse" : "▸ Expand"}
           </button>
           <div id="wb-dock-body" className="wb-dock-body">
-            <SimulationPanel />
+            <SimulationPanel routeKey={`${initialArchitectureId ?? ""}:${challengeId ?? ""}:${attemptId ?? ""}`} />
           </div>
         </section>
       </div>

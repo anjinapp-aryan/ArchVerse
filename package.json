@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/run-e2e.mjs",
     "db:backup": "node scripts/db-backup-restore.mjs backup",
     "db:verify": "node scripts/db-backup-restore.mjs verify",
     "db:restore": "node scripts/db-backup-restore.mjs restore",

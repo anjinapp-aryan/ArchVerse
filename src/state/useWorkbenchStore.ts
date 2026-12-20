@@ -49,6 +49,10 @@ export interface WorkbenchNodeStatus {
   readonly down?: boolean;
 }
 
+export type WorkbenchSessionContext =
+  | { readonly kind: "freeform"; readonly architectureId: string | null }
+  | { readonly kind: "challenge"; readonly challengeId: string; readonly attemptId: string | null };
+
 export interface WorkbenchState {
   readonly document: ArchitectureDocument;
   /** True once this document id exists in server persistence. */
@@ -56,6 +60,8 @@ export interface WorkbenchState {
   /** Unsaved changes since last load/save. */
   readonly dirty: boolean;
   readonly lastSavedAt: string | null;
+  /** Route/challenge context owning the current in-memory document so remounts preserve unsaved edits. */
+  readonly sessionContext: WorkbenchSessionContext | null;
   readonly selection: WorkbenchSelection | null;
   readonly past: readonly ArchitectureDocument[];
   readonly future: readonly ArchitectureDocument[];
@@ -86,9 +92,13 @@ export interface WorkbenchState {
   setLiveWindow: (window: FlowWindowTelemetry | null) => void;
   setNodeRouting: (nodeId: string, routing: WorkbenchRoutingPolicy | undefined) => void;
 
-  newDocument: (name?: string) => void;
+  setSessionContext: (context: WorkbenchSessionContext | null) => void;
+  newDocument: (name?: string, options?: { readonly context?: WorkbenchSessionContext | null }) => void;
   loadTemplate: (templateId: string) => boolean;
-  loadDocument: (doc: ArchitectureDocument, options: { readonly persisted: boolean }) => void;
+  loadDocument: (
+    doc: ArchitectureDocument,
+    options: { readonly persisted: boolean; readonly context?: WorkbenchSessionContext | null }
+  ) => void;
   /** `sentDoc` = the exact document object that was sent; edits made since are kept. */
   markSaved: (savedDoc: ArchitectureDocument, sentDoc?: ArchitectureDocument) => void;
   rename: (name: string) => void;
@@ -140,11 +150,16 @@ function selectionExists(doc: ArchitectureDocument, selection: WorkbenchSelectio
   return exists ? selection : null;
 }
 
-const freshState = (doc: ArchitectureDocument, persisted: boolean) => ({
+const freshState = (
+  doc: ArchitectureDocument,
+  persisted: boolean,
+  sessionContext: WorkbenchSessionContext | null = null
+) => ({
   document: doc,
   isPersisted: persisted,
   dirty: false,
   lastSavedAt: persisted ? doc.updatedAt : null,
+  sessionContext,
   selection: null,
   past: [] as readonly ArchitectureDocument[],
   future: [] as readonly ArchitectureDocument[],
@@ -184,17 +199,37 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
   return {
     ...freshState(createEmptyDocument({ id: createWorkbenchId(), nowIso: "1970-01-01T00:00:00.000Z" }), false),
 
-    newDocument: (name) => {
+    setSessionContext: (sessionContext) => set({ sessionContext }),
+    newDocument: (name, options) => {
       const iso = nowIso();
-      set(freshState(createEmptyDocument({ id: createWorkbenchId(), name, nowIso: iso }), false));
+      const currentContext = get().sessionContext;
+      const nextContext: WorkbenchSessionContext | null =
+        options?.context !== undefined
+          ? options.context
+          : currentContext?.kind === "challenge"
+            ? currentContext
+            : { kind: "freeform", architectureId: null };
+      set(freshState(createEmptyDocument({ id: createWorkbenchId(), name, nowIso: iso }), false, nextContext));
     },
     loadTemplate: (templateId) => {
       const doc = instantiateTemplate(templateId, { id: createWorkbenchId(), nowIso: nowIso() });
       if (!doc) return false;
-      set({ ...freshState(doc, false), dirty: true });
+      const currentContext = get().sessionContext;
+      const nextContext: WorkbenchSessionContext =
+        currentContext?.kind === "challenge" ? currentContext : { kind: "freeform", architectureId: null };
+      set({ ...freshState(doc, false, nextContext), dirty: true });
       return true;
     },
-    loadDocument: (doc, options) => set(freshState(doc, options.persisted)),
+    loadDocument: (doc, options) => {
+      const currentContext = get().sessionContext;
+      const nextContext: WorkbenchSessionContext | null =
+        options.context !== undefined
+          ? options.context
+          : currentContext?.kind === "challenge"
+            ? currentContext
+            : { kind: "freeform", architectureId: options.persisted ? doc.id : null };
+      set(freshState(doc, options.persisted, nextContext));
+    },
     markSaved: (savedDoc, sentDoc) => {
       const state = get();
       // Keep edits made while the save request was in flight (identity, not timestamps).
@@ -205,6 +240,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => {
         lastSavedAt: savedDoc.updatedAt,
         dirty: stillCurrent ? false : state.dirty,
         document: stillCurrent ? savedDoc : state.document,
+        sessionContext:
+          state.sessionContext?.kind === "challenge"
+            ? state.sessionContext
+            : { kind: "freeform", architectureId: savedDoc.id },
       });
     },
     rename: (name) => commit(renameDocument(get().document, name)),
